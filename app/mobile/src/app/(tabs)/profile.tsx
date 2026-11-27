@@ -16,7 +16,6 @@ import Pencil from 'lucide-react-native/icons/pencil';
 import { api } from '@marker/shared/api';
 import { useToast } from '@/components/ui/Toast';
 import { NativePressable } from '@/components/ui/NativePressable';
-import { Button } from '@/components/ui/primitives';
 import { SwipePages } from '@/components/SwipePages';
 import { colors } from '@/constants/colors';
 import { radius, typeRamp } from '@/constants/theme';
@@ -119,15 +118,19 @@ function ProfileContent() {
               </Text>
             </View>
           </View>
+          {/* Beside the name, centred on the row, as before: a text action, no outline. */}
+          <NativePressable
+            accessibilityRole="button"
+            accessibilityLabel="Edit profile"
+            hitSlop={8}
+            onPress={() => router.push('/profile-edit')}
+            style={s.edit}
+            pressedStyle={s.editPressed}
+          >
+            <Pencil size={15} color={colors.text} strokeWidth={2} />
+            <Text style={s.editText}>Edit</Text>
+          </NativePressable>
         </View>
-        <Button
-          title="Edit profile"
-          variant="secondary"
-          size="sm"
-          icon={<Pencil size={14} color={colors.text} strokeWidth={2} />}
-          onPress={() => router.push('/profile-edit')}
-          style={s.edit}
-        />
         <View onLayout={tabScroll.onContentLayout}>
           <ProfileTabs value={tab} onChange={setTab} position={pagerPosition} />
         </View>
@@ -219,7 +222,6 @@ const s = createAppStyles(
       paddingTop: CONTENT_TOP,
       paddingBottom: 72,
     },
-    hero: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingTop: 8 },
     identity: { flex: 1, minWidth: 0, gap: 6 },
     handle: { color: colors.text, fontSize: 20, lineHeight: 26, fontWeight: '700' },
     visibility: { flexDirection: 'row', alignItems: 'center', gap: 6 },
@@ -227,7 +229,18 @@ const s = createAppStyles(
     connectionsRow: { flexDirection: 'row', gap: 14 },
     connections: { color: colors.muted, fontSize: 13 },
     connectionsStrong: { color: colors.text, fontWeight: '700' },
-    edit: { alignSelf: 'flex-start', marginTop: 16, marginBottom: 20 },
+    editText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+    hero: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingTop: 8, marginBottom: 24 },
+    edit: {
+      minHeight: 40,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 6,
+      marginRight: -10,
+      paddingHorizontal: 10,
+      borderRadius: radius.pill,
+    },
+    editPressed: { backgroundColor: colors.elevated },
     page: { gap: 36 },
     pressed: { opacity: 0.64 },
     requests: {
@@ -259,6 +272,7 @@ const s = createAppStyles(
     'visibilityText',
     'connections',
     'connectionsStrong',
+    'editText',
     'requestSection',
     'requestName',
     'requestMeta',
