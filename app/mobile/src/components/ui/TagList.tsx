@@ -1,6 +1,6 @@
 import { Text, View } from 'react-native';
+import { NativePressable } from '@/components/ui/NativePressable';
 import { colors } from '@/constants/colors';
-import { radius } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
 
 /** Genres as one quiet line ("Action · Comedy · Anime"): facts about the title, not controls. */
@@ -8,32 +8,57 @@ export function GenreList({ genres }: { genres: readonly string[] }) {
   return <Text style={styles.genres}>{[...new Set(genres)].join('  ·  ')}</Text>;
 }
 
-export function TagList({ tags }: { tags: readonly string[] }) {
+/** A tag as text ("#Cozy"), with no box around it. */
+export function TagLabel({ tag }: { tag: string }) {
+  return (
+    <Text numberOfLines={1} style={styles.tag}>
+      <Text style={styles.hash}>#</Text>
+      {tag}
+    </Text>
+  );
+}
+
+/** Tags as a wrapping run of hashtags. With `onPress`, each one opens. */
+export function TagList({
+  tags,
+  onPress,
+}: {
+  tags: readonly string[];
+  onPress?: (tag: string) => void;
+}) {
   return (
     <View style={styles.list}>
-      {[...new Set(tags)].map((tag) => (
-        <View key={tag} style={styles.tag}>
-          <Text style={styles.tagText}>{tag}</Text>
-        </View>
-      ))}
+      {[...new Set(tags)].map((tag) =>
+        onPress ? (
+          <NativePressable
+            key={tag}
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${tag} tag`}
+            hitSlop={{ top: 8, bottom: 8, left: 4, right: 4 }}
+            onPress={() => onPress(tag)}
+            style={styles.item}
+            pressedStyle={styles.pressed}
+          >
+            <TagLabel tag={tag} />
+          </NativePressable>
+        ) : (
+          <View key={tag} style={styles.item}>
+            <TagLabel tag={tag} />
+          </View>
+        ),
+      )}
     </View>
   );
 }
 
 const styles = createAppStyles(
   {
-    list: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    tag: {
-      minHeight: 26,
-      maxWidth: '100%',
-      paddingHorizontal: 11,
-      paddingVertical: 4,
-      borderRadius: radius.pill,
-      backgroundColor: colors.elevated,
-      justifyContent: 'center',
-    },
-    tagText: { color: colors.secondary, fontSize: 12, fontWeight: '500' },
+    list: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 16, rowGap: 6 },
+    item: { maxWidth: '100%' },
+    pressed: { opacity: 0.6 },
+    tag: { color: colors.text, fontSize: 15, lineHeight: 22, fontWeight: '500' },
+    hash: { color: colors.muted },
     genres: { color: colors.secondary, fontSize: 13, lineHeight: 19 },
   },
-  ['tagText', 'genres'] as const,
+  ['tag', 'genres'] as const,
 );

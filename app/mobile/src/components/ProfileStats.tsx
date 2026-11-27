@@ -3,7 +3,8 @@ import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import TrendingDown from 'lucide-react-native/icons/trending-down';
 import TrendingUp from 'lucide-react-native/icons/trending-up';
-import { Chip, SectionHeading, Segmented, StatTile } from '@/components/ui/primitives';
+import { SectionHeading, Segmented, StatTile } from '@/components/ui/primitives';
+import { TagList } from '@/components/ui/TagList';
 import { colors } from '@/constants/colors';
 import { radius, typeRamp } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
@@ -604,24 +605,14 @@ export function ProfileCollection({
       {tags.length > 0 && (
         <View style={s.sectionBlock}>
           <SectionHeading title="Top tags" />
-          <View style={s.tags}>
-            {tags.map((tag) => (
-              <Chip
-                key={tag.tag}
-                label={tag.count !== undefined ? `${tag.tag} · ${tag.count}` : tag.tag}
-                accessibilityLabel={
-                  tag.count !== undefined
-                    ? `${tag.tag}, ${tag.count} ${tag.count === 1 ? 'title' : 'titles'}`
-                    : tag.tag
-                }
-                onPress={
-                  ownTags
-                    ? () => router.push({ pathname: '/tags/[tag]', params: { tag: tag.tag } })
-                    : undefined
-                }
-              />
-            ))}
-          </View>
+          <TagList
+            tags={tags.map((tag) => tag.tag)}
+            onPress={
+              ownTags
+                ? (tag) => router.push({ pathname: '/tags/[tag]', params: { tag } })
+                : undefined
+            }
+          />
         </View>
       )}
     </View>
@@ -754,7 +745,6 @@ const s = createAppStyles(
     legendValue: { color: colors.text, fontSize: 12, fontWeight: '700' },
     sections: { gap: 20 },
     sectionBlock: { gap: 14 },
-    tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   },
   [
     'cardTitle',

@@ -80,7 +80,6 @@ export default function TagsScreen() {
             entries={(visible as TagPreview[]).map((group) => ({
               key: group.tag.toLocaleLowerCase(),
               label: group.tag,
-              count: group.count,
               posters: group.posters.map((item) => ({
                 key: item.itemId ?? `${group.tag}:${item.title}`,
                 title: item.title,

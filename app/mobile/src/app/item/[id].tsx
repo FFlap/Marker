@@ -572,7 +572,10 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
                 <View style={s.entryTags}>
                   <Text style={s.entryLabel}>Tags</Text>
                   {draft.tags.length ? (
-                    <TagList tags={draft.tags} />
+                    <TagList
+                      tags={draft.tags}
+                      onPress={(tag) => router.push({ pathname: '/tags/[tag]', params: { tag } })}
+                    />
                   ) : (
                     <Text style={s.noTags}>No tags</Text>
                   )}

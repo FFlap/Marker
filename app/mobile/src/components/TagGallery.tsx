@@ -9,8 +9,6 @@ import { createAppStyles } from '@/lib/typography';
 export type TagGalleryEntry = {
   key: string;
   label: string;
-  /** Titles in the tag; shown under the name when known. */
-  count?: number;
   posters: {
     key: string;
     title: string;
@@ -40,11 +38,7 @@ export function TagGallery({
           <NativePressable
             key={entry.key}
             accessibilityRole="button"
-            accessibilityLabel={`Open ${entry.label} tag${
-              entry.count !== undefined
-                ? `, ${entry.count} ${entry.count === 1 ? 'title' : 'titles'}`
-                : ''
-            }`}
+            accessibilityLabel={`Open ${entry.label} tag`}
             onPress={() => onPress(entry)}
             style={s.card}
             pressedStyle={s.pressed}
@@ -82,11 +76,6 @@ export function TagGallery({
               <Text numberOfLines={1} style={s.tagName}>
                 {entry.label}
               </Text>
-              {entry.count !== undefined && (
-                <Text style={s.count}>
-                  {entry.count} {entry.count === 1 ? 'title' : 'titles'}
-                </Text>
-              )}
             </View>
           </NativePressable>
         );
@@ -104,15 +93,9 @@ const s = createAppStyles(
       rowGap: 14,
       paddingTop: 16,
     },
-    card: {
-      width: '48%',
-      minWidth: 0,
-      padding: 12,
-      gap: 12,
-      borderRadius: radius.lg,
-      backgroundColor: colors.surface,
-    },
-    pressed: { backgroundColor: colors.elevated },
+    // No card: the fanned posters and the name are the tile.
+    card: { width: '48%', minWidth: 0, gap: 10 },
+    pressed: { opacity: 0.7 },
     stage: {
       height: 148,
       alignItems: 'center',
@@ -142,9 +125,8 @@ const s = createAppStyles(
       justifyContent: 'center',
       backgroundColor: colors.elevated,
     },
-    copy: { gap: 2, paddingHorizontal: 2 },
-    tagName: { ...typeRamp.rowTitle, fontWeight: '600' },
-    count: { ...typeRamp.meta },
+    copy: { paddingHorizontal: 2 },
+    tagName: { ...typeRamp.rowTitle, fontSize: 16, fontWeight: '600', textAlign: 'center' },
   },
-  ['tagName', 'count'] as const,
+  ['tagName'] as const,
 );

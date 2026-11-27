@@ -140,34 +140,6 @@ export function IconButton({
   );
 }
 
-export function Chip({
-  label,
-  selected = false,
-  onPress,
-  accessibilityLabel = label,
-  icon,
-}: {
-  label: string;
-  selected?: boolean;
-  onPress?: () => void;
-  accessibilityLabel?: string;
-  icon?: ReactNode;
-}) {
-  return (
-    <Pressable
-      accessibilityLabel={accessibilityLabel}
-      accessibilityRole={onPress ? 'button' : 'text'}
-      accessibilityState={onPress ? { selected } : undefined}
-      disabled={!onPress}
-      onPress={onPress}
-      style={[styles.chip, selected && styles.chipOn]}
-    >
-      {icon}
-      <Text style={[styles.chipText, selected && styles.chipTextOn]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 export function Input({
   compact = false,
   style,
@@ -586,19 +558,6 @@ const styles = createAppStyles(
     },
     iconButtonFilled: { backgroundColor: colors.elevated },
     iconButtonPressed: { backgroundColor: colors.elevated },
-    chip: {
-      flexDirection: 'row',
-      gap: 6,
-      height: controlHeight.sm,
-      borderRadius: radius.pill,
-      paddingHorizontal: 14,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.elevated,
-    },
-    chipOn: { backgroundColor: colors.text },
-    chipText: { color: colors.text, fontSize: 13, fontWeight: '600' },
-    chipTextOn: { color: colors.bg },
     input: {
       height: controlHeight.lg,
       // Transparent, so an error outline can appear without shifting the text.
@@ -765,8 +724,6 @@ const styles = createAppStyles(
     'buttonTextSmall',
     'primaryButtonText',
     'dangerButtonText',
-    'chipText',
-    'chipTextOn',
     'input',
     'searchInput',
     'segmentText',

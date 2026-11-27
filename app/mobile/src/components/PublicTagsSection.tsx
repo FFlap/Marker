@@ -25,7 +25,6 @@ export function PublicTagsSection({
         entries={tags.map((tag) => ({
           key: tag.tag.toLocaleLowerCase(),
           label: tag.tag,
-          count: tag.count,
           posters: tag.posters.map((poster, index) => ({
             key: `${poster.title}-${index}`,
             title: poster.title,

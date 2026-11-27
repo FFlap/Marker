@@ -1,6 +1,5 @@
 import { useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Check from 'lucide-react-native/icons/check';
 import Minus from 'lucide-react-native/icons/minus';
 import Plus from 'lucide-react-native/icons/plus';
 import TagIcon from 'lucide-react-native/icons/tag';
@@ -12,6 +11,7 @@ import { radius, typeRamp } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
 import { useKeyboardFieldSpace } from '@/components/ui/KeyboardScrollView';
 import { SearchField } from './primitives';
+import { TagLabel } from './TagList';
 
 const TAG_HIT_SLOP = { top: 6, bottom: 6, left: 2, right: 2 };
 const MAX_TAG_MATCHES = 5;
@@ -215,35 +215,6 @@ export function MinimumRatingControl({
   );
 }
 
-export function SelectableTag({
-  label,
-  selected,
-  exclusive = false,
-  onPress,
-}: {
-  label: string;
-  selected: boolean;
-  exclusive?: boolean;
-  onPress: () => void;
-}) {
-  return (
-    <NativePressable
-      accessibilityRole={exclusive ? 'radio' : 'checkbox'}
-      accessibilityLabel={label}
-      accessibilityState={exclusive ? { selected } : { checked: selected }}
-      hitSlop={TAG_HIT_SLOP}
-      onPress={onPress}
-      style={[styles.tag, selected && styles.tagSelected]}
-      pressedStyle={styles.tagPressed}
-    >
-      {selected ? <Check size={13} color={colors.bg} strokeWidth={2.4} /> : null}
-      <Text numberOfLines={1} style={[styles.tagText, selected && styles.tagTextSelected]}>
-        {label}
-      </Text>
-    </NativePressable>
-  );
-}
-
 function MatchedTagLabel({ tag, query }: { tag: string; query: string }) {
   const index = tag.toLocaleLowerCase().indexOf(query.toLocaleLowerCase());
   if (query.length === 0 || index < 0) {
@@ -402,13 +373,11 @@ export function TagEditor({
               onPress={() =>
                 onChange(tags.filter((candidate) => normalize(candidate) !== normalize(tag)))
               }
-              style={[styles.tag, styles.tagOwned]}
+              style={styles.tag}
               pressedStyle={styles.tagPressed}
             >
-              <Text numberOfLines={1} style={styles.tagText}>
-                {tag}
-              </Text>
-              <X size={13} color={colors.muted} strokeWidth={2.2} />
+              <TagLabel tag={tag} />
+              <X size={14} color={colors.muted} strokeWidth={2.2} />
             </NativePressable>
           ))}
         </View>
@@ -425,11 +394,11 @@ export function TagEditor({
                 accessibilityLabel={`Add ${tag} tag`}
                 hitSlop={TAG_HIT_SLOP}
                 onPress={() => appendTag(tag)}
-                style={[styles.tag, styles.tagSuggestion]}
+                style={styles.tag}
                 pressedStyle={styles.tagPressed}
               >
-                <Plus size={13} color={colors.muted} strokeWidth={2} />
-                <Text numberOfLines={1} style={styles.tagText}>
+                <Plus size={14} color={colors.muted} strokeWidth={2} />
+                <Text numberOfLines={1} style={styles.suggestionText}>
                   {tag}
                 </Text>
               </NativePressable>
@@ -514,24 +483,17 @@ const styles = createAppStyles(
     optionPressed: { backgroundColor: colors.elevated },
     optionText: { flexShrink: 1, color: colors.muted, fontSize: 14 },
     optionMatch: { color: colors.text, fontWeight: '600' },
-    wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    // Tags are text, not boxes: hashtags with a remove mark, suggestions with a plus.
+    wrap: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 4 },
     tag: {
-      height: 34,
+      minHeight: 34,
       maxWidth: '100%',
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 6,
-      paddingHorizontal: 13,
-      borderWidth: 1,
-      borderColor: colors.borderStrong,
-      borderRadius: radius.pill,
+      gap: 5,
     },
-    tagSelected: { borderColor: colors.text, backgroundColor: colors.text },
-    tagOwned: { borderColor: colors.elevated, backgroundColor: colors.elevated },
-    tagSuggestion: { borderColor: colors.borderStrong },
-    tagPressed: { opacity: 0.7 },
-    tagText: { flexShrink: 1, color: colors.text, fontSize: 13, fontWeight: '500' },
-    tagTextSelected: { color: colors.bg },
+    tagPressed: { opacity: 0.6 },
+    suggestionText: { flexShrink: 1, color: colors.secondary, fontSize: 15, fontWeight: '500' },
     suggestions: { gap: 8 },
     suggestionsLabel: { color: colors.muted, fontSize: 12, fontWeight: '600' },
   },
@@ -543,8 +505,7 @@ const styles = createAppStyles(
     'stepValue',
     'optionText',
     'optionMatch',
-    'tagText',
-    'tagTextSelected',
+    'suggestionText',
     'suggestionsLabel',
     'ratingValue',
   ] as const,
