@@ -171,26 +171,15 @@ export function Chip({
 export function Input({
   compact = false,
   style,
-  onFocus,
-  onBlur,
   ...props
 }: TextInputProps & { compact?: boolean; ref?: Ref<TextInput> }) {
-  // A visible outline at rest and a white one while typing, so fields are easy to find.
-  const [focused, setFocused] = useState(false);
+  // A quiet filled field with no outline; the cursor shows where typing goes.
   return (
     <TextInput
       placeholderTextColor={colors.muted}
       selectionColor={colors.text}
       cursorColor={colors.text}
-      onFocus={(event) => {
-        setFocused(true);
-        onFocus?.(event);
-      }}
-      onBlur={(event) => {
-        setFocused(false);
-        onBlur?.(event);
-      }}
-      style={[styles.input, compact && styles.compactInput, focused && styles.inputFocused, style]}
+      style={[styles.input, compact && styles.compactInput, style]}
       {...props}
     />
   );
@@ -211,10 +200,10 @@ export function SearchField({
   /** A small control at the end, such as a clear button. */
   trailing?: ReactNode;
 }) {
-  // Outlined like `Input`: visible at rest, white while typing.
+  // Filled like `Input`, with no outline; the icon brightens while typing.
   const [focused, setFocused] = useState(false);
   return (
-    <View style={[styles.searchField, focused && styles.inputFocused, containerStyle]}>
+    <View style={[styles.searchField, containerStyle]}>
       <Icon size={17} color={focused ? colors.text : colors.muted} strokeWidth={1.9} />
       <TextInput
         onFocus={(event) => {
@@ -627,11 +616,11 @@ const styles = createAppStyles(
     chipOn: { backgroundColor: colors.text },
     chipText: { color: colors.text, fontSize: 13, fontWeight: '600' },
     chipTextOn: { color: colors.bg },
-    inputFocused: { borderColor: colors.text },
     input: {
       height: controlHeight.lg,
+      // Transparent, so an error outline can appear without shifting the text.
       borderWidth: 1,
-      borderColor: colors.control,
+      borderColor: 'transparent',
       borderRadius: radius.md,
       color: colors.text,
       paddingHorizontal: 16,
@@ -648,8 +637,6 @@ const styles = createAppStyles(
       paddingLeft: 16,
       paddingRight: 12,
       borderRadius: radius.pill,
-      borderWidth: 1,
-      borderColor: colors.control,
       backgroundColor: colors.surface,
     },
     searchClear: {

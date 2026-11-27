@@ -274,7 +274,7 @@ const s = createAppStyles(
     usernameField: {
       height: 52,
       borderWidth: 1,
-      borderColor: colors.border,
+      borderColor: 'transparent',
       borderRadius: radius.md,
       flexDirection: 'row',
       alignItems: 'center',
