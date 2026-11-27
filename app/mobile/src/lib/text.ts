@@ -111,9 +111,17 @@ export function captionFromLines(
   }
   const trailing = /[\s,;:.\u2013\u2014-]+$/;
   let head = `${before}${last}`.trimEnd().replace(trailing, '');
-  // Never end on a connecting word ("Inception: The…"): it names nothing.
+  // Avoid ending on a connecting word ("Inception: The…"): it names nothing. Unless it is the
+  // only word left on the last line and the line above is full: then the ellipsis would wrap
+  // onto a line of its own, which is worse.
   const lastSpace = head.lastIndexOf(' ');
-  if (lastSpace > 0 && DANGLING_WORDS.has(head.slice(lastSpace + 1).toLocaleLowerCase()))
+  const emptiesLastLine = lastSpace <= before.trimEnd().length;
+  const roomAbove = kept[lines - 2] ? kept[lines - 2]!.width + ellipsisWidth <= boxWidth : true;
+  if (
+    lastSpace > 0 &&
+    DANGLING_WORDS.has(head.slice(lastSpace + 1).toLocaleLowerCase()) &&
+    (!emptiesLastLine || roomAbove)
+  )
     head = head.slice(0, lastSpace).replace(trailing, '');
   return `${head}…`;
 }

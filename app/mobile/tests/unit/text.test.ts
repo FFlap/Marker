@@ -81,10 +81,17 @@ describe('captionFromLines', () => {
     ).toBe('Frieren: Beyond…');
   });
 
-  it('never ends on a connecting word', () => {
+  it('does not end on a connecting word when the line above has room for the ellipsis', () => {
+    expect(
+      captionFromLines([line('Inception: ', 45), line('The Cobol ', 56), line('Job', 18)], 60, 10),
+    ).toBe('Inception…');
+  });
+
+  it('keeps a connecting word rather than wrap the ellipsis onto its own line', () => {
+    // "Inception:" fills the first line, so "Inception…" would push "…" to the next.
     expect(
       captionFromLines([line('Inception: ', 55), line('The Cobol ', 56), line('Job', 18)], 60, 10),
-    ).toBe('Inception…');
+    ).toBe('Inception: The…');
   });
 });
 
