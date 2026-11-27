@@ -1,3 +1,4 @@
+import EllipsisVertical from 'lucide-react-native/icons/ellipsis-vertical';
 import Globe2 from 'lucide-react-native/icons/earth';
 import LockKeyhole from 'lucide-react-native/icons/lock-keyhole';
 import { Text, View } from 'react-native';
@@ -46,9 +47,8 @@ export function TagHeader({
           <View style={s.headerActions}>
             <Drawer>
               <DrawerTrigger asChild>
-                {/* Shows who can see the tag now; opens the choice. */}
                 <IconButton
-                  icon={isPublic ? Globe2 : LockKeyhole}
+                  icon={EllipsisVertical}
                   accessibilityLabel="Tag visibility"
                   accessibilityHint={
                     isPublic ? 'Public. Change who can see it' : 'Private. Change who can see it'
