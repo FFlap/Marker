@@ -589,7 +589,8 @@ describe('item detail metadata subscriptions', () => {
   it('opens an episode for editing only once its saved state has loaded', async () => {
     savedEpisodes = undefined;
     const view = await renderScreen();
-    expect(view.getByLabelText(/^Episode 1, .+, options$/)).toBeDisabled();
+    await userEvent.setup().press(view.getByLabelText(/^Episode 1, /));
+    expect(view.getByLabelText('Edit episode 1')).toBeDisabled();
     // Its circle can't tell watched from unwatched yet, so screen readers skip it for now.
     expect(view.queryByRole('checkbox', { name: /^Mark episode 1 / })).toBeNull();
   });
@@ -667,6 +668,37 @@ describe('item detail metadata subscriptions', () => {
     });
   });
 
+  it('shows the start of a synopsis on the row and the rest when the row is opened', async () => {
+    mockSeasonView[1] = {
+      ...mockSeasonView[1],
+      season: {
+        ...seasonOne,
+        episodes: [
+          {
+            ...seasonOne.episodes[0],
+            overview: 'Twilight takes on a new mission.',
+            airDate: '2022-04-09',
+          },
+        ],
+      },
+    };
+    const view = await renderScreen();
+    const user = userEvent.setup();
+    expect(view.getByText('Twilight takes on a new mission.')).toBeTruthy();
+    expect(view.queryByText('Aired Apr 9, 2022')).toBeNull();
+    expect(view.queryByLabelText('Edit episode 1')).toBeNull();
+    await user.press(view.getByLabelText(/^Episode 1, /));
+    expect(view.getByText('Twilight takes on a new mission.')).toBeTruthy();
+    expect(view.getByText('Aired Apr 9, 2022')).toBeTruthy();
+    await user.press(view.getByLabelText('Edit episode 1'));
+    // The sheet edits the episode; the synopsis stays on the row.
+    expect(view.getByRole('switch', { name: 'Watched' })).toBeTruthy();
+    expect(view.getAllByText('Twilight takes on a new mission.')).toHaveLength(1);
+    // Opening the row again closes it.
+    await user.press(view.getByLabelText(/^Episode 1, /));
+    expect(view.queryByText('Aired Apr 9, 2022')).toBeNull();
+  });
+
   it('toggles watched from the check and edits the episode from its row', async () => {
     mockSeasonView[1] = {
       ...mockSeasonView[1],
@@ -699,7 +731,8 @@ describe('item detail metadata subscriptions', () => {
       ),
     );
     expect(view.getByLabelText('Mark episode 1 unwatched')).toBeTruthy();
-    await user.press(view.getByLabelText(/^Episode 1, .+, options$/));
+    await user.press(view.getByLabelText(/^Episode 1, /));
+    await user.press(view.getByLabelText('Edit episode 1'));
     expect(view.getByRole('switch', { name: 'Watched' }).props.accessibilityState.checked).toBe(
       true,
     );
@@ -970,7 +1003,8 @@ describe('item detail metadata subscriptions', () => {
     mockSetEpisodeState.mockImplementation(() => new Promise(() => undefined));
     const view = await renderScreen();
     const user = userEvent.setup();
-    await user.press(view.getByLabelText(/^Episode 1, .+, options$/));
+    await user.press(view.getByLabelText(/^Episode 1, /));
+    await user.press(view.getByLabelText('Edit episode 1'));
     await user.press(view.getByLabelText('Rate 4 stars'));
     await user.press(view.getByRole('switch', { name: 'Watched' }));
     expect(view.getByLabelText('Current rating').props.accessibilityValue.text).toBe(
@@ -997,7 +1031,8 @@ describe('item detail metadata subscriptions', () => {
     );
 
     expect(view.getByText('★ 1.5')).toBeTruthy();
-    await user.press(view.getByLabelText(/^Episode 1, .+, options$/));
+    await user.press(view.getByLabelText(/^Episode 1, /));
+    await user.press(view.getByLabelText('Edit episode 1'));
     expect(view.getByRole('switch', { name: 'Watched' }).props.accessibilityState.disabled).toBe(
       false,
     );

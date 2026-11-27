@@ -1,5 +1,3 @@
-import Eye from 'lucide-react-native/icons/eye';
-import Hash from 'lucide-react-native/icons/hash';
 import { Image } from 'expo-image';
 import { Text, View } from 'react-native';
 import { useRef } from 'react';
@@ -12,22 +10,16 @@ import {
 import { Drawer, DrawerClose, DrawerContent } from '@/components/ui/drawer';
 import { Button, SwitchRow } from '@/components/ui/primitives';
 import { colors } from '@/constants/colors';
-import { ExpandableOverview } from '@/components/ExpandableOverview';
 import { radius, typeRamp } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
-import { formatActivityDate } from '@marker/shared/watchActivityStats';
-import { clipSynopsis, displayEpisodeName } from '@/lib/text';
-import { SettingIcon } from '@/components/settings/SettingIcon';
-import { useLocalToday } from '@/hooks/use-local-today';
+import { displayEpisodeName } from '@/lib/text';
 
 export type EditableEpisode = {
   episode: number;
   season: number;
   name?: string;
-  overview?: string;
   runtime?: number;
   imageUrl?: string;
-  airDate?: string;
   /** Series title, shown when the sheet opens outside the series page. */
   showTitle?: string;
 };
@@ -62,7 +54,6 @@ export function EpisodeEditSheet({
 }) {
   // Text still typed in the tag field, kept as a tag when the sheet closes.
   const pendingTag = useRef('');
-  const today = useLocalToday();
   const number = episode.episode.toString().padStart(2, '0');
   return (
     <Drawer
@@ -79,6 +70,7 @@ export function EpisodeEditSheet({
     >
       {
         <DrawerContent className="max-w-lg">
+          {/* Which episode, kept small: the sheet is for editing, the row holds the synopsis. */}
           <View style={s.hero}>
             <View style={s.artwork}>
               {episode.imageUrl ? (
@@ -94,8 +86,6 @@ export function EpisodeEditSheet({
               )}
             </View>
             <View style={s.heroCopy}>
-              {/* "S1 E2" names an episode the same way everywhere outside its season; like the
-                  rows it opens from, the show name leads and the code and runtime stay quiet. */}
               <Text numberOfLines={1} style={s.kicker}>
                 {episode.showTitle ? `${episode.showTitle} · ` : ''}
                 <Text style={s.kickerQuiet}>
@@ -107,60 +97,29 @@ export function EpisodeEditSheet({
                     .join(' · ')}
                 </Text>
               </Text>
-              <Text accessibilityRole="header" style={s.title}>
+              <Text accessibilityRole="header" numberOfLines={2} style={s.title}>
                 {episode.name ? displayEpisodeName(episode.name) : `Episode ${episode.episode}`}
               </Text>
             </View>
           </View>
-          {(!!episode.overview || !!episode.airDate) && (
-            <View style={s.about}>
-              {!!episode.overview && (
-                // Three lines keep the controls in view; "Read more" opens the rest.
-                <ExpandableOverview text={clipSynopsis(episode.overview)} style={s.overview} />
-              )}
-              {!!episode.airDate && (
-                <Text style={s.fact}>
-                  {/^\d{4}-\d{2}-\d{2}$/.test(episode.airDate) && episode.airDate > today
-                    ? 'Airs'
-                    : 'Aired'}{' '}
-                  {/^\d{4}-\d{2}-\d{2}$/.test(episode.airDate)
-                    ? formatActivityDate(episode.airDate)
-                    : episode.airDate}
-                </Text>
-              )}
-            </View>
-          )}
           <View style={s.content}>
-            <View style={s.group}>
+            <View style={s.rows}>
               <SwitchRow
                 label="Watched"
                 value={watched}
                 disabled={pending}
                 onChange={onToggleWatched}
-                icon={
-                  <SettingIcon>
-                    <Eye size={17} color={colors.text} strokeWidth={1.8} />
-                  </SettingIcon>
-                }
               />
               {watched && (
-                <>
-                  <View style={s.divider} />
-                  <View style={s.stepper}>
-                    <Stepper
-                      label="Times watched"
-                      value={draft.timesWatched}
-                      min={1}
-                      max={999}
-                      onChange={onTimesWatchedChange}
-                      icon={
-                        <SettingIcon>
-                          <Hash size={17} color={colors.text} strokeWidth={1.8} />
-                        </SettingIcon>
-                      }
-                    />
-                  </View>
-                </>
+                <View style={s.stepper}>
+                  <Stepper
+                    label="Times watched"
+                    value={draft.timesWatched}
+                    min={1}
+                    max={999}
+                    onChange={onTimesWatchedChange}
+                  />
+                </View>
               )}
             </View>
             <RatingControl value={draft.rating} onChange={onRatingChange} />
@@ -184,30 +143,27 @@ export function EpisodeEditSheet({
 
 const s = createAppStyles(
   {
-    hero: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+    hero: { flexDirection: 'row', alignItems: 'center', gap: 12 },
     artwork: {
-      width: 128,
-      height: 72,
+      width: 80,
+      height: 45,
       overflow: 'hidden',
-      borderRadius: radius.sm,
+      borderRadius: radius.xs,
       backgroundColor: colors.surface,
       alignItems: 'center',
       justifyContent: 'center',
     },
     image: { width: '100%', height: '100%' },
-    fallbackNumber: { color: colors.faint, fontSize: 24, fontWeight: '800' },
-    heroCopy: { flex: 1, minWidth: 0, gap: 4 },
+    fallbackNumber: { color: colors.faint, fontSize: 18, fontWeight: '800' },
+    heroCopy: { flex: 1, minWidth: 0, gap: 2 },
     kicker: { color: colors.secondary, fontSize: 12, fontWeight: '600' },
     kickerQuiet: { color: colors.muted },
-    title: { ...typeRamp.sheetTitle },
-    about: { gap: 6 },
-    overview: { ...typeRamp.body },
-    fact: { ...typeRamp.meta },
-    content: { gap: 22 },
-    group: { borderRadius: radius.lg, backgroundColor: colors.surface, overflow: 'hidden' },
-    divider: { height: 1, marginLeft: 64, backgroundColor: colors.border },
-    // Same right inset as the switch row above, so the controls end on one line.
-    stepper: { paddingHorizontal: 16, paddingVertical: 6 },
+    title: { ...typeRamp.rowTitle, fontSize: 16, lineHeight: 21, fontWeight: '700' },
+    content: { gap: 20 },
+    // Plain rows, no card: the switch row's 16dp press padding is pulled out so its text
+    // and switch line up with the controls below.
+    rows: { marginHorizontal: -16 },
+    stepper: { paddingHorizontal: 16 },
   },
-  ['fallbackNumber', 'kicker', 'kickerQuiet', 'title', 'overview', 'fact'] as const,
+  ['fallbackNumber', 'kicker', 'kickerQuiet', 'title'] as const,
 );

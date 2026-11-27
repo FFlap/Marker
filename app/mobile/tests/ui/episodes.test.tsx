@@ -125,13 +125,14 @@ it('expands episode details, tracks the next episode, and keeps editing in the o
   expect(view.getByText('The First Line of Defense')).toBeTruthy();
   expect(view.queryByText('E62')).toBeNull();
   expect(view.queryByText('24 min')).toBeNull();
-  // The synopsis lives in the episode sheet, not the row.
+  // Rows name the episode; the synopsis is on the series page.
   expect(view.queryByText('The crew reaches the Grand Line.')).toBeNull();
 
   await fireEvent.press(view.getByLabelText(/^View One Piece, season 2 episode 62,/));
   expect(view.getByText('One Piece · S2 E62 · 24 min')).toBeTruthy();
-  expect(view.getAllByText('The crew reaches the Grand Line.').length).toBeGreaterThan(0);
-  expect(view.getByText('Aired May 27, 2001')).toBeTruthy();
+  // The sheet is for editing: no synopsis or air date in it.
+  expect(view.queryByText('The crew reaches the Grand Line.')).toBeNull();
+  expect(view.queryByText('Aired May 27, 2001')).toBeNull();
 
   await fireEvent.press(view.getByLabelText('Mark One Piece season 2 episode 62 watched'));
   await waitFor(() =>
@@ -161,11 +162,7 @@ it('expands episode details, tracks the next episode, and keeps editing in the o
   expect(view.getByLabelText('Rated 5 out of 5 stars')).toBeTruthy();
   expect(view.queryByText('The student council spends an evening beneath the moon.')).toBeNull();
   await fireEvent.press(view.getByLabelText(/^View Kaguya-sama: Love Is War, season 2 episode 3,/));
-  expect(
-    view.getAllByText('The student council spends an evening beneath the moon.').length,
-  ).toBeGreaterThan(0);
   expect(view.getByText('Kaguya-sama: Love Is War · S2 E3 · 24 min')).toBeTruthy();
-  expect(view.getByText('Aired Apr 25, 2020')).toBeTruthy();
   expect(view.getAllByText('Tags').length).toBeGreaterThan(0);
   expect(view.getByRole('switch', { name: 'Watched' }).props.accessibilityState.checked).toBe(true);
   await fireEvent.changeText(view.getByPlaceholderText('Add a tag'), 'Romance');

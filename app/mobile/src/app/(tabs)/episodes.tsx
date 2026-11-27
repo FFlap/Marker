@@ -328,7 +328,7 @@ function Episodes() {
                           <NativePressable
                             accessibilityRole="button"
                             accessibilityLabel={`View ${episode.title}, season ${episode.season} episode ${episode.episode}, ${displayEpisodeName(episode.name)}`}
-                            accessibilityHint="Shows the synopsis, rating, tags and watch count"
+                            accessibilityHint="Rate, tag or change the watch count"
                             accessibilityState={{ disabled: pending.has(key) }}
                             disabled={pending.has(key)}
                             onPress={() => openEpisode(episode)}

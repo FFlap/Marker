@@ -1,27 +1,34 @@
 import { Image } from 'expo-image';
 import Check from 'lucide-react-native/icons/check';
-import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import Pencil from 'lucide-react-native/icons/pencil';
 import { Pressable, Text, View } from 'react-native';
 import { colors } from '@/constants/colors';
 import { NativePressable } from '@/components/ui/NativePressable';
+import { formatActivityDate } from '@marker/shared/watchActivityStats';
+import { useLocalToday } from '@/hooks/use-local-today';
 import type { Episode, EpisodeDraft } from '../libraryItemTypes';
 import { libraryItemScreenStyles as s } from '../screens/LibraryItemScreen.styles';
 import { EpisodeEditSheet } from './EpisodeEditSheet';
-import { displayEpisodeName } from '@/lib/text';
+import { InlineAction } from './SectionHeader';
+import { clipSynopsis, displayEpisodeName } from '@/lib/text';
 
 type SavedEpisode = { watched: boolean; rating?: number; tags: string[] } | undefined;
 
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 /**
- * The check toggles watched; the rest of the row opens the episode editor, which also
- * holds the full synopsis.
+ * The row shows the start of the synopsis; tapping it opens the rest, with the air date and
+ * the way into the episode editor. The circle only ticks the episode.
  */
 export function EpisodeCard({
   draft,
   editing,
   episode,
+  expanded,
   pending,
   saved,
   onEditingChange,
+  onExpand,
   onPatch,
   onToggle,
   tagSuggestions,
@@ -30,29 +37,32 @@ export function EpisodeCard({
   draft: EpisodeDraft;
   editing: boolean;
   episode: Episode;
+  expanded: boolean;
   pending: boolean;
   saved: SavedEpisode;
   onEditingChange: (editing: boolean) => void;
+  onExpand: () => void;
   onPatch: (field: keyof EpisodeDraft, value: number | undefined | string[]) => void;
   onToggle: () => void;
   tagSuggestions?: string[];
   /** The saved episode has loaded, so its sheet can edit it. */
   editable?: boolean;
 }) {
+  const today = useLocalToday();
   const episodeNumber = episode.episode.toString().padStart(2, '0');
   const watched = !!saved?.watched;
+  const overview = episode.overview ? clipSynopsis(episode.overview) : undefined;
+  const airDate = episode.airDate;
   return (
     <View style={s.episode}>
       <View style={s.epRow}>
         <NativePressable
           accessibilityRole="button"
-          accessibilityLabel={`Episode ${episode.episode}, ${displayEpisodeName(episode.name)}, options`}
-          accessibilityHint="Shows the synopsis, rating, tags and watch count"
-          accessibilityState={{ disabled: !editable }}
-          disabled={!editable}
+          accessibilityLabel={`Episode ${episode.episode}, ${displayEpisodeName(episode.name)}`}
+          accessibilityState={{ expanded }}
           style={s.epOpen}
           pressedStyle={s.epOpenPressed}
-          onPress={() => onEditingChange(true)}
+          onPress={onExpand}
         >
           <View style={s.episodeArtwork}>
             {episode.imageUrl ? (
@@ -80,13 +90,15 @@ export function EpisodeCard({
                 )}
               </Text>
             </View>
-            {/* The synopsis lives in the episode sheet so the title keeps its room. */}
-            <Text numberOfLines={3} style={s.epName}>
+            <Text numberOfLines={2} style={s.epName}>
               {displayEpisodeName(episode.name)}
             </Text>
+            {!!overview && !expanded && (
+              <Text numberOfLines={2} style={s.epOverview}>
+                {overview}
+              </Text>
+            )}
           </View>
-          {/* The row opens the episode's details; the circle only ticks it. */}
-          <ChevronRight size={16} color={colors.muted} strokeWidth={2} />
         </NativePressable>
         <Pressable
           accessibilityRole="checkbox"
@@ -108,6 +120,24 @@ export function EpisodeCard({
           {editable && watched && <Check size={16} color={colors.bg} strokeWidth={2.6} />}
         </Pressable>
       </View>
+      {expanded && (
+        <View style={s.epDetails}>
+          {!!overview && <Text style={s.epFullOverview}>{overview}</Text>}
+          {!!airDate && (
+            <Text style={s.epFact}>
+              {ISO_DATE.test(airDate) && airDate > today ? 'Airs' : 'Aired'}{' '}
+              {ISO_DATE.test(airDate) ? formatActivityDate(airDate) : airDate}
+            </Text>
+          )}
+          <InlineAction
+            label="Edit episode"
+            icon={Pencil}
+            accessibilityLabel={`Edit episode ${episode.episode}`}
+            disabled={!editable}
+            onPress={() => onEditingChange(true)}
+          />
+        </View>
+      )}
       <EpisodeEditSheet
         open={editing}
         onOpenChange={onEditingChange}

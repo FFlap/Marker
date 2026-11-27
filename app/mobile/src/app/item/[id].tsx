@@ -117,6 +117,8 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
     (savedQuery !== undefined ? savedPageCount : (kept?.pages ?? 0)) * SEASON_PAGE_SIZE;
   const episodeProgress = useQuery(episodeApi.listEpisodeProgress, item ? { itemId } : 'skip');
   const [editingEpisode, setEditingEpisode] = useState<string>();
+  // One episode row is open at a time, showing its whole synopsis.
+  const [expandedEpisode, setExpandedEpisode] = useState<string>();
   const metadataRefresh = useRefreshControl(() => refresh({ force: true }));
   const entryBar = useEntryActionBarLayout();
   const [pendingEpisodes, setPendingEpisodes] = usePendingTasks();
@@ -454,6 +456,10 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
         saved={saved}
         draft={episodeDraft}
         editing={editingEpisode === episodeKey}
+        expanded={expandedEpisode === episodeKey}
+        onExpand={() =>
+          setExpandedEpisode((current) => (current === episodeKey ? undefined : episodeKey))
+        }
         pending={pendingEpisodes.has(episodeKey)}
         // Editing waits for the saved episode, so its tags and count start from what is saved.
         editable={savedEpisodes !== undefined && index < savedThrough}
