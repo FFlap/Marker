@@ -8,12 +8,18 @@ import { api } from '@marker/shared/api';
 import { SecondaryHeader } from '@/components/BackButton';
 import { LayoutPreview } from '@/components/LayoutPreview';
 import { ScreenView } from '@/components/ScreenLayout';
-import { Segmented } from '@/components/ui/primitives';
+import { Radio, Segmented } from '@/components/ui/primitives';
+import { NativePressable } from '@/components/ui/NativePressable';
 import { StepSlider } from '@/components/ui/StepSlider';
 import { colors } from '@/constants/colors';
-import { typeRamp } from '@/constants/theme';
+import { radius, typeRamp } from '@/constants/theme';
 import { useSettings } from '@/hooks/use-settings';
-import type { GridColumns, ListColumns, ListTextSize } from '@/lib/displayPreferences';
+import type {
+  GridColumns,
+  ListColumns,
+  ListTextSize,
+  PosterLabels,
+} from '@/lib/displayPreferences';
 import { createAppStyles } from '@/lib/typography';
 import { useStartupQuery } from '@/hooks/useStartupQuery';
 
@@ -24,6 +30,12 @@ const TEXT_SIZE_LABELS: Record<ListTextSize, string> = {
   large: 'Large',
 };
 const GRID_COLUMNS: GridColumns[] = [3, 4, 5];
+
+const POSTER_LABELS: { value: PosterLabels; label: string }[] = [
+  { value: 'beside', label: 'Number beside title' },
+  { value: 'onPoster', label: 'Number on poster' },
+  { value: 'hidden', label: 'Posters only' },
+];
 
 const views = [
   {
@@ -98,6 +110,7 @@ export default function AppearanceSettings() {
           textSize={textSize}
           listColumns={current.listColumns}
           gridColumns={gridColumns}
+          labels={current.posterLabels}
           items={previewItems}
           total={watched?.length}
         />
@@ -168,6 +181,36 @@ export default function AppearanceSettings() {
             <Text style={s.hint}>You can also pinch the library to change this.</Text>
           </View>
         )}
+        {current.defaultView === 'posters' && (
+          <View style={s.group}>
+            <Text style={s.label}>Labels</Text>
+            <View accessibilityRole="radiogroup" style={s.options}>
+              {POSTER_LABELS.map((option) => {
+                const selected = current.posterLabels === option.value;
+                return (
+                  <NativePressable
+                    key={option.value}
+                    accessibilityRole="radio"
+                    accessibilityLabel={option.label}
+                    accessibilityState={{
+                      checked: selected,
+                      disabled: pending.has('posterLabels'),
+                    }}
+                    disabled={pending.has('posterLabels')}
+                    onPress={() => void update('posterLabels', option.value)}
+                    style={s.option}
+                    pressedStyle={s.optionPressed}
+                  >
+                    <Text style={[s.optionLabel, selected && s.optionLabelSelected]}>
+                      {option.label}
+                    </Text>
+                    <Radio selected={selected} />
+                  </NativePressable>
+                );
+              })}
+            </View>
+          </View>
+        )}
       </ScrollView>
     </ScreenView>
   );
@@ -193,6 +236,20 @@ const s = createAppStyles(
     caption: { ...typeRamp.meta, marginTop: -16 },
     hint: { ...typeRamp.meta },
     slider: { flex: 1, minWidth: 0 },
+    // Rows keep 16dp padding for the press highlight; their text sits on the page gutter.
+    options: { marginHorizontal: -16, marginTop: -6 },
+    option: {
+      minHeight: 48,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+      paddingHorizontal: 16,
+      borderRadius: radius.md,
+    },
+    optionPressed: { backgroundColor: colors.elevated },
+    optionLabel: { ...typeRamp.rowTitle, fontWeight: '400' },
+    optionLabelSelected: { fontWeight: '600' },
   },
-  ['label', 'caption', 'hint'] as const,
+  ['label', 'caption', 'hint', 'optionLabel', 'optionLabelSelected'] as const,
 );

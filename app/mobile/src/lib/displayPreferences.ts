@@ -1,11 +1,14 @@
 export type GridColumns = 3 | 4 | 5;
 export type ListColumns = 1 | 2;
 export type ListTextSize = 'small' | 'medium' | 'large';
+/** Where a poster's rank goes: before its title, on the artwork, or nowhere (posters only). */
+export type PosterLabels = 'beside' | 'onPoster' | 'hidden';
 
 export const DEFAULT_DISPLAY_PREFERENCES = {
   gridColumns: 3 as GridColumns,
   listColumns: 1 as ListColumns,
   listTextSize: 'medium' as ListTextSize,
+  posterLabels: 'beside' as PosterLabels,
 };
 
 export function stepGridColumns(columns: GridColumns, direction: 'in' | 'out'): GridColumns {

@@ -6,7 +6,7 @@ import { PosterBadges } from '@/components/ui/PosterBadges';
 import { PosterCaption } from '@/components/ui/PosterCaption';
 import { PosterImage } from '@/components/ui/PosterImage';
 import { colors } from '@/constants/colors';
-import { listTypography, type ListTextSize } from '@/lib/displayPreferences';
+import { listTypography, type ListTextSize, type PosterLabels } from '@/lib/displayPreferences';
 import { LIBRARY_STATUSES } from '@/lib/libraryFilters';
 import { captionCharsPerLine } from '@/lib/text';
 import { createAppStyles } from '@/lib/typography';
@@ -64,6 +64,7 @@ export function LibraryPosterCard({
   onCategoryMove,
   onMove,
   compact = false,
+  labels = 'beside',
   disabledHint = 'Clear filters to reorder your library',
 }: {
   item: CardItem;
@@ -71,6 +72,8 @@ export function LibraryPosterCard({
   ranked: boolean;
   /** Narrow grids (five per row) use a smaller caption so words fit. */
   compact?: boolean;
+  /** Where the rank goes, or no caption at all. */
+  labels?: PosterLabels;
   disabledHint?: string;
 } & ReorderProps) {
   return (
@@ -89,15 +92,21 @@ export function LibraryPosterCard({
       <View pointerEvents="none">
         <View>
           <PosterImage path={item.posterPath} title={item.title} />
-          <PosterBadges rank={ranked ? rank : undefined} compact={compact} />
+          {labels === 'onPoster' && (
+            <PosterBadges rank={ranked ? rank : undefined} compact={compact} />
+          )}
         </View>
-        <PosterCaption
-          title={item.title}
-          textStyle={[s.cardTitle, compact && s.cardTitleCompact]}
-          shrunkStyle={s.cardTitleShrunk}
-          boxStyle={[s.captionBox, compact && s.captionBoxCompact]}
-          ellipsisFontSize={compact ? 10 : 12}
-        />
+        {labels !== 'hidden' && (
+          <PosterCaption
+            title={item.title}
+            prefix={labels === 'beside' && ranked ? `${rank}. ` : undefined}
+            prefixStyle={s.cardRank}
+            textStyle={[s.cardTitle, compact && s.cardTitleCompact]}
+            shrunkStyle={s.cardTitleShrunk}
+            boxStyle={[s.captionBox, compact && s.captionBoxCompact]}
+            ellipsisFontSize={compact ? 10 : 12}
+          />
+        )}
       </View>
     </NativePressable>
   );
@@ -266,12 +275,14 @@ export function AlsoWatchingCard({
   contained,
   pairHeight,
   onTitleLines,
+  labels,
 }: {
   item: CardItem;
   view: 'list' | 'posters';
   textSize: ListTextSize;
   compact: boolean;
   contained: boolean;
+  labels?: PosterLabels;
   pairHeight?: number;
   onTitleLines?: (id: string, lines: number) => void;
 }) {
@@ -283,6 +294,7 @@ export function AlsoWatchingCard({
       disabled
       disabledHint="Ranked under Watched, also shown here"
       compact={compact}
+      labels={labels}
     />
   ) : (
     <LibraryRow
@@ -315,6 +327,7 @@ const s = createAppStyles(
     captionBox: { minHeight: 6 + 16 * 2 },
     captionBoxCompact: { minHeight: 5 + 13 * 2 },
     rank: { color: colors.muted },
+    cardRank: { color: colors.muted, fontWeight: '500' },
     row: {
       minHeight: 30,
       width: '100%',

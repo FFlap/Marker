@@ -167,6 +167,7 @@ export default function TagDetailScreen() {
   const { gridColumns, updateGridColumns } = useGridColumns(settings?.gridColumns);
   const listColumns = settings?.listColumns ?? DEFAULT_DISPLAY_PREFERENCES.listColumns;
   const listTextSize = settings?.listTextSize ?? DEFAULT_DISPLAY_PREFERENCES.listTextSize;
+  const posterLabels = settings?.posterLabels ?? DEFAULT_DISPLAY_PREFERENCES.posterLabels;
 
   const reorder = async (status: Status, items: RankedItem[], from: number, to: number) => {
     if (filtersActive || from === to) return;
@@ -581,6 +582,7 @@ export default function TagDetailScreen() {
                             view={view}
                             textSize={listTextSize}
                             compact={gridColumns === 5}
+                            labels={posterLabels}
                             contained={listColumns === 2}
                             pairHeight={
                               view === 'list' && listColumns === 2
@@ -640,6 +642,7 @@ export default function TagDetailScreen() {
                             }
                             onTitleLines={titleLines.report}
                             compact={gridColumns === 5}
+                            labels={posterLabels}
                             item={item}
                             index={index}
                             rank={ranks?.get(String(item._id))}

@@ -16,6 +16,7 @@ import {
   type GridColumns,
   type ListColumns,
   type ListTextSize,
+  type PosterLabels,
 } from '@/lib/displayPreferences';
 import { createAppStyles } from '@/lib/typography';
 
@@ -48,6 +49,7 @@ export function LayoutPreview({
   textSize,
   listColumns,
   gridColumns,
+  labels = 'beside',
   items,
   total,
 }: {
@@ -55,6 +57,7 @@ export function LayoutPreview({
   textSize: ListTextSize;
   listColumns: ListColumns;
   gridColumns: GridColumns;
+  labels?: PosterLabels;
   items?: CardItem[];
   /** How many watched titles the library has; the heading shows it for real entries. */
   total?: number;
@@ -110,6 +113,7 @@ export function LayoutPreview({
                     ranked
                     disabled
                     compact={gridColumns === 5}
+                    labels={labels}
                   />
                 ) : (
                   <LibraryRow

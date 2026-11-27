@@ -130,6 +130,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
   const { gridColumns, updateGridColumns } = useGridColumns(settings?.gridColumns);
   const listColumns = settings?.listColumns ?? DEFAULT_DISPLAY_PREFERENCES.listColumns;
   const listTextSize = settings?.listTextSize ?? DEFAULT_DISPLAY_PREFERENCES.listTextSize;
+  const posterLabels = settings?.posterLabels ?? DEFAULT_DISPLAY_PREFERENCES.posterLabels;
   const today = useLocalToday();
   const automaticAiring = settings?.airingInWatching !== false;
   // Watched shows also listed under Watching (a new episode is out, or set by hand).
@@ -440,6 +441,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
                             view={view}
                             textSize={listTextSize}
                             compact={gridColumns === 5}
+                            labels={posterLabels}
                             contained={listColumns === 2}
                             pairHeight={
                               view === 'list' && listColumns === 2
@@ -509,6 +511,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
                             }
                             onTitleLines={titleLines.report}
                             compact={gridColumns === 5}
+                            labels={posterLabels}
                             item={item}
                             rank={savedRank?.get(item._id) ?? index + 1}
                             ranked={status === 'watched'}

@@ -15,13 +15,18 @@ import { captionFromLines } from '@/lib/text';
  * word too long for a line gets `shrunkStyle` instead of breaking mid-word.
  */
 export function PosterCaption({
-  title,
+  title: name,
+  prefix = '',
+  prefixStyle,
   textStyle,
   shrunkStyle,
   boxStyle,
   ellipsisFontSize,
 }: {
   title: string;
+  /** Leads the caption in its own style, such as a rank ("1. "). Counts toward the two lines. */
+  prefix?: string;
+  prefixStyle?: StyleProp<TextStyle>;
   textStyle: StyleProp<TextStyle>;
   shrunkStyle?: StyleProp<TextStyle>;
   /** Reserve two lines here so captions keep a row even. */
@@ -29,6 +34,7 @@ export function PosterCaption({
   /** Roughly the caption's font size, to leave room for the ellipsis. */
   ellipsisFontSize: number;
 }) {
+  const title = `${prefix}${name}`;
   const [layout, setLayout] = useState<{ title: string; caption?: string; shrunk: boolean }>({
     title,
     shrunk: false,
@@ -46,7 +52,8 @@ export function PosterCaption({
       }}
     >
       <Text numberOfLines={2} android_hyphenationFrequency="normal" style={style}>
-        {current.caption ?? title}
+        {prefix ? <Text style={prefixStyle}>{prefix}</Text> : null}
+        {(current.caption ?? title).slice(prefix.length)}
       </Text>
       <Text
         aria-hidden
