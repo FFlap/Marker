@@ -11,7 +11,6 @@ import { radius, typeRamp } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
 import { useKeyboardFieldSpace } from '@/components/ui/KeyboardScrollView';
 import { SearchField } from './primitives';
-import { TagLabel } from './TagList';
 
 const TAG_HIT_SLOP = { top: 6, bottom: 6, left: 2, right: 2 };
 const MAX_TAG_MATCHES = 5;
@@ -376,8 +375,10 @@ export function TagEditor({
               style={styles.tag}
               pressedStyle={styles.tagPressed}
             >
-              <TagLabel tag={tag} />
-              <X size={14} color={colors.muted} strokeWidth={2.2} />
+              <Text numberOfLines={1} style={styles.tagText}>
+                {tag}
+              </Text>
+              <X size={13} color={colors.muted} strokeWidth={2.2} />
             </NativePressable>
           ))}
         </View>
@@ -394,10 +395,10 @@ export function TagEditor({
                 accessibilityLabel={`Add ${tag} tag`}
                 hitSlop={TAG_HIT_SLOP}
                 onPress={() => appendTag(tag)}
-                style={styles.tag}
+                style={[styles.tag, styles.tagSuggestion]}
                 pressedStyle={styles.tagPressed}
               >
-                <Plus size={14} color={colors.muted} strokeWidth={2} />
+                <Plus size={13} color={colors.muted} strokeWidth={2} />
                 <Text numberOfLines={1} style={styles.suggestionText}>
                   {tag}
                 </Text>
@@ -483,17 +484,24 @@ const styles = createAppStyles(
     optionPressed: { backgroundColor: colors.elevated },
     optionText: { flexShrink: 1, color: colors.muted, fontSize: 14 },
     optionMatch: { color: colors.text, fontWeight: '600' },
-    // Tags are text, not boxes: hashtags with a remove mark, suggestions with a plus.
-    wrap: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 18, rowGap: 4 },
+    // Outlined chips with no fill: added tags have a remove mark; suggestions are dashed,
+    // with a plus, until they're added.
+    wrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     tag: {
-      minHeight: 34,
+      height: 34,
       maxWidth: '100%',
       flexDirection: 'row',
       alignItems: 'center',
-      gap: 5,
+      gap: 6,
+      paddingHorizontal: 13,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
+      borderRadius: radius.pill,
     },
-    tagPressed: { opacity: 0.6 },
-    suggestionText: { flexShrink: 1, color: colors.secondary, fontSize: 15, fontWeight: '500' },
+    tagSuggestion: { borderStyle: 'dashed', borderColor: colors.control },
+    tagPressed: { backgroundColor: colors.surface },
+    tagText: { flexShrink: 1, color: colors.text, fontSize: 13, fontWeight: '500' },
+    suggestionText: { flexShrink: 1, color: colors.secondary, fontSize: 13, fontWeight: '500' },
     suggestions: { gap: 8 },
     suggestionsLabel: { color: colors.muted, fontSize: 12, fontWeight: '600' },
   },
@@ -505,6 +513,7 @@ const styles = createAppStyles(
     'stepValue',
     'optionText',
     'optionMatch',
+    'tagText',
     'suggestionText',
     'suggestionsLabel',
     'ratingValue',

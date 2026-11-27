@@ -54,7 +54,7 @@ it('preserves edits through refreshes and exit animation, then resets on reopeni
   await view.rerender(drawer(false));
   await view.rerender(drawer(true, { ...initial, tags: ['fresh'] }));
   expect(view.queryByText('Times watched')).toBeNull();
-  expect(view.getByText('#fresh')).toBeTruthy();
+  expect(view.getByText('fresh')).toBeTruthy();
   expect(view.getByPlaceholderText('Add a tag').props.value).toBe('');
   await fireEvent.press(view.getByText('Dropped'));
   await fireEvent.press(view.getByText('Done'));
