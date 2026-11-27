@@ -376,15 +376,6 @@ const RATING_ROWS = [
   { label: '2–2½★', index: 1 },
   { label: '½–1½★', index: 0 },
 ];
-const WEEKDAY_NAMES: Record<string, string> = {
-  Sun: 'Sundays',
-  Mon: 'Mondays',
-  Tue: 'Tuesdays',
-  Wed: 'Wednesdays',
-  Thu: 'Thursdays',
-  Fri: 'Fridays',
-  Sat: 'Saturdays',
-};
 
 export function ProfileMetrics({
   stats,
@@ -407,10 +398,6 @@ export function ProfileMetrics({
   const library = useMemo(() => (items ? analyzeLibrary(items) : undefined), [items]);
   const rated = library ? library.ratings.reduce((sum, count) => sum + count, 0) : 0;
   const change = activity.total - activity.previousTotal;
-  const busiest = activity.weekdays.reduce(
-    (best, day) => (day.episodes > best.episodes ? day : best),
-    activity.weekdays[0]!,
-  );
 
   return (
     <View style={s.metrics}>
@@ -480,15 +467,6 @@ export function ProfileMetrics({
           />
         )}
       </View>
-
-      {/* A weekday pattern needs at least two days of activity; one would only repeat Best day. */}
-      {activity.activeDays > 1 && (
-        <Card title="Busiest days" detail={`Most on ${WEEKDAY_NAMES[busiest.label]}`}>
-          <HorizontalBars
-            rows={activity.weekdays.map((day) => ({ label: day.label, value: day.episodes }))}
-          />
-        </Card>
-      )}
 
       {/* As many weeks as fit the width, titled on its own: not the picked period, and not all time. */}
       <Card>

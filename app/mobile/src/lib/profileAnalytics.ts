@@ -99,14 +99,9 @@ export function analyzeActivity(days: WatchActivityDay[], today: string, period:
   let activeDays = 0;
   let bestDay: { date: string; episodes: number } | undefined;
   let bestDayNumber = -1;
-  const weekdays = Array.from({ length: 7 }, (_, index) => ({
-    label: WEEKDAYS[index]!,
-    episodes: 0,
-  }));
   for (const [day, episodes] of counts) {
     if (day < range.start || day > range.end) continue;
     activeDays += 1;
-    weekdays[(day + 4) % 7]!.episodes += episodes;
     // Ties go to the most recent day, matching the highlighted bar in the chart.
     if (
       !bestDay ||
@@ -133,7 +128,6 @@ export function analyzeActivity(days: WatchActivityDay[], today: string, period:
     perDay: total / periodDays,
     perActiveDay: activeDays ? total / activeDays : 0,
     bestDay,
-    weekdays,
   };
 }
 

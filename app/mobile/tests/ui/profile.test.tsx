@@ -162,7 +162,7 @@ it('shows period activity, streaks, the heatmap and library breakdowns on the st
   expect(view.getByText(/^episodes · /)).toBeTruthy();
   expect(view.getByText(/^Last \d+ weeks$/)).toBeTruthy();
   expect(view.getByRole('header', { name: 'All time' })).toBeTruthy();
-  expect(view.getByText('Busiest days')).toBeTruthy();
+  expect(view.queryByText('Busiest days')).toBeNull();
   expect(view.getByLabelText('Watched, 1')).toBeTruthy();
   expect(view.getByText('1 rated title · Average ★ 8.3')).toBeTruthy();
 

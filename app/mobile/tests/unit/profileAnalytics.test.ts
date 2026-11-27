@@ -23,8 +23,6 @@ describe('analyzeActivity', () => {
     expect(week.periodDays).toBe(7);
     expect(week.perDay).toBeCloseTo(6 / 7);
     expect(week.bestDay).toEqual({ date: today, episodes: 4 });
-    // 2026-11-23 is a Monday.
-    expect(week.weekdays.find((day) => day.label === 'Mon')?.episodes).toBe(4);
   });
 
   it('groups a year by month and keeps the comparison window', () => {
