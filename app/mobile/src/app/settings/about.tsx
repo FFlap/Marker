@@ -5,16 +5,8 @@ import { SecondaryHeader } from '@/components/BackButton';
 import { ScreenView } from '@/components/ScreenLayout';
 import { ListGroup, ListRow } from '@/components/ui/primitives';
 import { colors } from '@/constants/colors';
-import { radius, typeRamp } from '@/constants/theme';
+import { typeRamp } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
-
-function SourceMark({ label }: { label: string }) {
-  return (
-    <View style={s.mark}>
-      <Text style={s.markText}>{label}</Text>
-    </View>
-  );
-}
 
 export default function DataSources() {
   return (
@@ -36,12 +28,10 @@ export default function DataSources() {
             history automatically.
           </Text>
         </View>
-        {/* Dividers start at the text column: padding 16 + mark 44 + gap 14. */}
-        <ListGroup title="Data sources" inset={74}>
+        <ListGroup title="Data sources">
           <ListRow
             label="TMDB"
             detail="Titles, posters, cast and artwork. This product uses the TMDB API but is not endorsed or certified by TMDB."
-            icon={<SourceMark label="TMDB" />}
             accessibilityLabel="TMDB, opens themoviedb.org"
             trailing={<ExternalLink size={16} color={colors.muted} strokeWidth={1.8} />}
             onPress={() => void Linking.openURL('https://www.themoviedb.org')}
@@ -49,7 +39,6 @@ export default function DataSources() {
           <ListRow
             label="TheTVDB"
             detail="Season and episode details for many series. Metadata provided by TheTVDB."
-            icon={<SourceMark label="TVDB" />}
             accessibilityLabel="TheTVDB, opens thetvdb.com"
             trailing={<ExternalLink size={16} color={colors.muted} strokeWidth={1.8} />}
             onPress={() => void Linking.openURL('https://thetvdb.com')}
@@ -75,19 +64,10 @@ const s = createAppStyles(
       paddingBottom: 56,
       gap: 24,
     },
-    mark: {
-      width: 44,
-      height: 34,
-      borderRadius: radius.sm,
-      backgroundColor: colors.elevated,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    markText: { ...typeRamp.caption, color: colors.text, fontWeight: '700', letterSpacing: 0.3 },
     noteSection: { gap: 10 },
     noteTitle: { ...typeRamp.sectionTitle, fontSize: 15 },
     noteText: { ...typeRamp.body },
     version: { ...typeRamp.meta, textAlign: 'center' },
   },
-  ['markText', 'noteTitle', 'noteText', 'version'] as const,
+  ['noteTitle', 'noteText', 'version'] as const,
 );

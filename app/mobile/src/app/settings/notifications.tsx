@@ -24,7 +24,7 @@ export default function NotificationSettings() {
       />
       <ScrollView contentContainerStyle={s.content}>
         <Text style={s.intro}>Choose what shows up from people you follow.</Text>
-        <ListGroup inset={64}>
+        <ListGroup>
           <SwitchRow
             label="Ratings"
             value={current.activityRatings}
@@ -33,7 +33,7 @@ export default function NotificationSettings() {
             onChange={(value) => void update('activityRatings', value)}
             icon={
               <SettingIcon>
-                <Star size={17} color={colors.text} strokeWidth={1.8} />
+                <Star size={20} color={colors.text} strokeWidth={1.8} />
               </SettingIcon>
             }
           />
@@ -45,7 +45,7 @@ export default function NotificationSettings() {
             onChange={(value) => void update('activityWatching', value)}
             icon={
               <SettingIcon>
-                <Clock3 size={17} color={colors.text} strokeWidth={1.8} />
+                <Clock3 size={20} color={colors.text} strokeWidth={1.8} />
               </SettingIcon>
             }
           />
@@ -57,7 +57,7 @@ export default function NotificationSettings() {
             onChange={(value) => void update('activityWatched', value)}
             icon={
               <SettingIcon>
-                <Eye size={17} color={colors.text} strokeWidth={1.8} />
+                <Eye size={20} color={colors.text} strokeWidth={1.8} />
               </SettingIcon>
             }
           />

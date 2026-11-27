@@ -433,29 +433,12 @@ export function ListRow({
   );
 }
 
-/** Rounded container that separates its rows with hairlines. */
-export function ListGroup({
-  children,
-  title,
-  inset = 16,
-}: {
-  children: ReactNode;
-  title?: string;
-  /** Where hairlines start, so they line up with the row text. */
-  inset?: number;
-}) {
-  const rows = (Array.isArray(children) ? children : [children]).filter(Boolean);
+/** A plain run of rows under an optional title: no card and no dividers, just spacing. */
+export function ListGroup({ children, title }: { children: ReactNode; title?: string }) {
   return (
     <View style={styles.listGroupShell}>
       {title ? <Text style={styles.listGroupTitle}>{title}</Text> : null}
-      <View style={styles.listGroup}>
-        {rows.map((row, index) => (
-          <View key={index}>
-            {index > 0 && <View style={[styles.listDivider, { marginLeft: inset }]} />}
-            {row}
-          </View>
-        ))}
-      </View>
+      <View style={styles.listGroup}>{children}</View>
     </View>
   );
 }
@@ -712,7 +695,7 @@ const styles = createAppStyles(
     listRowTitle: { ...typeRamp.rowTitle, fontWeight: '500' },
     listRowDetail: { ...typeRamp.meta },
     listRowValue: { color: colors.muted, fontSize: 14, maxWidth: '45%' },
-    listGroupShell: { gap: 10 },
+    listGroupShell: { gap: 6 },
     radio: {
       width: 22,
       height: 22,
@@ -725,12 +708,9 @@ const styles = createAppStyles(
     radioOn: { borderWidth: 2, borderColor: colors.text },
     radioDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.text },
     listGroupTitle: { ...typeRamp.sectionTitle, fontSize: 15 },
-    listGroup: {
-      borderRadius: radius.lg,
-      backgroundColor: colors.surface,
-      overflow: 'hidden',
-    },
-    listDivider: { height: 1, backgroundColor: colors.border },
+    // Rows keep their 16dp padding for the press highlight; this puts their content on the
+    // page's 20dp gutter.
+    listGroup: { marginHorizontal: -16 },
     sectionHeading: {
       minHeight: 32,
       flexDirection: 'row',

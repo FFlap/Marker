@@ -1,4 +1,3 @@
-import Clock3 from 'lucide-react-native/icons/clock-3';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import { ScreenView } from '@/components/ScreenLayout';
 import { startupSnapshotStore } from '@/lib/startupSnapshotStorage';
@@ -10,13 +9,14 @@ import { ScrollView, Text, View } from 'react-native';
 import { router, type Href } from 'expo-router';
 import { useClerk } from '@clerk/expo';
 import Bell from 'lucide-react-native/icons/bell';
-import Eye from 'lucide-react-native/icons/eye';
 import Info from 'lucide-react-native/icons/info';
+import LogOut from 'lucide-react-native/icons/log-out';
+import SlidersVertical from 'lucide-react-native/icons/sliders-vertical';
 import LayoutGrid from 'lucide-react-native/icons/layout-grid';
 import { useStartupQuery as useQuery } from '@/hooks/useStartupQuery';
 import { useAccountLoading } from '@/hooks/useAccountLoading';
 import { api } from '@marker/shared/api';
-import { Button, ListGroup, ListRow, SwitchRow } from '@/components/ui/primitives';
+import { ListGroup, ListRow } from '@/components/ui/primitives';
 import { NativePressable } from '@/components/ui/NativePressable';
 import { ProfileAvatar } from '@/components/ProfileAvatar';
 import { useToast } from '@/components/ui/Toast';
@@ -25,7 +25,6 @@ import { radius, typeRamp } from '@/constants/theme';
 import { SecondaryHeader } from '@/components/BackButton';
 import { createAppStyles } from '@/lib/typography';
 import { useSettings } from '@/hooks/use-settings';
-import { useLocalToday } from '@/hooks/use-local-today';
 import { SettingIcon } from '@/components/settings/SettingIcon';
 import { clearRecentSearches } from '@/lib/recentSearches';
 
@@ -33,8 +32,7 @@ const textSizeLabel = { small: 'Small text', medium: 'Standard text', large: 'La
 
 export default function Settings() {
   const runOperation = useOperation();
-  const { current, loaded, pending, update } = useSettings();
-  const today = useLocalToday();
+  const { current, loaded, pending } = useSettings();
   const { profileReady } = useAccountLoading();
   const profile = useQuery(api.profiles.me, profileReady ? {} : 'skip');
   const clerk = useClerk();
@@ -86,7 +84,7 @@ export default function Settings() {
             style={s.profile}
             pressedStyle={s.profilePressed}
           >
-            <ProfileAvatar username={profile.username} avatarUrl={profile.avatarUrl} size={52} />
+            <ProfileAvatar username={profile.username} avatarUrl={profile.avatarUrl} size={48} />
             <View style={s.profileCopy}>
               <Text numberOfLines={1} style={s.profileName}>
                 @{profile.username}
@@ -97,16 +95,26 @@ export default function Settings() {
           </NativePressable>
         )}
 
-        <ListGroup inset={64}>
+        <ListGroup>
           <ListRow
             label="Appearance"
             detail={loaded ? appearance : undefined}
             icon={
               <SettingIcon>
-                <LayoutGrid size={18} color={colors.text} strokeWidth={1.8} />
+                <LayoutGrid size={20} color={colors.text} strokeWidth={1.8} />
               </SettingIcon>
             }
             onPress={() => router.push('/settings/appearance' as Href)}
+          />
+          <ListRow
+            label="Preferences"
+            detail="Watching and drag to Watched"
+            icon={
+              <SettingIcon>
+                <SlidersVertical size={20} color={colors.text} strokeWidth={1.8} />
+              </SettingIcon>
+            }
+            onPress={() => router.push('/settings/preferences' as Href)}
           />
           <ListRow
             label="Notifications"
@@ -122,69 +130,39 @@ export default function Settings() {
             }
             icon={
               <SettingIcon>
-                <Bell size={18} color={colors.text} strokeWidth={1.8} />
+                <Bell size={20} color={colors.text} strokeWidth={1.8} />
               </SettingIcon>
             }
             onPress={() => router.push('/settings/notifications' as Href)}
           />
-        </ListGroup>
-
-        {/* The optional behaviours, together. */}
-        <ListGroup inset={64}>
-          <SwitchRow
-            label="Ask before marking watched"
-            detail="When you drag a title to Watched"
-            value={current.confirmWatchedMove}
-            loading={!loaded}
-            disabled={pending.has('confirmWatchedMove')}
-            onChange={(value) => void update('confirmWatchedMove', value)}
-            icon={
-              <SettingIcon>
-                <Eye size={18} color={colors.text} strokeWidth={1.8} />
-              </SettingIcon>
-            }
-          />
-          <SwitchRow
-            label="Automatically add to Watching"
-            detail={
-              !loaded
-                ? undefined
-                : current.airingInWatching
-                  ? 'Watched shows with new episodes'
-                  : 'Use “Also in Watching” in Edit entry'
-            }
-            value={current.airingInWatching}
-            loading={!loaded}
-            disabled={pending.has('airingInWatching')}
-            onChange={(value) => void update('airingInWatching', value, { today })}
-            icon={
-              <SettingIcon>
-                <Clock3 size={18} color={colors.text} strokeWidth={1.8} />
-              </SettingIcon>
-            }
-          />
-        </ListGroup>
-
-        <ListGroup inset={64}>
           <ListRow
             label="About"
             detail="Chrome extension and data sources"
             icon={
               <SettingIcon>
-                <Info size={18} color={colors.text} strokeWidth={1.8} />
+                <Info size={20} color={colors.text} strokeWidth={1.8} />
               </SettingIcon>
             }
             onPress={() => router.push('/settings/about' as Href)}
           />
         </ListGroup>
 
-        <Button
-          title={signingOut.size ? 'Signing out…' : 'Sign out'}
-          variant="danger"
-          size="lg"
-          disabled={signingOut.size > 0 || pending.size > 0}
-          onPress={handleSignOut}
-        />
+        <ListGroup>
+          <NativePressable
+            accessibilityRole="button"
+            accessibilityLabel={signingOut.size ? 'Signing out' : 'Sign out'}
+            accessibilityState={{ disabled: signingOut.size > 0 || pending.size > 0 }}
+            disabled={signingOut.size > 0 || pending.size > 0}
+            onPress={handleSignOut}
+            style={s.signOut}
+            pressedStyle={s.signOutPressed}
+          >
+            <SettingIcon>
+              <LogOut size={20} color={colors.danger} strokeWidth={1.8} />
+            </SettingIcon>
+            <Text style={s.signOutText}>{signingOut.size ? 'Signing out…' : 'Sign out'}</Text>
+          </NativePressable>
+        </ListGroup>
       </ScrollView>
     </ScreenView>
   );
@@ -202,21 +180,30 @@ const s = createAppStyles(
       paddingBottom: 56,
       gap: 28,
     },
+    // A row like the ones below: no card, content on the page gutter.
     profile: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 14,
-      paddingVertical: 14,
-      paddingLeft: 14,
-      // The chevron lines up with the list rows' chevrons below.
-      paddingRight: 16,
-      borderRadius: radius.lg,
-      backgroundColor: colors.surface,
+      marginHorizontal: -16,
+      paddingVertical: 12,
+      paddingHorizontal: 16,
+      borderRadius: radius.md,
     },
     profilePressed: { backgroundColor: colors.elevated },
     profileCopy: { flex: 1, minWidth: 0, gap: 3 },
     profileName: { ...typeRamp.rowTitle, fontSize: 17, fontWeight: '700' },
     profileDetail: { ...typeRamp.meta },
+    signOut: {
+      minHeight: 56,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 14,
+      paddingHorizontal: 16,
+      borderRadius: radius.md,
+    },
+    signOutPressed: { backgroundColor: colors.elevated },
+    signOutText: { ...typeRamp.rowTitle, fontWeight: '500', color: colors.danger },
   },
-  ['profileName', 'profileDetail'] as const,
+  ['profileName', 'profileDetail', 'signOutText'] as const,
 );
