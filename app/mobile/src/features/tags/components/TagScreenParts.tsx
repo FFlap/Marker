@@ -4,8 +4,7 @@ import { NativePressable } from '@/components/ui/NativePressable';
 import { Radio } from '@/components/ui/primitives';
 import { LibraryPageSkeleton } from '@/components/PageSkeletons';
 import { LibraryPosterCard, LibraryRow } from '@/features/library/components/LibraryItemCards';
-import type { PosterLabels } from '@/lib/displayPreferences';
-import type { ListTextSize } from '@/lib/displayPreferences';
+import type { ListTextSize, PosterLabels } from '@/lib/displayPreferences';
 import type { LibraryItem, Status } from '@/types';
 import { tagDetailStyles as s } from '../screens/TagDetailScreen.styles';
 
