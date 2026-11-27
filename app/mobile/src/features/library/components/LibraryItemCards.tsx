@@ -99,10 +99,11 @@ export function LibraryPosterCard({
         {labels !== 'hidden' && (
           <PosterCaption
             title={item.title}
-            prefix={labels === 'beside' && ranked ? `${rank}. ` : undefined}
+            // A no-break space keeps the number with the first word, never alone on a line.
+            prefix={labels === 'beside' && ranked ? `${rank}.\u00a0` : undefined}
             prefixStyle={s.cardRank}
             textStyle={[s.cardTitle, compact && s.cardTitleCompact]}
-            shrunkStyle={s.cardTitleShrunk}
+            shrunkStyle={[s.cardTitleShrunk, compact && s.cardTitleShrunkCompact]}
             boxStyle={[s.captionBox, compact && s.captionBoxCompact]}
             ellipsisFontSize={compact ? 10 : 12}
           />
@@ -323,6 +324,8 @@ const s = createAppStyles(
     },
     cardTitleCompact: { fontSize: 10, lineHeight: 13, marginTop: 5, fontWeight: '600' },
     cardTitleShrunk: { fontSize: 9, lineHeight: 13, fontWeight: '600' },
+    // Five per row starts at 10: one step down would barely change it, so it drops to 8.
+    cardTitleShrunkCompact: { fontSize: 8, lineHeight: 13, fontWeight: '600' },
     // Two caption lines are always reserved, so each row of posters stays even.
     captionBox: { minHeight: 6 + 16 * 2 },
     captionBoxCompact: { minHeight: 5 + 13 * 2 },
@@ -395,5 +398,6 @@ const s = createAppStyles(
     'rating',
     'cardTitleCompact',
     'cardTitleShrunk',
+    'cardTitleShrunkCompact',
   ] as const,
 );
