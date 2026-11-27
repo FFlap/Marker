@@ -206,13 +206,10 @@ export function FilterSheet({
   accessibilityLabel,
   title = 'Sort & filter',
   sections,
-  resultLabel,
 }: {
   accessibilityLabel: string;
   title?: string;
   sections: FilterSection[];
-  /** Footer button label, such as "Show 12 titles". */
-  resultLabel?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<{ key?: string; forward: boolean }>({ forward: true });
@@ -326,7 +323,7 @@ export function FilterSheet({
           )}
         </Animated.View>
         <DrawerClose asChild>
-          <Button title={resultLabel ?? 'Done'} size="lg" onPress={() => undefined} />
+          <Button title="Done" size="lg" onPress={() => undefined} />
         </DrawerClose>
       </DrawerContent>
     </Drawer>

@@ -86,7 +86,6 @@ export function useTagCollection({
     active,
     itemsForStatus,
     savedRanks,
-    resultCount: filtered.length,
     members,
     minimumRating,
     search,

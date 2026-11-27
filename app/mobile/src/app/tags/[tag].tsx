@@ -120,7 +120,6 @@ export default function TagDetailScreen() {
     active: filtersActive,
     itemsForStatus: sectionItems,
     savedRanks,
-    resultCount,
     members,
     minimumRating,
     search,
@@ -448,7 +447,6 @@ export default function TagDetailScreen() {
     >
       <TagHeader
         tag={tag}
-        resultCount={resultCount}
         isPublic={tagVisibility.isPublic}
         visibilityPending={tagVisibility.loading || tagVisibility.pending}
         onVisibilityChange={(isPublic) => void tagVisibility.update(isPublic)}

@@ -33,8 +33,6 @@ type LibraryFiltersDrawerProps = {
     selected: string[];
     onChange: (tags: string[]) => void;
   };
-  /** Number of titles the current filters show, for the footer button. */
-  resultCount?: number;
 };
 
 export function LibraryFiltersDrawer({
@@ -47,7 +45,6 @@ export function LibraryFiltersDrawer({
   onMinimumRatingChange,
   sort,
   tags,
-  resultCount,
 }: LibraryFiltersDrawerProps) {
   const sections: FilterSection[] = [
     ...(sort
@@ -106,11 +103,6 @@ export function LibraryFiltersDrawer({
       accessibilityLabel={accessibilityLabel}
       title={sort ? 'Sort & filter' : 'Filters'}
       sections={sections}
-      resultLabel={
-        resultCount === undefined
-          ? undefined
-          : `Show ${resultCount.toLocaleString()} ${resultCount === 1 ? 'title' : 'titles'}`
-      }
     />
   );
 }

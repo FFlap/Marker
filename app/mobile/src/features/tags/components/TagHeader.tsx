@@ -17,7 +17,6 @@ export function TagHeader({
   setFilters,
   tag,
   visibilityPending,
-  resultCount,
 }: {
   filters: {
     mediaType: MediaTypeFilter;
@@ -35,8 +34,6 @@ export function TagHeader({
   };
   tag: string;
   visibilityPending: boolean;
-  /** Titles the filters leave, for the sheet's "Show N titles" button. */
-  resultCount?: number;
 }) {
   return (
     <>
@@ -106,7 +103,6 @@ export function TagHeader({
           onMediaTypeChange={setFilters.type}
           onStatusChange={setFilters.status}
           onMinimumRatingChange={setFilters.minimumRating}
-          resultCount={resultCount}
         />
       </View>
     </>

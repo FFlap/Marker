@@ -311,7 +311,6 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
           }}
           setFilters={controls.actions}
           onDrawerChange={setDrawerHandle}
-          resultCount={filtered.length}
         />
       </Animated.View>
       <Reanimated.ScrollView

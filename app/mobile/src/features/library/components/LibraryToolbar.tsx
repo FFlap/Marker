@@ -28,12 +28,10 @@ export function LibraryToolbar({
   filters,
   onDrawerChange,
   setFilters,
-  resultCount,
 }: {
   filters: LibraryFilters;
   onDrawerChange: (drawer: AppDrawerHandle | null) => void;
   setFilters: FilterActions;
-  resultCount?: number;
 }) {
   return (
     <TabHeader
@@ -55,7 +53,6 @@ export function LibraryToolbar({
           onStatusChange={setFilters.setStatus}
           onMinimumRatingChange={setFilters.setMinimumRating}
           sort={{ value: filters.sort, onChange: setFilters.setSort }}
-          resultCount={resultCount}
           tags={{
             all: filters.allTags,
             selected: filters.selectedTags,
