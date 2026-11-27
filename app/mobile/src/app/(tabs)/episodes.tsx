@@ -14,7 +14,7 @@ import { api } from '@marker/shared/api';
 import { EpisodePageSkeleton } from '@/components/PageSkeletons';
 import { NativePressable } from '@/components/ui/NativePressable';
 import type { FunctionReturnType } from 'convex/server';
-import { EmptyState, SectionHeading } from '@/components/ui/primitives';
+import { EmptyState } from '@/components/ui/primitives';
 import { EpisodeEditSheet } from '@/features/title/components/EpisodeEditSheet';
 import { useToast } from '@/components/ui/Toast';
 import { useWatchingRefresh } from '@/hooks/use-watching-refresh';
@@ -317,11 +317,8 @@ function Episodes() {
             const narrowed = narrowedPage(page);
             return (
               <View key={page} style={s.page}>
-                {page === 'watching' && overview !== undefined && list.length > 0 && (
-                  <SectionHeading title="Up next" count={list.length} style={s.upNext} />
-                )}
                 {overview === undefined ? (
-                  <EpisodePageSkeleton heading={page === 'watching'} />
+                  <EpisodePageSkeleton />
                 ) : list.length ? (
                   <View style={s.list}>
                     {list.map((episode) => {
@@ -552,7 +549,6 @@ const s = createAppStyles(
     },
     tabs: { marginTop: 4, marginBottom: 8, width: '100%' },
     page: {},
-    upNext: { marginBottom: 4 },
     list: { gap: 2 },
     // Everything lines up on the still: a long title wraps downward from its top instead of
     // pushing the show line above it, and the chevron and check stay centred on it.

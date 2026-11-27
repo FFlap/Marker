@@ -215,18 +215,11 @@ export function ProfilePageSkeleton() {
   );
 }
 
-/** Up next as it loads: the heading, then rows of still, show line, title and check. */
-export function EpisodePageSkeleton({
-  count = 4,
-  heading = true,
-}: {
-  count?: number;
-  heading?: boolean;
-}) {
+/** The Episodes tab as it loads: rows of still, show line, title and check. */
+export function EpisodePageSkeleton({ count = 4 }: { count?: number }) {
   return (
     <SkeletonShimmerGroup>
       <View accessibilityRole="progressbar" accessibilityLabel="Loading episodes">
-        {heading && <SectionHeadingBlock width={84} />}
         {Array.from({ length: count }, (_, index) => (
           <View key={index} style={styles.episode}>
             <Block style={styles.episodeArtwork} />
