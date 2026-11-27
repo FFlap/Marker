@@ -34,8 +34,6 @@ import { useTitleSearch } from '@/hooks/use-title-search';
 import { SwipeTabsArea } from '@/components/SwipeTabsArea';
 import { SearchFailed } from '@/components/SearchFailed';
 import { useChipInView } from '@/hooks/use-chip-in-view';
-import Hash from 'lucide-react-native/icons/hash';
-import { SettingIcon } from '@/components/settings/SettingIcon';
 type MediaFilter = 'all' | SearchResult['mediaType'];
 const mediaFilters: { value: MediaFilter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -352,17 +350,7 @@ function AddForm({ initialResult }: { initialResult?: SearchResult }) {
             </ControlSection>
             {status === 'watched' && (
               <View style={s.watchedGroup}>
-                <Stepper
-                  label="Times watched"
-                  value={times}
-                  onChange={setTimes}
-                  min={1}
-                  icon={
-                    <SettingIcon>
-                      <Hash size={17} color={colors.text} strokeWidth={1.8} />
-                    </SettingIcon>
-                  }
-                />
+                <Stepper label="Times watched" value={times} onChange={setTimes} min={1} />
               </View>
             )}
             <RatingControl value={rating} onChange={setRating} />
@@ -434,13 +422,7 @@ const s = createAppStyles(
     resultTitle: { ...typeRamp.rowTitle },
     meta: { ...typeRamp.meta },
     form: { gap: 24, paddingTop: 22 },
-    watchedGroup: {
-      marginTop: -8,
-      paddingHorizontal: 16,
-      paddingVertical: 6,
-      borderRadius: radius.lg,
-      backgroundColor: colors.surface,
-    },
+    watchedGroup: { marginTop: -8 },
     picked: { flexDirection: 'row', gap: 16 },
     pickedTitle: { ...typeRamp.screenTitle, fontSize: 22, lineHeight: 28, marginBottom: 6 },
   },

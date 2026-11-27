@@ -13,7 +13,6 @@ import {
 } from '@/components/ui/drawer';
 import { NativePressable } from '@/components/ui/NativePressable';
 import { colors } from '@/constants/colors';
-import { radius } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
 import { availableSeasons, type SeasonChoice } from '@/features/title/seasons';
 
@@ -152,13 +151,10 @@ const s = createAppStyles(
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      paddingLeft: 14,
-      paddingRight: 10,
-      borderRadius: radius.pill,
-      backgroundColor: colors.elevated,
+      paddingRight: 4,
     },
     pressed: { opacity: 0.7 },
-    valueText: { flexShrink: 1, color: colors.text, fontSize: 15, fontWeight: '600' },
+    valueText: { flexShrink: 1, color: colors.text, fontSize: 16, fontWeight: '600' },
     listFrame: { marginHorizontal: -SHEET_INSET, overflow: 'hidden' },
     list: { flex: 1 },
     option: {

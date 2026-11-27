@@ -26,25 +26,16 @@ export const libraryScreenStyles = createAppStyles(
       backgroundColor: colors.bg,
     },
 
+    // A plain line of text with a text action: no pill behind either.
     hintRow: {
       minHeight: 40,
       marginTop: 8,
-      paddingLeft: 16,
-      paddingRight: 4,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 12,
-      borderRadius: radius.pill,
-      backgroundColor: colors.surface,
     },
     hint: { flex: 1, color: colors.secondary, fontSize: 13, fontWeight: '500' },
-    hintAction: {
-      height: 32,
-      paddingHorizontal: 14,
-      borderRadius: radius.pill,
-      justifyContent: 'center',
-      backgroundColor: colors.elevated,
-    },
+    hintAction: { height: 40, justifyContent: 'center' },
     hintActionPressed: { opacity: 0.7 },
     hintActionText: { color: colors.text, fontSize: 13, fontWeight: '600' },
     section: { marginTop: 28 },

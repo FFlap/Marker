@@ -173,8 +173,6 @@ export function RatingControl({
           );
         })}
       </View>
-      {/* Always shown: half stars stay discoverable after the first rating. */}
-      <Text style={styles.ratingHint}>Tap a star twice for a half star.</Text>
     </ControlSection>
   );
 }
@@ -467,13 +465,8 @@ const styles = createAppStyles(
       justifyContent: 'space-between',
       gap: 16,
     },
-    // The buttons fill the pill: each is a full 44dp target (a parent clips hit slop).
-    stepper: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      borderRadius: radius.pill,
-      backgroundColor: colors.elevated,
-    },
+    // Bare − and + around the value; each button is a full 44dp target.
+    stepper: { flexDirection: 'row', alignItems: 'center', marginRight: -12 },
     stepButton: {
       width: 44,
       height: 44,
@@ -481,7 +474,7 @@ const styles = createAppStyles(
       alignItems: 'center',
       justifyContent: 'center',
     },
-    stepButtonPressed: { backgroundColor: colors.borderStrong },
+    stepButtonPressed: { backgroundColor: colors.elevated },
     stepValue: {
       color: colors.text,
       fontSize: 15,
@@ -500,7 +493,6 @@ const styles = createAppStyles(
       fontWeight: '600',
       fontVariant: ['tabular-nums'],
     },
-    ratingHint: { ...typeRamp.meta, marginTop: -4, textAlign: 'center' },
 
     tagField: { flex: 0 },
     tagFieldClear: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
@@ -555,6 +547,5 @@ const styles = createAppStyles(
     'tagTextSelected',
     'suggestionsLabel',
     'ratingValue',
-    'ratingHint',
   ] as const,
 );

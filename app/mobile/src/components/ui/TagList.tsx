@@ -3,6 +3,11 @@ import { colors } from '@/constants/colors';
 import { radius } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
 
+/** Genres as one quiet line ("Action · Comedy · Anime"): facts about the title, not controls. */
+export function GenreList({ genres }: { genres: readonly string[] }) {
+  return <Text style={styles.genres}>{[...new Set(genres)].join('  ·  ')}</Text>;
+}
+
 export function TagList({ tags }: { tags: readonly string[] }) {
   return (
     <View style={styles.list}>
@@ -28,6 +33,7 @@ const styles = createAppStyles(
       justifyContent: 'center',
     },
     tagText: { color: colors.secondary, fontSize: 12, fontWeight: '500' },
+    genres: { color: colors.secondary, fontSize: 13, lineHeight: 19 },
   },
-  ['tagText'] as const,
+  ['tagText', 'genres'] as const,
 );

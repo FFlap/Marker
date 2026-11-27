@@ -26,7 +26,8 @@ export const libraryItemScreenStyles = createAppStyles(
     meta: { color: colors.muted, fontSize: 13, marginTop: 8 },
     genres: { marginTop: 12 },
     overview: { color: colors.secondary, fontSize: 14, lineHeight: 22, marginTop: 22 },
-    entry: { gap: 16, padding: 16, borderRadius: radius.lg, backgroundColor: colors.surface },
+    // Plain text on the page, like the overview above it: no card.
+    entry: { gap: 18 },
     entrySummary: { flexDirection: 'row', justifyContent: 'space-between', gap: 16 },
     entryLabel: { color: colors.muted, fontSize: 12, fontWeight: '500' },
     entryValue: { color: colors.text, fontSize: 16, fontWeight: '700', marginTop: 4 },

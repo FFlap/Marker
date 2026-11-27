@@ -3,7 +3,7 @@ import { Text, View } from 'react-native';
 import type { LucideProps } from 'lucide-react-native';
 import { NativePressable } from '@/components/ui/NativePressable';
 import { colors } from '@/constants/colors';
-import { radius, typeRamp } from '@/constants/theme';
+import { typeRamp } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
 
 type InlineActionProps = {
@@ -60,16 +60,15 @@ const styles = createAppStyles(
       marginBottom: 14,
     },
     title: { ...typeRamp.sectionTitle },
+    // A plain text action: no pill behind it.
     action: {
       height: 34,
-      paddingHorizontal: 14,
-      borderRadius: radius.pill,
-      backgroundColor: colors.elevated,
+      alignSelf: 'flex-start',
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
     },
-    actionText: { color: colors.text, fontSize: 13, fontWeight: '600' },
+    actionText: { color: colors.text, fontSize: 14, fontWeight: '600' },
     disabled: { opacity: 0.4 },
     pressed: { opacity: 0.6 },
   },

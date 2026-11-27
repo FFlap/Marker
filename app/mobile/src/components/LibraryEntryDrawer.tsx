@@ -2,8 +2,6 @@ import { transitionDraft, type DraftState } from '@marker/shared/lifecycle';
 import { useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
-import Hash from 'lucide-react-native/icons/hash';
-import Clock3 from 'lucide-react-native/icons/clock-3';
 import {
   ControlSection,
   RatingControl,
@@ -20,11 +18,9 @@ import {
   DrawerTitle,
 } from '@/components/ui/drawer';
 import { colors } from '@/constants/colors';
-import { radius } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
 import { ENTRY_STATUS_OPTIONS } from '@/components/ui/entryStatusOptions';
 import type { Status } from '@/types';
-import { SettingIcon } from '@/components/settings/SettingIcon';
 
 export type LibraryEntryDraft = {
   status: Status;
@@ -183,13 +179,7 @@ function LibraryEntryDrawerSession({
                         alsoWatching: alsoWatching || undefined,
                       }))
                     }
-                    icon={
-                      <SettingIcon>
-                        <Clock3 size={17} color={colors.text} strokeWidth={1.8} />
-                      </SettingIcon>
-                    }
                   />
-                  <View style={s.watchedDivider} />
                 </>
               )}
               <View style={s.stepperRow}>
@@ -198,11 +188,6 @@ function LibraryEntryDrawerSession({
                   value={draft.timesWatched}
                   min={1}
                   onChange={setTimesWatched}
-                  icon={
-                    <SettingIcon>
-                      <Hash size={17} color={colors.text} strokeWidth={1.8} />
-                    </SettingIcon>
-                  }
                 />
               </View>
             </Animated.View>
@@ -271,15 +256,10 @@ const s = createAppStyles(
   {
     controls: { gap: 22 },
     hint: { color: colors.muted, fontSize: 12, lineHeight: 17 },
-    watchedGroup: {
-      marginTop: -12,
-      borderRadius: radius.lg,
-      backgroundColor: colors.surface,
-      overflow: 'hidden',
-    },
-    watchedDivider: { height: 1, marginLeft: 64, backgroundColor: colors.border },
-    // Same right inset as the switch row above, so the controls end on one line.
-    stepperRow: { paddingHorizontal: 16, paddingVertical: 6 },
+    // Plain rows under the status, no card: the switch row's 16dp press padding is pulled out
+    // so its text and switch line up with the sheet's other controls.
+    watchedGroup: { marginTop: -10, marginHorizontal: -16 },
+    stepperRow: { paddingHorizontal: 16 },
     footer: { gap: 8, marginTop: 4 },
     destructiveAction: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
     destructiveText: { color: colors.danger, fontSize: 14, fontWeight: '600' },
