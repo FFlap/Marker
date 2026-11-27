@@ -14,7 +14,8 @@ export const libraryScreenStyles = createAppStyles(
       alignSelf: 'center',
       padding: 20,
       paddingTop: TOOLBAR_HEIGHT,
-      paddingBottom: 120,
+      // Clears the bottom navigation and the floating add button.
+      paddingBottom: 160,
     },
     toolbar: {
       position: 'absolute',

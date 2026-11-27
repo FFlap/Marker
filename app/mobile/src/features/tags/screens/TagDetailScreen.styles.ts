@@ -54,7 +54,8 @@ export const tagDetailStyles = createAppStyles(
       alignSelf: 'center',
       padding: 20,
       paddingTop: TAG_HEADER_HEIGHT,
-      paddingBottom: 56,
+      // Clears the floating add button.
+      paddingBottom: 104,
     },
     // The same rhythm as the library's sections.
     section: { marginTop: 28 },

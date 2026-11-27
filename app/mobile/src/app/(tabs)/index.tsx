@@ -50,6 +50,8 @@ import {
   useTitleLines,
 } from '@/features/library/components/LibraryItemCards';
 import { LibraryToolbar } from '@/features/library/components/LibraryToolbar';
+import { AddFab } from '@/components/ui/AddFab';
+import { router } from 'expo-router';
 import { useLibraryReordering } from '@/features/library/hooks/useLibraryReordering';
 import {
   useLibraryFilters,
@@ -93,7 +95,6 @@ function LibraryLoadingScreen({ controls }: { controls: LibraryFilterControls })
           filters={{ ...controls.filters, allTags: [] }}
           setFilters={controls.actions}
           onDrawerChange={setDrawer}
-          addDisabled
         />
       </View>
       <ScrollView testID="library-scroll" contentContainerStyle={s.content}>
@@ -104,6 +105,13 @@ function LibraryLoadingScreen({ controls }: { controls: LibraryFilterControls })
           textSize={cachedSettings?.listTextSize}
         />
       </ScrollView>
+      <AddFab
+        accessibilityLabel="Add title"
+        accessibilityHint="Opens title search"
+        bottom={MOBILE_NAV_HEIGHT + 16}
+        disabled
+        onPress={() => undefined}
+      />
       <MobileNav current="library" />
     </ScreenView>
   );
@@ -304,7 +312,6 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
           setFilters={controls.actions}
           onDrawerChange={setDrawerHandle}
           resultCount={filtered.length}
-          addDisabled={!libraryReady}
         />
       </Animated.View>
       <Reanimated.ScrollView
@@ -564,6 +571,35 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
           )}
         </NativePosterDragPreview>
       )}
+      {/* Hides with the toolbar while scrolling down, so it never sits over titles for long. */}
+      <AddFab
+        testID="library-add"
+        accessibilityLabel="Add title"
+        accessibilityHint="Opens title search"
+        bottom={MOBILE_NAV_HEIGHT + 16}
+        disabled={!libraryReady}
+        onPress={() => router.push('/add')}
+        style={
+          motionReduced
+            ? undefined
+            : {
+                opacity: toolbarY.interpolate({
+                  inputRange: [-TOOLBAR_HEIGHT, 0],
+                  outputRange: [0, 1],
+                  extrapolate: 'clamp',
+                }),
+                transform: [
+                  {
+                    scale: toolbarY.interpolate({
+                      inputRange: [-TOOLBAR_HEIGHT, 0],
+                      outputRange: [0.35, 1],
+                      extrapolate: 'clamp',
+                    }),
+                  },
+                ],
+              }
+        }
+      />
       <MobileNav current="library" />
     </ScreenView>
   );

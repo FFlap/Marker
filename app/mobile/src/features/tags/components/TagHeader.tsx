@@ -1,5 +1,3 @@
-import { router, type Href } from 'expo-router';
-import Plus from 'lucide-react-native/icons/plus';
 import Globe2 from 'lucide-react-native/icons/earth';
 import LockKeyhole from 'lucide-react-native/icons/lock-keyhole';
 import { Text, View } from 'react-native';
@@ -49,13 +47,6 @@ export function TagHeader({
         maxWidth={880}
         right={
           <View style={s.headerActions}>
-            {/* Adding sits in the header, so it never covers titles in the list. */}
-            <IconButton
-              icon={Plus}
-              accessibilityLabel={`Add titles to ${tag}`}
-              accessibilityHint="Opens your library for multi-select"
-              onPress={() => router.push({ pathname: '/tags/add/[tag]', params: { tag } } as Href)}
-            />
             <Drawer>
               <DrawerTrigger asChild>
                 {/* Shows who can see the tag now; opens the choice. */}

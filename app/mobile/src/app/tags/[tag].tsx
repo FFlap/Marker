@@ -8,7 +8,8 @@ import { saveLibrary } from '@marker/shared/clientEffects';
 import { useOperation } from '@/hooks/use-operation';
 import { PixelRatio, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import Reanimated, { useAnimatedRef, useScrollOffset } from 'react-native-reanimated';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { AddFab } from '@/components/ui/AddFab';
 import { useAction, useMutation, useQuery } from 'convex/react';
 import { api } from '@marker/shared/api';
 import { PinchDensity } from '@/components/PinchDensity';
@@ -697,6 +698,12 @@ export default function TagDetailScreen() {
           )}
         </NativePosterDragPreview>
       )}
+      <AddFab
+        accessibilityLabel={`Add titles to ${tag}`}
+        accessibilityHint="Opens your library for multi-select"
+        bottom={24}
+        onPress={() => router.push({ pathname: '/tags/add/[tag]', params: { tag } } as Href)}
+      />
     </ScreenView>
   );
 }
