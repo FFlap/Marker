@@ -118,7 +118,7 @@ function ProfileContent() {
               </Text>
             </View>
           </View>
-          {/* Beside the name, centred on the row, as before: a text action, no outline. */}
+          {/* Beside the name, centred on the row, as before: an outlined pill. */}
           <NativePressable
             accessibilityRole="button"
             accessibilityLabel="Edit profile"
@@ -232,15 +232,16 @@ const s = createAppStyles(
     editText: { color: colors.text, fontSize: 14, fontWeight: '600' },
     hero: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingTop: 8, marginBottom: 24 },
     edit: {
-      minHeight: 40,
+      minHeight: 36,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
-      marginRight: -10,
-      paddingHorizontal: 10,
+      paddingHorizontal: 14,
       borderRadius: radius.pill,
+      borderWidth: 1,
+      borderColor: colors.borderStrong,
     },
-    editPressed: { backgroundColor: colors.elevated },
+    editPressed: { backgroundColor: colors.surface },
     page: { gap: 36 },
     pressed: { opacity: 0.64 },
     requests: {
