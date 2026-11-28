@@ -16,7 +16,7 @@ import { useAction, useMutation, useQuery } from 'convex/react';
 import { api } from '@marker/shared/api';
 import type { Id } from '@marker/shared/dataModel';
 import { Button, EmptyState } from '@/components/ui/primitives';
-import { GenreList, TagList } from '@/components/ui/TagList';
+import { TagList } from '@/components/ui/TagList';
 import { PosterImage } from '@/components/ui/PosterImage';
 import { useToast } from '@/components/ui/Toast';
 import { colors } from '@/constants/colors';
@@ -531,7 +531,7 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
                 <Text style={s.meta}>{(meta.releaseDate ?? meta.firstAirDate)?.slice(0, 4)}</Text>
                 {meta.genres?.length ? (
                   <View style={s.genres}>
-                    <GenreList genres={displayGenres(meta.genres)} />
+                    <TagList tags={displayGenres(meta.genres)} />
                   </View>
                 ) : null}
               </View>

@@ -4,11 +4,6 @@ import { colors } from '@/constants/colors';
 import { radius } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
 
-/** Genres as one quiet line ("Action · Comedy · Anime"): facts about the title, not controls. */
-export function GenreList({ genres }: { genres: readonly string[] }) {
-  return <Text style={styles.genres}>{[...new Set(genres)].join('  ·  ')}</Text>;
-}
-
 /** Tags as a wrapping row of outlined chips (no fill). With `onPress`, each one opens. */
 export function TagList({
   tags,
@@ -60,7 +55,6 @@ const styles = createAppStyles(
     },
     pressed: { backgroundColor: colors.surface },
     tagText: { color: colors.text, fontSize: 13, fontWeight: '500' },
-    genres: { color: colors.secondary, fontSize: 13, lineHeight: 19 },
   },
-  ['tagText', 'genres'] as const,
+  ['tagText'] as const,
 );
