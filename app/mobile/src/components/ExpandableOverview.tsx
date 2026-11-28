@@ -94,7 +94,8 @@ const styles = createAppStyles(
     measurement: { position: 'absolute', top: 0, left: 0, right: 0, opacity: 0 },
     fade: { position: 'absolute', left: 0, right: 0, bottom: 0 },
     toggle: { minHeight: 44, justifyContent: 'center' },
-    toggleText: { color: colors.text, fontSize: 13, fontWeight: '600' },
+    // Grey, a step quieter than the description, so it reads as an action and not a heading.
+    toggleText: { color: colors.muted, fontSize: 13, fontWeight: '600' },
     pressed: { opacity: 0.7 },
   },
   ['toggleText'] as const,
