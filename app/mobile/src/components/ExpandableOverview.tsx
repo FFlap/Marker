@@ -5,10 +5,10 @@ import { NativePressable } from '@/components/ui/NativePressable';
 import { colors } from '@/constants/colors';
 import { createAppStyles } from '@/lib/typography';
 
-const LINES = 3;
+const LINES = 4;
 
 /**
- * A description clamped to three lines that fade out. Once it overflows, the whole block,
+ * A description clamped to four lines that fade out. Once it overflows, the whole block,
  * text and the "Read more" row beneath it, is one target that expands or collapses it.
  */
 export function ExpandableOverview({

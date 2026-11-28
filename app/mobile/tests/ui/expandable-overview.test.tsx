@@ -14,7 +14,7 @@ it('expands from a tap anywhere on a clamped description and collapses again', a
     'textLayout',
     lines(5),
   );
-  expect(view.getByTestId('overview').props.numberOfLines).toBe(3);
+  expect(view.getByTestId('overview').props.numberOfLines).toBe(4);
   expect(view.getByText('Read more')).toBeTruthy();
 
   // The text itself is part of the target, not only the small label under it.
@@ -23,7 +23,7 @@ it('expands from a tap anywhere on a clamped description and collapses again', a
   expect(view.getByText('Read less')).toBeTruthy();
 
   await fireEvent.press(view.getByText('Read less'));
-  expect(view.getByTestId('overview').props.numberOfLines).toBe(3);
+  expect(view.getByTestId('overview').props.numberOfLines).toBe(4);
 });
 
 it('is plain text when the description fits', async () => {
