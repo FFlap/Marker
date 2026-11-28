@@ -58,15 +58,20 @@ export function displayEpisodeName(name: string) {
     .join('');
 }
 
+/** One name for a genre that providers spell two ways (TV "Sci-Fi", movie "Science Fiction"). */
+const GENRE_ALIASES: Record<string, string> = { 'science fiction': 'Sci-Fi' };
+
 /**
  * TMDB lists paired TV genres ("Action & Adventure") next to single ones ("Action").
- * Split the pairs, drop repeats, and drop "Animation" when "Anime" already says it.
+ * Split the pairs, merge other spellings, drop repeats, and drop "Animation" when "Anime"
+ * already says it.
  */
 export function displayGenres(genres: readonly string[] = []) {
   const seen = new Map<string, string>();
   for (const genre of genres)
     for (const part of genre.split(/\s*&\s*/)) {
-      const name = part.trim();
+      const trimmed = part.trim();
+      const name = GENRE_ALIASES[trimmed.toLocaleLowerCase()] ?? trimmed;
       if (name && !seen.has(name.toLocaleLowerCase())) seen.set(name.toLocaleLowerCase(), name);
     }
   if (seen.has('anime')) seen.delete('animation');

@@ -51,6 +51,15 @@ describe('displayGenres', () => {
     );
     expect(displayGenres(['Animation', 'Family'])).toEqual(['Animation', 'Family']);
   });
+
+  it('shows Science Fiction and Sci-Fi as one genre', () => {
+    expect(displayGenres(['Sci-Fi & Fantasy', 'Science Fiction', 'Drama'])).toEqual([
+      'Sci-Fi',
+      'Fantasy',
+      'Drama',
+    ]);
+    expect(displayGenres(['Science Fiction', 'Thriller'])).toEqual(['Sci-Fi', 'Thriller']);
+  });
 });
 
 describe('captionFromLines', () => {
