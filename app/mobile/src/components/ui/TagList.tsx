@@ -20,7 +20,7 @@ export function TagList({
             key={tag}
             accessibilityRole="button"
             accessibilityLabel={`Open ${tag} tag`}
-            hitSlop={{ top: 6, bottom: 6, left: 2, right: 2 }}
+            hitSlop={{ top: 9, bottom: 9, left: 3, right: 3 }}
             onPress={() => onPress(tag)}
             style={styles.tag}
             pressedStyle={styles.pressed}
@@ -43,18 +43,18 @@ export function TagList({
 
 const styles = createAppStyles(
   {
-    list: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+    list: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
     tag: {
-      height: 32,
+      height: 26,
       maxWidth: '100%',
-      paddingHorizontal: 13,
+      paddingHorizontal: 10,
       borderRadius: radius.pill,
       borderWidth: 1,
       borderColor: colors.borderStrong,
       justifyContent: 'center',
     },
     pressed: { backgroundColor: colors.surface },
-    tagText: { color: colors.text, fontSize: 13, fontWeight: '500' },
+    tagText: { color: colors.secondary, fontSize: 12, fontWeight: '500' },
   },
   ['tagText'] as const,
 );
