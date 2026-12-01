@@ -19,7 +19,7 @@ import {
   MAX_SNAPSHOT_BYTES,
 } from './providerSnapshots';
 import { boundedEpisode, MAX_SEASON_EPISODES } from './seasonStorage';
-import { isBonusFeature } from './specialEpisodes';
+import { isBonusFeature, keepCatalogEpisode } from './specialEpisodes';
 import { releasedEpisodes } from './episodeAvailability';
 import { validateInteger, validateTmdbId } from './providerValidation';
 import {
@@ -265,14 +265,17 @@ const requestEffect = Effect.fnUntraced(function* (
 /** The TVDB ID is episode-scoped. Other result types can share its numeric ID. */
 export const findEpisodeByTvdbId = (ctx: ProviderRequestCtx, tvdbEpisodeId: number) =>
   requestEffect(ctx, `/find/${tvdbEpisodeId}?external_source=tvdb_id`).pipe(
-    Effect.map((payload) => {
-      const matches = records(payload.tv_episode_results);
-      if (matches.length !== 1 || identifier(matches[0].id) === undefined) return undefined;
-      return {
-        name: string(matches[0].name)?.trim() ?? '',
-        overview: string(matches[0].overview) ?? '',
-      };
-    }),
+    Effect.flatMap((payload) =>
+      parseProvider(() => {
+        const matches = requiredRecords(payload.tv_episode_results);
+        if (matches.length !== 1) return undefined;
+        requiredNumber(matches[0].id);
+        return {
+          name: string(matches[0].name)?.trim() ?? '',
+          overview: string(matches[0].overview) ?? '',
+        };
+      }),
+    ),
   );
 
 const searchEffect = Effect.fnUntraced(function* (
@@ -347,8 +350,8 @@ export const refreshTvDetails = internalAction({
         Effect.flatMap((payload) => parseProvider(() => mapTvDetails(payload))),
       );
     return force
-      ? refreshSnapshot(ctx, `tmdb:tv:full:v3:${tmdbId}`, load)
-      : snapshot(ctx, `tmdb:tv:full:v3:${tmdbId}`, load);
+      ? refreshSnapshot(ctx, `tmdb:tv:full:v4:${tmdbId}`, load)
+      : snapshot(ctx, `tmdb:tv:full:v4:${tmdbId}`, load);
   },
 });
 /** TMDB supports up to 20 appended endpoints in one series request. */
@@ -402,14 +405,18 @@ export const refreshSeasonDetails = internalAction({
           parseProvider(() => mapSeasonDetails(payload).map(boundedEpisode)),
         ),
       );
-    return force
-      ? refreshSnapshot(ctx, key, load)
-      : snapshot(ctx, key, load, async (): Promise<TmdbSeasonEpisode[] | null> => {
-          const durable = (await ctx.runQuery(
-            internal.seasonStorage.readCanonicalSeason,
-            args,
-          )) as { episodes: TmdbSeasonEpisode[] } | null;
-          return durable?.episodes ?? null;
-        });
+    if (force) return refreshSnapshot(ctx, key, load);
+    const episodes = await snapshot(
+      ctx,
+      key,
+      load,
+      async (): Promise<TmdbSeasonEpisode[] | null> => {
+        const durable = (await ctx.runQuery(internal.seasonStorage.readCanonicalSeason, args)) as {
+          episodes: TmdbSeasonEpisode[];
+        } | null;
+        return durable?.episodes ?? null;
+      },
+    );
+    return args.season === 0 ? episodes.filter(keepCatalogEpisode) : episodes;
   },
 });

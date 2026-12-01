@@ -1,3 +1,4 @@
+import { keepCatalogEpisode } from '../specialEpisodes';
 import type { Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { internal } from '../_generated/api';
@@ -144,12 +145,16 @@ export async function publishWatchMetadataFromSnapshots(
         return false;
       snapshotBytes += new TextEncoder().encode(JSON.stringify(snapshot.entry.value)).byteLength;
       if (snapshotBytes > MAX_TMDB_SNAPSHOT_BYTES) return false;
+      const tmdbEpisodes =
+        season.season === 0
+          ? snapshot.entry.value.filter(keepCatalogEpisode)
+          : snapshot.entry.value;
       const episodes =
         catalog === null
-          ? releasedEpisodes(snapshot.entry.value).map(cleanEpisode)
+          ? releasedEpisodes(tmdbEpisodes).map(cleanEpisode)
           : mergeEpisodes(
               catalog.filter((episode) => episode.season === season.season),
-              snapshot.entry.value,
+              tmdbEpisodes,
             );
       if (episodes.length === 0 && season.episodeCount > 0) return false;
       total += episodes.length;

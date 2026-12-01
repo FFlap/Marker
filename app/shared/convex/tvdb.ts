@@ -459,8 +459,8 @@ const downloadEpisodesEffect = Effect.fnUntraced(function* (
         // Season and episode numbers differ between providers. Only an exact external-ID
         // episode match can supply evidence about this particular special.
         const lookup = yield* Effect.result(findEpisodeByTvdbId(ctx, episode.id));
-        if (lookup._tag === 'Failure' && result.excluded !== undefined) return;
-        const match = lookup._tag === 'Success' ? lookup.success : undefined;
+        if (lookup._tag === 'Failure') return;
+        const match = lookup.success;
         const placeholder = episode.name === `Episode ${episode.episode}`;
         const matchedName = match && !/^episode\s+\d+$/iu.test(match.name) ? match.name : '';
         if (match && isBonusFeature(match.name, match.overview)) {

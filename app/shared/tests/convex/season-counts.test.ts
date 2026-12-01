@@ -558,6 +558,7 @@ it.each([
 it('uses the same filtered TVDB catalog for specials and their count', async () => {
   const t = convexTest({ schema, modules });
   vi.stubEnv('TVDB_API_KEY', 'test-key');
+  vi.stubEnv('TMDB_API_READ_ACCESS_TOKEN', 'test-key');
   const episodes = [
     { id: 10, seasonNumber: 0, number: 1, name: 'A feature-length adventure' },
     { id: 11, seasonNumber: 0, number: 2, name: 'A summer vacation' },
@@ -575,6 +576,7 @@ it('uses the same filtered TVDB catalog for specials and their count', async () 
     vi.fn(async (input: string | URL | Request) => {
       const url = String(input);
       if (url.endsWith('/login')) return Response.json({ data: { token: 'test' } });
+      if (url.includes('/find/')) return Response.json({ tv_episode_results: [] });
       if (url.includes('/series/')) return Response.json({ data: { episodes } });
       const id = Number(url.match(/\/episodes\/(\d+)\/extended$/)?.[1]);
       if (!id) throw new Error('Unexpected request ' + url);
@@ -648,6 +650,7 @@ it('cross-references unclassified specials by TVDB episode ID and preserves TVDB
   vi.stubEnv('TVDB_API_KEY', 'test');
   vi.stubEnv('TMDB_API_READ_ACCESS_TOKEN', 'test');
   let detailsMissing = false;
+  let tmdbUnavailable = true;
   const episodes = [
     { id: 301, seasonNumber: 0, number: 1, name: null },
     { id: 302, seasonNumber: 0, number: 2, name: 'Studio special' },
@@ -678,6 +681,7 @@ it('cross-references unclassified specials by TVDB episode ID and preserves TVDB
         url.searchParams.get('external_source') === 'tvdb_id'
       ) {
         const id = Number(url.pathname.split('/').at(-1));
+        if (id === 301 && tmdbUnavailable) return new Response(null, { status: 403 });
         const matches: Record<number, unknown[]> = {
           301: [{ id: 100, season_number: 0, episode_number: 8, name: 'The field trip' }],
           302: [{ id: 101, name: 'English Bloopers' }],
@@ -696,7 +700,10 @@ it('cross-references unclassified specials by TVDB episode ID and preserves TVDB
     }),
   );
   const args = { tvdbId: 88, order: 'official', season: 0 };
-  for (const force of [false, true]) {
+  const initial = await t.action(internal.tvdb.refreshSeason, args);
+  expect(initial.find((e) => e.id === 301)?.name).toBe('Episode 1');
+  tmdbUnavailable = false;
+  for (const force of [true, false]) {
     const result = await t.action(internal.tvdb.refreshSeason, { ...args, force });
     expect(result.map((e) => [e.providerEpisodeId, e.episode, e.name])).toEqual([
       [301, 1, 'The field trip'],
@@ -720,4 +727,22 @@ it('cross-references unclassified specials by TVDB episode ID and preserves TVDB
   detailsMissing = true;
   const refreshed = await t.action(internal.tvdb.refreshSeason, { ...args, force: true });
   expect(refreshed.some((e) => e.id === 305)).toBe(false);
+});
+
+it('filters bonus features when loading an existing TMDB specials snapshot', async () => {
+  const t = convexTest({ schema, modules });
+  const ova = { season: 0, episode: 2, name: 'A summer vacation' };
+  await t.run((ctx) =>
+    ctx.db.insert('providerSnapshots', {
+      key: 'tmdb:season:42:0',
+      refreshedAt: Date.now(),
+      entry: {
+        kind: 'episodes',
+        value: [{ season: 0, episode: 1, name: 'English Bloopers' }, ova],
+      },
+    }),
+  );
+  expect(await t.action(internal.tmdb.refreshSeasonDetails, { tmdbId: 42, season: 0 })).toEqual([
+    ova,
+  ]);
 });
