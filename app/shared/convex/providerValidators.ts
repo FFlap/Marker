@@ -104,6 +104,17 @@ export const catalogManifestValidator = v.object({
   count: v.number(),
 });
 export const providerSnapshotEntryValidator = v.union(
+  v.object({
+    kind: v.literal('tvdbSpecials'),
+    value: v.array(
+      v.object({
+        id: v.number(),
+        updated: v.string(),
+        checkedAt: v.number(),
+        excluded: v.optional(v.boolean()),
+      }),
+    ),
+  }),
   v.object({ kind: v.literal('tvdbCatalog'), value: catalogManifestValidator }),
   v.object({ kind: v.literal('tvdbMiss'), value: v.array(v.string()) }),
   v.object({ kind: v.literal('tmdbMovie'), value: providerMovieValidator }),

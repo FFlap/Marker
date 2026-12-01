@@ -9,7 +9,7 @@ import { isTruncatedSnapshot, putNonFatal, SNAPSHOT_TTL_MS } from './providerSna
 import type { AnimeEpisode } from './tvdbParsing';
 
 type Ctx = Pick<ActionCtx, 'runQuery' | 'runMutation'>;
-const keyFor = (id: number, order: string) => `tvdb:catalog:v1:${id}:${order}:eng`;
+const keyFor = (id: number, order: string) => `tvdb:catalog:v2:${id}:${order}:eng`;
 const CHUNK_SIZE = 120;
 const MAX_CHUNKS = 500;
 const CHUNK_CONCURRENCY = 8;

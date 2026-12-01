@@ -74,7 +74,7 @@ describe('TMDB mapper contracts', () => {
       ],
     });
     expect(tv.seasons).toEqual([
-      { episodeCountVerified: true, season: 0, name: 'Specials', episodeCount: 2 },
+      { episodeCountVerified: false, season: 0, name: 'Specials', episodeCount: 0 },
     ]);
     expect(
       mapSeasonDetails({
@@ -98,18 +98,24 @@ it('omits retired title facts from provider metadata', () => {
   expect(tv.episodeRunTime).toEqual([24]);
 });
 
-it('preserves original coordinates when omitting Love Is War bonus features', () => {
-  const episodes = [7202638, 2964296, 3299010, 4340225, 4340226].map((id, index) => ({
-    id,
+it('uses special metadata for titles and episodes regardless of provider IDs', () => {
+  const episodes = [
+    { name: 'Season 1 Ending - Editing Movie' },
+    { name: 'Summer Vacation (Part 1)' },
+    { name: 'A Trip to the Movies' },
+    { name: 'Studio reunion', overview: 'The cast members discuss the season.' },
+    { name: 'New Year Special', overview: 'A look back at the series.' },
+  ].map((entry, index) => ({
+    ...entry,
+    id: index + 10,
     episode_number: index + 1,
-    name: 'Episode',
     air_date: '2020-01-01',
   }));
   expect(mapSeasonDetails({ season_number: 0, episodes }).map((e) => e.episode)).toEqual([2, 3]);
   expect(mapSeasonDetails({ season_number: 1, episodes })).toHaveLength(5);
   const title = {
-    id: 83121,
-    name: 'Love Is War',
+    id: 42,
+    name: 'Another Show',
     seasons: [{ season_number: 0, episode_count: 5 }],
   };
   expect(

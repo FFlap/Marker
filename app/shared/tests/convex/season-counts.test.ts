@@ -558,32 +558,41 @@ it.each([
 it('uses the same filtered TVDB catalog for specials and their count', async () => {
   const t = convexTest({ schema, modules });
   vi.stubEnv('TVDB_API_KEY', 'test-key');
-  const ids = [8652593, 9867279, 9283778, 10070434, 11531915, 9782631, 9327686];
-  const episodes = ids.map((id, index) => ({
-    id,
-    seasonNumber: 0,
-    number: index + 1,
-    name: 'Translated title',
-  }));
+  const episodes = [
+    { id: 10, seasonNumber: 0, number: 1, name: 'A feature-length adventure' },
+    { id: 11, seasonNumber: 0, number: 2, name: 'A summer vacation' },
+    { id: 12, seasonNumber: 0, number: 3, name: 'Studio reunion' },
+    { id: 13, seasonNumber: 0, number: 4, name: null },
+    { id: 14, seasonNumber: 0, number: 5, name: null, aired: '2022-04-01', image: 'still.jpg' },
+    { id: 15, seasonNumber: 0, number: 6, name: 'Feature', isMovie: 1 },
+    { id: 16, seasonNumber: 0, number: 7, name: 'Feature', linkedMovie: 123 },
+    { id: 17, seasonNumber: 1, number: 1, name: 'The Movie', isMovie: 1 },
+    { id: 18, seasonNumber: 0, number: 8, name: null, aired: '2020-01-01' },
+  ];
+  const categories: Record<number, string> = { 10: 'Movies', 11: 'OVAs', 12: 'Cast Interviews' };
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string | URL | Request) => {
-      if (String(input).endsWith('/login')) return Response.json({ data: { token: 'test' } });
+      const url = String(input);
+      if (url.endsWith('/login')) return Response.json({ data: { token: 'test' } });
+      if (url.includes('/series/')) return Response.json({ data: { episodes } });
+      const id = Number(url.match(/\/episodes\/(\d+)\/extended$/)?.[1]);
+      if (!id) throw new Error('Unexpected request ' + url);
       return Response.json({
         data: {
-          episodes: [
-            ...episodes,
-            { id: 9708357, seasonNumber: 0, number: 9, isMovie: 1 },
-            { id: 77, seasonNumber: 0, number: 10, linkedMovie: 123 },
-            { id: 78, seasonNumber: 1, number: 1, name: 'Pilot', isMovie: 1 },
-          ],
+          id,
+          name: ({ 13: 'English Bloopers', 18: '日本語' } as Record<number, string>)[id] ?? null,
+          tagOptions: categories[id] ? [{ tagName: 'Special Category', name: categories[id] }] : [],
         },
       });
     }),
   );
   const args = { tvdbId: 42, order: 'official' };
   const specials = await t.action(internal.tvdb.refreshSeason, { ...args, season: 0 });
-  expect(specials).toEqual([expect.objectContaining({ providerEpisodeId: 9867279, episode: 2 })]);
+  expect(specials.map((e) => [e.providerEpisodeId, e.episode])).toEqual([
+    [11, 2],
+    [18, 8],
+  ]);
   const counts = await t.action(internal.tvdb.loadSeasonSummaries, {
     ...args,
     tmdbId: 1,
@@ -595,5 +604,41 @@ it('uses the same filtered TVDB catalog for specials and their count', async () 
       episodeCountVerified: false,
     })),
   });
-  expect(counts.map((entry) => entry.episodeCount)).toEqual([1, 1]);
+  expect(counts.map((entry) => entry.episodeCount)).toEqual([2, 1]);
+});
+
+it('continues classifying long special seasons across catalog refreshes', async () => {
+  const t = convexTest({ schema, modules });
+  vi.stubEnv('TVDB_API_KEY', 'test-key');
+  const episodes = Array.from({ length: 26 }, (_, i) => ({
+    id: i + 1,
+    seasonNumber: 0,
+    number: i + 1,
+    name: 'Translated special',
+  }));
+  const lookups: number[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/login')) return Response.json({ data: { token: 'test' } });
+      if (url.includes('/series/')) return Response.json({ data: { episodes } });
+      const id = Number(url.match(/\/episodes\/(\d+)\/extended$/)?.[1]);
+      lookups.push(id);
+      return Response.json({
+        data: {
+          id,
+          name: 'Original title',
+          tagOptions: [{ tagName: 'Special Category', name: id === 26 ? 'Movies' : 'OVAs' }],
+        },
+      });
+    }),
+  );
+  const args = { tvdbId: 99, order: 'official', season: 0, force: true };
+  await t.action(internal.tvdb.refreshSeason, args);
+  expect(lookups).toHaveLength(24);
+  const next = await t.action(internal.tvdb.refreshSeason, args);
+  expect(lookups.slice(24).sort((a, b) => a - b)).toEqual([25, 26]);
+  expect(next).toHaveLength(25);
+  expect(next.some((e) => e.id === 26)).toBe(false);
 });

@@ -23,6 +23,7 @@ import { validateTmdbId } from './providerValidation';
 import { mediaTypeValidator, resolvedSeasonValidator } from './publicValidators';
 import { findSeriesEffect } from './tvdbSeriesLookup';
 import { isAnime } from './mergePolicy';
+import { isBonusFeature } from './specialEpisodes';
 import { releasedEpisodes } from './episodeAvailability';
 import { isTruncatedSnapshot, putNonFatal, SNAPSHOT_TTL_MS } from './providerSnapshots';
 import { reusableCatalog } from './tvdbCatalog';
@@ -298,16 +299,40 @@ const requestEffect = Effect.fnUntraced(function* (
   );
 });
 
-// These season-zero records lack a movie link or a reliable content type in the
-// translated catalog. Use stable episode IDs because season orders can differ.
-const tvdbSpecialExtras = new Set([
-  8652593, // The Quintessential Quintuplets Movie
-  9283778, // Love Is War: Ultra Romantic advance program
-  10070434, // Love Is War: season two advance program
-  11531915, // Love Is War: The Final Chapter (movie)
-  9782631, // Your Lie in April: English Bloopers
-  9327686, // I'm Quitting Heroing: untitled third special
+const nonEpisodeCategories = new Set([
+  'movies',
+  'cast interviews',
+  'season recaps',
+  'behind the scenes',
 ]);
+
+// Special Category is available on extended episode records only. Bound optional
+// enrichment so a series with hundreds of specials cannot exhaust the provider budget.
+const MAX_SPECIAL_LOOKUPS = 24;
+
+function hasBonusMetadata(raw: Json) {
+  return (
+    raw.isMovie === 1 ||
+    (integer(raw.linkedMovie) ?? 0) > 0 ||
+    isBonusFeature(text(raw.name), text(raw.overview))
+  );
+}
+
+function isExcludedSpecialDetail(detail: Json, episode: AnimeEpisode) {
+  const categories = records(detail.tagOptions)
+    .filter((tag) => text(tag.tagName) === 'Special Category')
+    .map((tag) => text(tag.name).toLowerCase());
+  if (hasBonusMetadata(detail) || categories.some((category) => nonEpisodeCategories.has(category)))
+    return true;
+  // The English list can omit a real episode's original-language title.
+  return (
+    episode.name === `Episode ${episode.episode}` &&
+    !episode.overview &&
+    !text(detail.name) &&
+    !text(detail.overview) &&
+    !categories.length
+  );
+}
 
 const downloadEpisodesEffect = Effect.fnUntraced(function* (
   ctx: TvdbRequestCtx,
@@ -374,6 +399,7 @@ const downloadEpisodesEffect = Effect.fnUntraced(function* (
   }
   const episodes: AnimeEpisode[] = [];
   const seen = new Set<number>();
+  const specials: { episode: AnimeEpisode; updated: string }[] = [];
   for (const page of pages)
     for (const raw of page.entries) {
       const episode = mapEpisode(raw);
@@ -384,18 +410,63 @@ const downloadEpisodesEffect = Effect.fnUntraced(function* (
             message: 'TVDB returned malformed episode coordinates',
           }),
         );
-      if (
-        episode.season === 0 &&
-        (raw.isMovie === 1 ||
-          (integer(raw.linkedMovie) ?? 0) > 0 ||
-          tvdbSpecialExtras.has(episode.id))
-      )
-        continue;
+      if (episode.season === 0 && hasBonusMetadata(raw)) continue;
       if (seen.has(episode.id)) continue;
       seen.add(episode.id);
+      if (episode.season === 0) specials.push({ episode, updated: text(raw.lastUpdated) });
       episodes.push(boundedAnimeEpisode(episode));
     }
-  return episodes;
+  if (!specials.length) return episodes;
+  const key = `tvdb:specials:v1:${tvdbId}:${order}`;
+  const stored = yield* attempt(() => ctx.runQuery(internal.providerSnapshots.get, { key }));
+  const prior = new Map(
+    (stored?.kind === 'tvdbSpecials' ? stored.value : []).map((row) => [row.id, row]),
+  );
+  const now = yield* Clock.currentTimeMillis;
+  // Start with unseen records, then retry the least recently checked. Each catalog
+  // refresh advances through long seasons while retaining earlier classifications.
+  const checks = specials.map(({ episode, updated }) => {
+    const last = prior.get(episode.id);
+    return {
+      episode,
+      result: {
+        id: episode.id,
+        updated,
+        checkedAt: last?.updated === updated ? last.checkedAt : 0,
+        excluded: last?.updated === updated ? last.excluded : undefined,
+      },
+    };
+  });
+  const pending = checks
+    .filter(({ result }) => result.excluded === undefined || now - result.checkedAt >= 86_400_000)
+    .sort((a, b) => a.result.checkedAt - b.result.checkedAt)
+    .slice(0, MAX_SPECIAL_LOOKUPS);
+  yield* Effect.forEach(
+    pending,
+    ({ episode, result }) => {
+      result.checkedAt = now;
+      return requestEffect(ctx, `/episodes/${episode.id}/extended`, true).pipe(
+        Effect.map((payload) => {
+          const detail = record(payload.data);
+          if (detail.id === episode.id) result.excluded = isExcludedSpecialDetail(detail, episode);
+        }),
+        Effect.catch(() => Effect.void),
+      );
+    },
+    { concurrency: 4, discard: true },
+  ).pipe(Effect.timeoutOption(Math.max(0, deadline - (yield* Clock.currentTimeMillis))));
+  if (pending.length)
+    yield* attempt(() =>
+      putNonFatal(ctx, {
+        key,
+        value: checks.map(({ result }) => result),
+        metricKey: 'tvdb-specials',
+      }),
+    );
+  const excluded = new Set(
+    checks.filter(({ result }) => result.excluded).map(({ episode }) => episode.id),
+  );
+  return episodes.filter((episode) => !excluded.has(episode.id));
 });
 
 function translatedSeasonNameEffect(ctx: TvdbRequestCtx, season: SeasonRecord, titles: string[]) {

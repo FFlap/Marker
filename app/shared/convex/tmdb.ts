@@ -19,6 +19,7 @@ import {
   MAX_SNAPSHOT_BYTES,
 } from './providerSnapshots';
 import { boundedEpisode, MAX_SEASON_EPISODES } from './seasonStorage';
+import { isBonusFeature } from './specialEpisodes';
 import { releasedEpisodes } from './episodeAvailability';
 import { validateInteger, validateTmdbId } from './providerValidation';
 import {
@@ -113,7 +114,6 @@ const mapCast = (credits: unknown) =>
       character: string(c.character) ?? '',
       profilePath: string(c.profile_path),
     }));
-const LOVE_IS_WAR_TMDB_ID = 83121;
 
 export function mapTvDetails(r: Json) {
   const genreNames = genres(r.genres);
@@ -138,7 +138,7 @@ export function mapTvDetails(r: Json) {
     seasons: records(r.seasons).flatMap((s) => {
       const season = identifier(s.season_number);
       if (season === undefined) return [];
-      if (season === 0 && r.id === LOVE_IS_WAR_TMDB_ID) {
+      if (season === 0) {
         const specialSeason = record(r['season/0']);
         const hasEpisodes = Array.isArray(specialSeason?.episodes);
         return [
@@ -167,13 +167,6 @@ export function mapTvDetails(r: Json) {
 }
 type TmdbSeasonEpisode = ReturnType<typeof boundedEpisode> & { stillPath?: string };
 
-// TMDB lists these Love Is War bonus features alongside the narrative specials.
-const tmdbSpecialExtras = new Set([
-  7202638, // Season 1 Episode 3 Ending - Editing Movie
-  4340225, // Tokyo Romantic Night (cast program)
-  4340226, // New Year Special - This Year Never Ends (recap)
-]);
-
 export function mapSeasonDetails(r: Json): TmdbSeasonEpisode[] {
   const parentSeason = identifier(r.season_number);
   const episodes: TmdbSeasonEpisode[] = [];
@@ -183,8 +176,7 @@ export function mapSeasonDetails(r: Json): TmdbSeasonEpisode[] {
     const episode = identifier(e.episode_number);
     if (season === undefined || episode === undefined) continue;
     const providerEpisodeId = identifier(e.id);
-    if (season === 0 && providerEpisodeId !== undefined && tmdbSpecialExtras.has(providerEpisodeId))
-      continue;
+    if (season === 0 && isBonusFeature(string(e.name) ?? '', string(e.overview) ?? '')) continue;
     const stillPath = string(e.still_path);
     episodes.push({
       ...boundedEpisode({
@@ -337,10 +329,8 @@ export const refreshTvDetails = internalAction({
   returns: providerTvValidator,
   handler: async (ctx, { tmdbId, force = false }) => {
     validateTmdbId(tmdbId);
-    const append =
-      tmdbId === LOVE_IS_WAR_TMDB_ID ? 'credits,external_ids,season/0' : 'credits,external_ids';
     const load = () =>
-      requestEffect(ctx, `/tv/${tmdbId}?append_to_response=${append}`).pipe(
+      requestEffect(ctx, `/tv/${tmdbId}?append_to_response=credits,external_ids,season%2F0`).pipe(
         Effect.flatMap((payload) => parseProvider(() => mapTvDetails(payload))),
       );
     return force
