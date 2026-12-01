@@ -262,6 +262,19 @@ const requestEffect = Effect.fnUntraced(function* (
     );
   return yield* decodeProviderObject(response, 'tmdb');
 });
+/** The TVDB ID is episode-scoped. Other result types can share its numeric ID. */
+export const findEpisodeByTvdbId = (ctx: ProviderRequestCtx, tvdbEpisodeId: number) =>
+  requestEffect(ctx, `/find/${tvdbEpisodeId}?external_source=tvdb_id`).pipe(
+    Effect.map((payload) => {
+      const matches = records(payload.tv_episode_results);
+      if (matches.length !== 1 || identifier(matches[0].id) === undefined) return undefined;
+      return {
+        name: string(matches[0].name)?.trim() ?? '',
+        overview: string(matches[0].overview) ?? '',
+      };
+    }),
+  );
+
 const searchEffect = Effect.fnUntraced(function* (
   ctx: ProviderRequestCtx,
   query: string,

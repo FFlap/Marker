@@ -23,6 +23,7 @@ import { validateTmdbId } from './providerValidation';
 import { mediaTypeValidator, resolvedSeasonValidator } from './publicValidators';
 import { findSeriesEffect } from './tvdbSeriesLookup';
 import { isAnime } from './mergePolicy';
+import { findEpisodeByTvdbId } from './tmdb';
 import { isBonusFeature } from './specialEpisodes';
 import { releasedEpisodes } from './episodeAvailability';
 import { isTruncatedSnapshot, putNonFatal, SNAPSHOT_TTL_MS } from './providerSnapshots';
@@ -318,20 +319,14 @@ function hasBonusMetadata(raw: Json) {
   );
 }
 
-function isExcludedSpecialDetail(detail: Json, episode: AnimeEpisode) {
+function classifySpecialDetail(detail: Json) {
   const categories = records(detail.tagOptions)
     .filter((tag) => text(tag.tagName) === 'Special Category')
     .map((tag) => text(tag.name).toLowerCase());
   if (hasBonusMetadata(detail) || categories.some((category) => nonEpisodeCategories.has(category)))
     return true;
-  // The English list can omit a real episode's original-language title.
-  return (
-    episode.name === `Episode ${episode.episode}` &&
-    !episode.overview &&
-    !text(detail.name) &&
-    !text(detail.overview) &&
-    !categories.length
-  );
+  // A typed special (such as an OVA) already has a provider classification.
+  return categories.length ? false : undefined;
 }
 
 const downloadEpisodesEffect = Effect.fnUntraced(function* (
@@ -434,6 +429,7 @@ const downloadEpisodesEffect = Effect.fnUntraced(function* (
         updated,
         checkedAt: last?.updated === updated ? last.checkedAt : 0,
         excluded: last?.updated === updated ? last.excluded : undefined,
+        matchedName: last?.updated === updated ? last.matchedName : undefined,
       },
     };
   });
@@ -445,13 +441,44 @@ const downloadEpisodesEffect = Effect.fnUntraced(function* (
     pending,
     ({ episode, result }) => {
       result.checkedAt = now;
-      return requestEffect(ctx, `/episodes/${episode.id}/extended`, true).pipe(
-        Effect.map((payload) => {
-          const detail = record(payload.data);
-          if (detail.id === episode.id) result.excluded = isExcludedSpecialDetail(detail, episode);
-        }),
-        Effect.catch(() => Effect.void),
-      );
+      return Effect.gen(function* () {
+        const payload = yield* requestEffect(ctx, `/episodes/${episode.id}/extended`, true).pipe(
+          Effect.catch(() => Effect.succeed({} as Json)),
+        );
+        const detail = record(payload.data);
+        const hasDetail = detail.id === episode.id;
+        // An unavailable detail record cannot overturn a classification from the same revision.
+        if (!hasDetail && result.excluded !== undefined) return;
+        const classified = hasDetail ? classifySpecialDetail(detail) : undefined;
+        if (classified !== undefined) {
+          result.excluded = classified;
+          result.matchedName = undefined;
+          return;
+        }
+
+        // Season and episode numbers differ between providers. Only an exact external-ID
+        // episode match can supply evidence about this particular special.
+        const lookup = yield* Effect.result(findEpisodeByTvdbId(ctx, episode.id));
+        if (lookup._tag === 'Failure' && result.excluded !== undefined) return;
+        const match = lookup._tag === 'Success' ? lookup.success : undefined;
+        const placeholder = episode.name === `Episode ${episode.episode}`;
+        const matchedName = match && !/^episode\s+\d+$/iu.test(match.name) ? match.name : '';
+        if (match && isBonusFeature(match.name, match.overview)) {
+          result.excluded = true;
+        } else if (hasDetail || matchedName || match?.overview) {
+          result.excluded =
+            placeholder &&
+            !episode.overview &&
+            !text(detail.name) &&
+            !text(detail.overview) &&
+            !matchedName &&
+            !match?.overview;
+        }
+        result.matchedName =
+          placeholder && matchedName
+            ? boundedAnimeEpisode({ ...episode, name: matchedName }).name
+            : undefined;
+      });
     },
     { concurrency: 4, discard: true },
   ).pipe(Effect.timeoutOption(Math.max(0, deadline - (yield* Clock.currentTimeMillis))));
@@ -463,10 +490,12 @@ const downloadEpisodesEffect = Effect.fnUntraced(function* (
         metricKey: 'tvdb-specials',
       }),
     );
-  const excluded = new Set(
-    checks.filter(({ result }) => result.excluded).map(({ episode }) => episode.id),
-  );
-  return episodes.filter((episode) => !excluded.has(episode.id));
+  const decisions = new Map(checks.map(({ result }) => [result.id, result]));
+  return episodes.flatMap((episode) => {
+    const decision = decisions.get(episode.id);
+    if (decision?.excluded) return [];
+    return [decision?.matchedName ? { ...episode, name: decision.matchedName } : episode];
+  });
 });
 
 function translatedSeasonNameEffect(ctx: TvdbRequestCtx, season: SeasonRecord, titles: string[]) {

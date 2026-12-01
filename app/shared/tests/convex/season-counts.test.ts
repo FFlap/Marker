@@ -642,3 +642,82 @@ it('continues classifying long special seasons across catalog refreshes', async 
   expect(next).toHaveLength(25);
   expect(next.some((e) => e.id === 26)).toBe(false);
 });
+
+it('cross-references unclassified specials by TVDB episode ID and preserves TVDB numbering', async () => {
+  const t = convexTest({ schema, modules });
+  vi.stubEnv('TVDB_API_KEY', 'test');
+  vi.stubEnv('TMDB_API_READ_ACCESS_TOKEN', 'test');
+  let detailsMissing = false;
+  const episodes = [
+    { id: 301, seasonNumber: 0, number: 1, name: null },
+    { id: 302, seasonNumber: 0, number: 2, name: 'Studio special' },
+    { id: 303, seasonNumber: 0, number: 3, name: 'Original side story' },
+    { id: 305, seasonNumber: 0, number: 5, name: 'A reunion' },
+    { id: 304, seasonNumber: 0, number: 4, name: 'Another side story' },
+  ];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | Request | URL) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/login')) return Response.json({ data: { token: 'test' } });
+      if (url.pathname.includes('/series/')) return Response.json({ data: { episodes } });
+      if (url.pathname.endsWith('/extended')) {
+        const id = Number(url.pathname.split('/').at(-2));
+        if (detailsMissing) return new Response(null, { status: 404 });
+        return Response.json({
+          data: {
+            id,
+            name: episodes.find((e) => e.id === id)?.name,
+            tagOptions:
+              id === 305 ? [{ tagName: 'Special Category', name: 'Cast Interviews' }] : [],
+          },
+        });
+      }
+      if (
+        url.hostname === 'api.themoviedb.org' &&
+        url.searchParams.get('external_source') === 'tvdb_id'
+      ) {
+        const id = Number(url.pathname.split('/').at(-1));
+        const matches: Record<number, unknown[]> = {
+          301: [{ id: 100, season_number: 0, episode_number: 8, name: 'The field trip' }],
+          302: [{ id: 101, name: 'English Bloopers' }],
+          304: [
+            { id: 102, name: 'English Bloopers' },
+            { id: 103, name: 'Another story' },
+          ],
+          305: [{ id: 104, name: 'A reunion' }],
+        };
+        return Response.json({
+          tv_episode_results: matches[id] ?? [],
+          movie_results: [{ id: 999, title: 'Unrelated film' }],
+        });
+      }
+      throw new Error('Unexpected request ' + url);
+    }),
+  );
+  const args = { tvdbId: 88, order: 'official', season: 0 };
+  for (const force of [false, true]) {
+    const result = await t.action(internal.tvdb.refreshSeason, { ...args, force });
+    expect(result.map((e) => [e.providerEpisodeId, e.episode, e.name])).toEqual([
+      [301, 1, 'The field trip'],
+      [303, 3, 'Original side story'],
+      [304, 4, 'Another side story'],
+    ]);
+  }
+  await t.run(async (ctx) => {
+    const row = await ctx.db
+      .query('providerSnapshots')
+      .withIndex('by_key', (q) => q.eq('key', 'tvdb:specials:v1:88:official'))
+      .unique();
+    if (row?.entry.kind !== 'tvdbSpecials') throw new Error('Missing classifications');
+    await ctx.db.patch(row._id, {
+      entry: {
+        kind: 'tvdbSpecials',
+        value: row.entry.value.map((entry) => ({ ...entry, checkedAt: 1 })),
+      },
+    });
+  });
+  detailsMissing = true;
+  const refreshed = await t.action(internal.tvdb.refreshSeason, { ...args, force: true });
+  expect(refreshed.some((e) => e.id === 305)).toBe(false);
+});
