@@ -97,3 +97,23 @@ it('omits retired title facts from provider metadata', () => {
   expect(tv).not.toHaveProperty('voteAverage');
   expect(tv.episodeRunTime).toEqual([24]);
 });
+
+it('preserves original coordinates when omitting Love Is War bonus features', () => {
+  const episodes = [7202638, 2964296, 3299010, 4340225, 4340226].map((id, index) => ({
+    id,
+    episode_number: index + 1,
+    name: 'Episode',
+    air_date: '2020-01-01',
+  }));
+  expect(mapSeasonDetails({ season_number: 0, episodes }).map((e) => e.episode)).toEqual([2, 3]);
+  expect(mapSeasonDetails({ season_number: 1, episodes })).toHaveLength(5);
+  const title = {
+    id: 83121,
+    name: 'Love Is War',
+    seasons: [{ season_number: 0, episode_count: 5 }],
+  };
+  expect(
+    mapTvDetails({ ...title, 'season/0': { season_number: 0, episodes } }).seasons[0],
+  ).toMatchObject({ episodeCount: 2, episodeCountVerified: true });
+  expect(mapTvDetails(title).seasons[0].episodeCountVerified).toBe(false);
+});

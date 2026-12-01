@@ -298,6 +298,17 @@ const requestEffect = Effect.fnUntraced(function* (
   );
 });
 
+// These season-zero records lack a movie link or a reliable content type in the
+// translated catalog. Use stable episode IDs because season orders can differ.
+const tvdbSpecialExtras = new Set([
+  8652593, // The Quintessential Quintuplets Movie
+  9283778, // Love Is War: Ultra Romantic advance program
+  10070434, // Love Is War: season two advance program
+  11531915, // Love Is War: The Final Chapter (movie)
+  9782631, // Your Lie in April: English Bloopers
+  9327686, // I'm Quitting Heroing: untitled third special
+]);
+
 const downloadEpisodesEffect = Effect.fnUntraced(function* (
   ctx: TvdbRequestCtx,
   tvdbId: number,
@@ -373,6 +384,13 @@ const downloadEpisodesEffect = Effect.fnUntraced(function* (
             message: 'TVDB returned malformed episode coordinates',
           }),
         );
+      if (
+        episode.season === 0 &&
+        (raw.isMovie === 1 ||
+          (integer(raw.linkedMovie) ?? 0) > 0 ||
+          tvdbSpecialExtras.has(episode.id))
+      )
+        continue;
       if (seen.has(episode.id)) continue;
       seen.add(episode.id);
       episodes.push(boundedAnimeEpisode(episode));

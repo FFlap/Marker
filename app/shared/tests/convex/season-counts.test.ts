@@ -554,3 +554,46 @@ it.each([
     expect(fetchMock).toHaveBeenCalledTimes(requests);
   },
 );
+
+it('uses the same filtered TVDB catalog for specials and their count', async () => {
+  const t = convexTest({ schema, modules });
+  vi.stubEnv('TVDB_API_KEY', 'test-key');
+  const ids = [8652593, 9867279, 9283778, 10070434, 11531915, 9782631, 9327686];
+  const episodes = ids.map((id, index) => ({
+    id,
+    seasonNumber: 0,
+    number: index + 1,
+    name: 'Translated title',
+  }));
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request) => {
+      if (String(input).endsWith('/login')) return Response.json({ data: { token: 'test' } });
+      return Response.json({
+        data: {
+          episodes: [
+            ...episodes,
+            { id: 9708357, seasonNumber: 0, number: 9, isMovie: 1 },
+            { id: 77, seasonNumber: 0, number: 10, linkedMovie: 123 },
+            { id: 78, seasonNumber: 1, number: 1, name: 'Pilot', isMovie: 1 },
+          ],
+        },
+      });
+    }),
+  );
+  const args = { tvdbId: 42, order: 'official' };
+  const specials = await t.action(internal.tvdb.refreshSeason, { ...args, season: 0 });
+  expect(specials).toEqual([expect.objectContaining({ providerEpisodeId: 9867279, episode: 2 })]);
+  const counts = await t.action(internal.tvdb.loadSeasonSummaries, {
+    ...args,
+    tmdbId: 1,
+    title: 'Test',
+    seasons: [0, 1].map((season) => ({
+      season,
+      name: 'Season',
+      episodeCount: 0,
+      episodeCountVerified: false,
+    })),
+  });
+  expect(counts.map((entry) => entry.episodeCount)).toEqual([1, 1]);
+});
