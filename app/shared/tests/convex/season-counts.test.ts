@@ -561,7 +561,13 @@ it('uses the same filtered TVDB catalog for specials and their count', async () 
   vi.stubEnv('TMDB_API_READ_ACCESS_TOKEN', 'test-key');
   const episodes = [
     { id: 10, seasonNumber: 0, number: 1, name: 'A feature-length adventure' },
-    { id: 11, seasonNumber: 0, number: 2, name: 'A summer vacation' },
+    {
+      id: 11,
+      seasonNumber: 0,
+      number: 2,
+      name: 'A summer vacation',
+      overview: 'A look back at the season through the eyes of the protagonist.',
+    },
     { id: 12, seasonNumber: 0, number: 3, name: 'Studio reunion' },
     { id: 13, seasonNumber: 0, number: 4, name: null },
     { id: 14, seasonNumber: 0, number: 5, name: null, aired: '2022-04-01', image: 'still.jpg' },
@@ -672,7 +678,11 @@ it('cross-references unclassified specials by TVDB episode ID and preserves TVDB
             id,
             name: episodes.find((e) => e.id === id)?.name,
             tagOptions:
-              id === 305 ? [{ tagName: 'Special Category', name: 'Cast Interviews' }] : [],
+              id === 305
+                ? [{ tagName: 'Special Category', name: 'Cast Interviews' }]
+                : id === 302
+                  ? [{ tagName: 'Special Category', name: 'Uncategorized' }]
+                  : [],
           },
         });
       }

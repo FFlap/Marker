@@ -311,22 +311,25 @@ const nonEpisodeCategories = new Set([
 // enrichment so a series with hundreds of specials cannot exhaust the provider budget.
 const MAX_SPECIAL_LOOKUPS = 24;
 
-function hasBonusMetadata(raw: Json) {
-  return (
-    raw.isMovie === 1 ||
-    (integer(raw.linkedMovie) ?? 0) > 0 ||
-    isBonusFeature(text(raw.name), text(raw.overview))
-  );
+const episodeCategories = new Set(['ovas', 'episodic special', 'webisodes and shorts']);
+
+function isMovieRecord(raw: Json) {
+  return raw.isMovie === 1 || (integer(raw.linkedMovie) ?? 0) > 0;
 }
 
-function classifySpecialDetail(detail: Json) {
+function classifySpecialDetail(detail: Json, episode: AnimeEpisode) {
   const categories = records(detail.tagOptions)
     .filter((tag) => text(tag.tagName) === 'Special Category')
     .map((tag) => text(tag.name).toLowerCase());
-  if (hasBonusMetadata(detail) || categories.some((category) => nonEpisodeCategories.has(category)))
+  if (isMovieRecord(detail) || categories.some((category) => nonEpisodeCategories.has(category)))
     return true;
-  // A typed special (such as an OVA) already has a provider classification.
-  return categories.length ? false : undefined;
+  if (categories.some((category) => episodeCategories.has(category))) return false;
+  if (
+    isBonusFeature(text(detail.name), text(detail.overview)) ||
+    isBonusFeature(episode.name, episode.overview ?? '')
+  )
+    return true;
+  return undefined;
 }
 
 const downloadEpisodesEffect = Effect.fnUntraced(function* (
@@ -405,7 +408,7 @@ const downloadEpisodesEffect = Effect.fnUntraced(function* (
             message: 'TVDB returned malformed episode coordinates',
           }),
         );
-      if (episode.season === 0 && hasBonusMetadata(raw)) continue;
+      if (episode.season === 0 && isMovieRecord(raw)) continue;
       if (seen.has(episode.id)) continue;
       seen.add(episode.id);
       if (episode.season === 0) specials.push({ episode, updated: text(raw.lastUpdated) });
@@ -449,7 +452,7 @@ const downloadEpisodesEffect = Effect.fnUntraced(function* (
         const hasDetail = detail.id === episode.id;
         // An unavailable detail record cannot overturn a classification from the same revision.
         if (!hasDetail && result.excluded !== undefined) return;
-        const classified = hasDetail ? classifySpecialDetail(detail) : undefined;
+        const classified = hasDetail ? classifySpecialDetail(detail, episode) : undefined;
         if (classified !== undefined) {
           result.excluded = classified;
           result.matchedName = undefined;
