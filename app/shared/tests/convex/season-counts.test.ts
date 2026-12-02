@@ -559,6 +559,7 @@ it('uses the same filtered TVDB catalog for specials and their count', async () 
   const t = convexTest({ schema, modules });
   vi.stubEnv('TVDB_API_KEY', 'test-key');
   vi.stubEnv('TMDB_API_READ_ACCESS_TOKEN', 'test-key');
+  let detailAvailable = false;
   const episodes = [
     { id: 10, seasonNumber: 0, number: 1, name: 'A feature-length adventure' },
     {
@@ -574,9 +575,16 @@ it('uses the same filtered TVDB catalog for specials and their count', async () 
     { id: 15, seasonNumber: 0, number: 6, name: 'Feature', isMovie: 1 },
     { id: 16, seasonNumber: 0, number: 7, name: 'Feature', linkedMovie: 123 },
     { id: 17, seasonNumber: 1, number: 1, name: 'The Movie', isMovie: 1 },
+    { id: 19, seasonNumber: 0, number: 9, name: 'English Bloopers' },
+    { id: 20, seasonNumber: 0, number: 10, name: 'Episode 10', aired: '2020-01-01' },
     { id: 18, seasonNumber: 0, number: 8, name: null, aired: '2020-01-01' },
   ];
-  const categories: Record<number, string> = { 10: 'Movies', 11: 'OVAs', 12: 'Cast Interviews' };
+  const categories: Record<number, string> = {
+    10: 'Movies',
+    11: 'OVAs',
+    12: 'Cast Interviews',
+    19: 'OVAs',
+  };
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string | URL | Request) => {
@@ -585,11 +593,15 @@ it('uses the same filtered TVDB catalog for specials and their count', async () 
       if (url.includes('/find/')) return Response.json({ tv_episode_results: [] });
       if (url.includes('/series/')) return Response.json({ data: { episodes } });
       const id = Number(url.match(/\/episodes\/(\d+)\/extended$/)?.[1]);
+      if (id === 19 && !detailAvailable) return new Response(null, { status: 404 });
       if (!id) throw new Error('Unexpected request ' + url);
       return Response.json({
         data: {
           id,
-          name: ({ 13: 'English Bloopers', 18: '日本語' } as Record<number, string>)[id] ?? null,
+          name:
+            ({ 13: 'English Bloopers', 18: '日本語', 20: 'episode 010' } as Record<number, string>)[
+              id
+            ] ?? null,
           tagOptions: categories[id] ? [{ tagName: 'Special Category', name: categories[id] }] : [],
         },
       });
@@ -613,6 +625,13 @@ it('uses the same filtered TVDB catalog for specials and their count', async () 
     })),
   });
   expect(counts.map((entry) => entry.episodeCount)).toEqual([2, 1]);
+  detailAvailable = true;
+  const refreshed = await t.action(internal.tvdb.refreshSeason, {
+    ...args,
+    season: 0,
+    force: true,
+  });
+  expect(refreshed.map((e) => e.id)).toEqual([11, 19, 18]);
 });
 
 it('continues classifying long special seasons across catalog refreshes', async () => {

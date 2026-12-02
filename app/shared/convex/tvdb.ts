@@ -317,6 +317,10 @@ function isMovieRecord(raw: Json) {
   return raw.isMovie === 1 || (integer(raw.linkedMovie) ?? 0) > 0;
 }
 
+function descriptiveEpisodeName(name: string) {
+  return /^episode\s+\d+$/iu.test(name.trim()) ? '' : name.trim();
+}
+
 function classifySpecialDetail(detail: Json, episode: AnimeEpisode) {
   const categories = records(detail.tagOptions)
     .filter((tag) => text(tag.tagName) === 'Special Category')
@@ -451,7 +455,8 @@ const downloadEpisodesEffect = Effect.fnUntraced(function* (
         const detail = record(payload.data);
         const hasDetail = detail.id === episode.id;
         // An unavailable detail record cannot overturn a classification from the same revision.
-        if (!hasDetail && result.excluded !== undefined) return;
+        if (!hasDetail && (result.excluded !== undefined || isBonusFeature(episode.name, '')))
+          return;
         const classified = hasDetail ? classifySpecialDetail(detail, episode) : undefined;
         if (classified !== undefined) {
           result.excluded = classified;
@@ -464,15 +469,15 @@ const downloadEpisodesEffect = Effect.fnUntraced(function* (
         const lookup = yield* Effect.result(findEpisodeByTvdbId(ctx, episode.id));
         if (lookup._tag === 'Failure') return;
         const match = lookup.success;
-        const placeholder = episode.name === `Episode ${episode.episode}`;
-        const matchedName = match && !/^episode\s+\d+$/iu.test(match.name) ? match.name : '';
+        const placeholder = !descriptiveEpisodeName(episode.name);
+        const matchedName = descriptiveEpisodeName(match?.name ?? '');
         if (match && isBonusFeature(match.name, match.overview)) {
           result.excluded = true;
         } else if (hasDetail || matchedName || match?.overview) {
           result.excluded =
             placeholder &&
             !episode.overview &&
-            !text(detail.name) &&
+            !descriptiveEpisodeName(text(detail.name)) &&
             !text(detail.overview) &&
             !matchedName &&
             !match?.overview;
@@ -496,7 +501,8 @@ const downloadEpisodesEffect = Effect.fnUntraced(function* (
   const decisions = new Map(checks.map(({ result }) => [result.id, result]));
   return episodes.flatMap((episode) => {
     const decision = decisions.get(episode.id);
-    if (decision?.excluded) return [];
+    // A list label can hide a bonus provisionally while missing detail stays eligible for retry.
+    if (decision && (decision.excluded ?? isBonusFeature(episode.name, ''))) return [];
     return [decision?.matchedName ? { ...episode, name: decision.matchedName } : episode];
   });
 });
