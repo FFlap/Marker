@@ -40,7 +40,7 @@ async function setup() {
       })),
     });
     await ctx.db.insert('providerSnapshots', {
-      key: 'tvdb:catalog:v2:99:official:eng',
+      key: 'tvdb:catalog:v3:99:official:eng',
       refreshedAt: Date.now(),
       entry: { kind: 'tvdbCatalog', value: { generation: 'catalog', chunks: 1, count: 3 } },
     });

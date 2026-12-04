@@ -9,7 +9,8 @@ import { isTruncatedSnapshot, putNonFatal, SNAPSHOT_TTL_MS } from './providerSna
 import type { AnimeEpisode } from './tvdbParsing';
 
 type Ctx = Pick<ActionCtx, 'runQuery' | 'runMutation'>;
-const keyFor = (id: number, order: string) => `tvdb:catalog:v2:${id}:${order}:eng`;
+const keyFor = (id: number, order: string) => `tvdb:catalog:v3:${id}:${order}:eng`;
+type Catalog = { episodes: AnimeEpisode[]; pendingSpecials: number };
 const CHUNK_SIZE = 120;
 const MAX_CHUNKS = 500;
 const CHUNK_CONCURRENCY = 8;
@@ -40,6 +41,7 @@ export async function readFreshCatalogSnapshot(
   )
     return null;
   const manifest = stored.entry.value;
+  if (manifest.pendingSpecials && (season === undefined || season === 0)) return null;
   if (manifest.chunks > SEASON_QUERY_MAX_CHUNKS || manifest.count > manifest.chunks * CHUNK_SIZE)
     return null;
   const chunks = await Promise.all(
@@ -73,9 +75,10 @@ export async function reusableCatalog(
   ctx: Ctx,
   id: number,
   order: string,
-  load: () => Promise<AnimeEpisode[]>,
+  load: () => Promise<Catalog>,
   force = false,
-): Promise<AnimeEpisode[]> {
+  requireSpecials = false,
+): Promise<Catalog> {
   const key = keyFor(id, order);
   const startedAt = Date.now();
   const prior = force ? await ctx.runQuery(internal.providerSnapshots.get, { key }) : null;
@@ -90,6 +93,7 @@ export async function reusableCatalog(
     )
       return null;
     const manifest = stored.value;
+    if (requireSpecials && manifest.pendingSpecials) return null;
     if (manifest.chunks > MAX_CHUNKS) return null;
     const episodes: AnimeEpisode[] = [];
     for (let start = 0; start < manifest.chunks; start += CHUNK_CONCURRENCY) {
@@ -105,7 +109,9 @@ export async function reusableCatalog(
         episodes.push(...(chunk.value as AnimeEpisode[]));
       }
     }
-    return episodes.length === manifest.count ? episodes : null;
+    return episodes.length === manifest.count
+      ? { episodes, pendingSpecials: manifest.pendingSpecials ?? 0 }
+      : null;
   };
   const fresh = await read();
   if (fresh) return fresh;
@@ -127,7 +133,8 @@ export async function reusableCatalog(
     // Another holder may have published between our read and lease claim.
     const completed = await read();
     if (completed) return completed;
-    const episodes = await load();
+    const catalog = await load();
+    const { episodes, pendingSpecials } = catalog;
     const chunks = Math.ceil(episodes.length / CHUNK_SIZE);
     if (chunks > MAX_CHUNKS) throw new Error('TVDB catalog exceeded the storage limit');
     for (let start = 0; start < chunks; start += CHUNK_CONCURRENCY) {
@@ -146,10 +153,10 @@ export async function reusableCatalog(
     const published = await ctx.runMutation(internal.providerSnapshots.publishCatalog, {
       key,
       token,
-      value: { generation: token, chunks, count: episodes.length },
+      value: { generation: token, chunks, count: episodes.length, pendingSpecials },
     });
     if (!published) throw new Error('TVDB catalog refresh superseded');
-    return episodes;
+    return catalog;
   } finally {
     await ctx.runMutation(internal.resolvedMetadata.requests.releaseRefresh, { key, token });
   }

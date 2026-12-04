@@ -100,6 +100,7 @@ const truncated = v.object({
 });
 export const catalogManifestValidator = v.object({
   generation: v.string(),
+  pendingSpecials: v.optional(v.number()),
   chunks: v.number(),
   count: v.number(),
 });
