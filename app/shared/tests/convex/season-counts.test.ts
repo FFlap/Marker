@@ -638,7 +638,7 @@ it('uses the same filtered TVDB catalog for specials and their count', async () 
   expect(refreshed.map((e) => e.id)).toEqual([7651072, 11, 19, 18]);
 });
 
-it('continues classifying long special seasons across catalog refreshes', async () => {
+it('fetches each series page once per request while completing multiple detail batches', async () => {
   const t = convexTest({ schema, modules });
   vi.stubEnv('TVDB_API_KEY', 'test-key');
   const episodes = Array.from({ length: 70 }, (_, i) => ({
@@ -648,12 +648,20 @@ it('continues classifying long special seasons across catalog refreshes', async 
     name: 'Translated special',
   }));
   const lookups: number[] = [];
+  const pages: number[] = [];
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: string | URL | Request) => {
       const url = String(input);
       if (url.endsWith('/login')) return Response.json({ data: { token: 'test' } });
-      if (url.includes('/series/')) return Response.json({ data: { episodes } });
+      if (url.includes('/series/')) {
+        const page = Number(new URL(url).searchParams.get('page'));
+        pages.push(page);
+        return Response.json({
+          data: { episodes: episodes.slice(page * 35, (page + 1) * 35) },
+          links: { next: page === 0 ? 'page=1' : null },
+        });
+      }
       const id = Number(url.match(/\/episodes\/(\d+)\/extended$/)?.[1]);
       lookups.push(id);
       return Response.json({
@@ -675,8 +683,11 @@ it('continues classifying long special seasons across catalog refreshes', async 
   });
   expect(summaries[0]).toMatchObject({ episodeCount: 24, episodeCountVerified: false });
   expect(lookups).toHaveLength(24);
+  expect(pages).toEqual([0, 1]);
+  pages.length = 0;
   const next = await t.action(internal.tvdb.refreshSeason, args);
   expect(lookups.slice(24).sort((a, b) => a - b)).toEqual(episodes.slice(24).map((e) => e.id));
+  expect(pages).toEqual([0, 1]);
   expect(next).toHaveLength(69);
   expect(next.some((e) => e.id === 26)).toBe(false);
 });
