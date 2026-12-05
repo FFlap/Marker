@@ -110,7 +110,11 @@ export async function publishWatchMetadataFromSnapshots(
   if (fresh.every(Boolean)) return true;
   const catalog =
     title.metadataProvider === 'tvdb'
-      ? await readFreshCatalogSnapshot(ctx, { id: title.tvdbId!, order: title.seasonOrder! })
+      ? await readFreshCatalogSnapshot(ctx, {
+          id: title.tvdbId!,
+          order: title.seasonOrder!,
+          tmdbId: item.tmdbId,
+        })
       : null;
   if (title.metadataProvider === 'tvdb' && catalog === null) return false;
   const seasonNumbers = new Set(seasons.map((season) => season.season));

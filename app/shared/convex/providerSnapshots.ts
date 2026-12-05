@@ -32,6 +32,7 @@ const boundedSnapshotValue = (value: unknown) => {
 type SnapshotKind = Infer<typeof providerSnapshotEntryValidator>['kind'];
 
 const kindForKey = (key: string): Exclude<SnapshotKind, 'truncated'> => {
+  if (key.startsWith('tvdb:specials:')) return 'tvdbSpecials';
   if (key.startsWith('tvdb:miss:')) return 'tvdbMiss';
   if (key.startsWith('tmdb:movie:')) return 'tmdbMovie';
   if (key.startsWith('tmdb:tv:')) return 'tmdbTv';
