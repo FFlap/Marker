@@ -365,7 +365,7 @@ it.each(['episodes first', 'summaries first', 'concurrent'] as const)(
       const summaries = () =>
         t.action(internal.tvdb.loadSeasonSummaries, { ...identity, seasons: anime!.seasons });
       const episodes = () =>
-        t.action(internal.tvdb.refreshSeason, { tvdbId: 222, order: 'dvd', season: 1 });
+        t.action(internal.tvdb.refreshSeason, { tvdbId: 222, tmdbId: 88, order: 'dvd', season: 1 });
       let result;
       if (sequence === 'episodes first') {
         await episodes();

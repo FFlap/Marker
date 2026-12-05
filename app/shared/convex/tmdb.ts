@@ -19,8 +19,6 @@ import {
   MAX_SNAPSHOT_BYTES,
 } from './providerSnapshots';
 import { boundedEpisode, MAX_SEASON_EPISODES } from './seasonStorage';
-import { isBonusFeature, keepCatalogEpisode } from './specialEpisodes';
-import { releasedEpisodes } from './episodeAvailability';
 import { validateInteger, validateTmdbId } from './providerValidation';
 import {
   providerMovieValidator,
@@ -114,7 +112,6 @@ const mapCast = (credits: unknown) =>
       character: string(c.character) ?? '',
       profilePath: string(c.profile_path),
     }));
-
 export function mapTvDetails(r: Json) {
   const genreNames = genres(r.genres);
   const originalTitle = string(r.original_name)?.trim();
@@ -138,21 +135,6 @@ export function mapTvDetails(r: Json) {
     seasons: records(r.seasons).flatMap((s) => {
       const season = identifier(s.season_number);
       if (season === undefined) return [];
-      if (season === 0) {
-        const specialSeason = record(r['season/0']);
-        const hasEpisodes = Array.isArray(specialSeason?.episodes);
-        return [
-          {
-            season,
-            name: string(s.name) ?? '',
-            episodeCountVerified: hasEpisodes,
-            episodeCount:
-              specialSeason && hasEpisodes
-                ? releasedEpisodes(mapSeasonDetails(specialSeason)).length
-                : 0,
-          },
-        ];
-      }
       return [
         {
           season,
@@ -175,14 +157,12 @@ export function mapSeasonDetails(r: Json): TmdbSeasonEpisode[] {
     const season = identifier(e.season_number) ?? parentSeason;
     const episode = identifier(e.episode_number);
     if (season === undefined || episode === undefined) continue;
-    const providerEpisodeId = identifier(e.id);
-    if (season === 0 && isBonusFeature(string(e.name) ?? '', string(e.overview) ?? '')) continue;
     const stillPath = string(e.still_path);
     episodes.push({
       ...boundedEpisode({
         season,
         episode,
-        providerEpisodeId,
+        providerEpisodeId: identifier(e.id),
         name: string(e.name) ?? '',
         overview: string(e.overview),
         runtime: number(e.runtime),
@@ -330,12 +310,12 @@ export const refreshTvDetails = internalAction({
   handler: async (ctx, { tmdbId, force = false }) => {
     validateTmdbId(tmdbId);
     const load = () =>
-      requestEffect(ctx, `/tv/${tmdbId}?append_to_response=credits,external_ids,season%2F0`).pipe(
+      requestEffect(ctx, `/tv/${tmdbId}?append_to_response=credits,external_ids`).pipe(
         Effect.flatMap((payload) => parseProvider(() => mapTvDetails(payload))),
       );
     return force
-      ? refreshSnapshot(ctx, `tmdb:tv:full:v4:${tmdbId}`, load)
-      : snapshot(ctx, `tmdb:tv:full:v4:${tmdbId}`, load);
+      ? refreshSnapshot(ctx, `tmdb:tv:full:v3:${tmdbId}`, load)
+      : snapshot(ctx, `tmdb:tv:full:v3:${tmdbId}`, load);
   },
 });
 /** TMDB supports up to 20 appended endpoints in one series request. */
@@ -389,18 +369,14 @@ export const refreshSeasonDetails = internalAction({
           parseProvider(() => mapSeasonDetails(payload).map(boundedEpisode)),
         ),
       );
-    if (force) return refreshSnapshot(ctx, key, load);
-    const episodes = await snapshot(
-      ctx,
-      key,
-      load,
-      async (): Promise<TmdbSeasonEpisode[] | null> => {
-        const durable = (await ctx.runQuery(internal.seasonStorage.readCanonicalSeason, args)) as {
-          episodes: TmdbSeasonEpisode[];
-        } | null;
-        return durable?.episodes ?? null;
-      },
-    );
-    return args.season === 0 ? episodes.filter(keepCatalogEpisode) : episodes;
+    return force
+      ? refreshSnapshot(ctx, key, load)
+      : snapshot(ctx, key, load, async (): Promise<TmdbSeasonEpisode[] | null> => {
+          const durable = (await ctx.runQuery(
+            internal.seasonStorage.readCanonicalSeason,
+            args,
+          )) as { episodes: TmdbSeasonEpisode[]; metadataProvider?: string } | null;
+          return durable?.metadataProvider === 'tmdb' ? durable.episodes : null;
+        });
   },
 });

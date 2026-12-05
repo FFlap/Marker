@@ -10,7 +10,7 @@ async function setup() {
   const t = convexTest({ schema, modules, transactionLimits: true });
   const ids = await t.run(async (ctx) => {
     const manifest = await ctx.db.insert('providerSnapshots', {
-      key: 'tvdb:catalog:v3:99:official:eng',
+      key: 'tvdb:catalog:v2:99:official:eng',
       refreshedAt: Date.now(),
       entry: { kind: 'tvdbCatalog', value: { generation: 'generation', chunks: 2, count: 3 } },
     });

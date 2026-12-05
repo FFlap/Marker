@@ -2,4 +2,3 @@ node_modules
 convex/_generated
 .convex
 coverage
-lib/catalog/specialEvidence.json

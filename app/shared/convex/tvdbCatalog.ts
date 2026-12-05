@@ -9,7 +9,10 @@ import { isTruncatedSnapshot, putNonFatal, SNAPSHOT_TTL_MS } from './providerSna
 import type { AnimeEpisode } from './tvdbParsing';
 
 type Ctx = Pick<ActionCtx, 'runQuery' | 'runMutation'>;
-const keyFor = (id: number, order: string) => `tvdb:catalog:v3:${id}:${order}:eng`;
+const keyFor = (id: number, order: string, tmdbId?: number) =>
+  tmdbId === undefined
+    ? `tvdb:catalog:v2:${id}:${order}:eng`
+    : `tvdb:catalog:v2:${id}:${order}:${tmdbId}:eng`;
 type Catalog = { episodes: AnimeEpisode[]; pendingSpecials: number };
 const CHUNK_SIZE = 120;
 const MAX_CHUNKS = 500;
@@ -20,7 +23,7 @@ const CHUNK_CONCURRENCY = 8;
 const SEASON_QUERY_MAX_CHUNKS = 16;
 
 export const readFreshSeason = internalQuery({
-  args: { id: v.number(), order: v.string(), season: v.number() },
+  args: { id: v.number(), order: v.string(), season: v.number(), tmdbId: v.optional(v.number()) },
   returns: v.union(v.null(), v.array(animeEpisodeValidator)),
   handler: readFreshCatalogSnapshot,
 });
@@ -28,11 +31,11 @@ export const readFreshSeason = internalQuery({
 /** Read one immutable, bounded generation within the caller's database snapshot. */
 export async function readFreshCatalogSnapshot(
   ctx: Pick<QueryCtx, 'db'>,
-  { id, order, season }: { id: number; order: string; season?: number },
+  { id, order, season, tmdbId }: { id: number; order: string; season?: number; tmdbId?: number },
 ): Promise<AnimeEpisode[] | null> {
   const stored = await ctx.db
     .query('providerSnapshots')
-    .withIndex('by_key', (q) => q.eq('key', keyFor(id, order)))
+    .withIndex('by_key', (q) => q.eq('key', keyFor(id, order, tmdbId)))
     .unique();
   if (
     !stored ||
@@ -78,8 +81,9 @@ export async function reusableCatalog(
   load: () => Promise<Catalog>,
   force = false,
   requireSpecials = false,
+  tmdbId?: number,
 ): Promise<Catalog> {
-  const key = keyFor(id, order);
+  const key = keyFor(id, order, tmdbId);
   const startedAt = Date.now();
   const prior = force ? await ctx.runQuery(internal.providerSnapshots.get, { key }) : null;
   const priorGeneration = prior?.kind === 'tvdbCatalog' ? prior.value.generation : undefined;

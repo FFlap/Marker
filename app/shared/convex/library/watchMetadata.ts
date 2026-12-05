@@ -1,4 +1,3 @@
-import { keepCatalogEpisode } from '../specialEpisodes';
 import type { Id } from '../_generated/dataModel';
 import type { MutationCtx } from '../_generated/server';
 import { internal } from '../_generated/api';
@@ -111,7 +110,11 @@ export async function publishWatchMetadataFromSnapshots(
   if (fresh.every(Boolean)) return true;
   const catalog =
     title.metadataProvider === 'tvdb'
-      ? await readFreshCatalogSnapshot(ctx, { id: title.tvdbId!, order: title.seasonOrder! })
+      ? await readFreshCatalogSnapshot(ctx, {
+          id: title.tvdbId!,
+          order: title.seasonOrder!,
+          tmdbId: item.tmdbId,
+        })
       : null;
   if (title.metadataProvider === 'tvdb' && catalog === null) return false;
   const seasonNumbers = new Set(seasons.map((season) => season.season));
@@ -145,16 +148,12 @@ export async function publishWatchMetadataFromSnapshots(
         return false;
       snapshotBytes += new TextEncoder().encode(JSON.stringify(snapshot.entry.value)).byteLength;
       if (snapshotBytes > MAX_TMDB_SNAPSHOT_BYTES) return false;
-      const tmdbEpisodes =
-        season.season === 0
-          ? snapshot.entry.value.filter(keepCatalogEpisode)
-          : snapshot.entry.value;
       const episodes =
         catalog === null
-          ? releasedEpisodes(tmdbEpisodes).map(cleanEpisode)
+          ? releasedEpisodes(snapshot.entry.value).map(cleanEpisode)
           : mergeEpisodes(
               catalog.filter((episode) => episode.season === season.season),
-              tmdbEpisodes,
+              snapshot.entry.value,
             );
       if (episodes.length === 0 && season.episodeCount > 0) return false;
       total += episodes.length;

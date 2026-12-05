@@ -23,10 +23,18 @@ import { validateTmdbId } from './providerValidation';
 import { mediaTypeValidator, resolvedSeasonValidator } from './publicValidators';
 import { findSeriesEffect } from './tvdbSeriesLookup';
 import { isAnime } from './mergePolicy';
-import { includeTvdbSpecial } from './specialEpisodes';
 import { releasedEpisodes } from './episodeAvailability';
 import { isTruncatedSnapshot, putNonFatal, SNAPSHOT_TTL_MS } from './providerSnapshots';
 import { reusableCatalog } from './tvdbCatalog';
+import {
+  classifySpecial,
+  needsTmdbSpecials,
+  runtimeThresholds,
+  shouldSkipSpecialLookup,
+  typicalSeriesRuntime,
+  type SpecialCandidate,
+  type TmdbSpecialSummary,
+} from './specialEpisodes';
 import { MAX_SEASON_EPISODES } from './seasonStorage';
 import {
   authoritativeNames,
@@ -302,14 +310,24 @@ const requestEffect = Effect.fnUntraced(function* (
 // Special Category is available on extended episode records only. Bound optional
 // enrichment so a series with hundreds of specials cannot exhaust the provider budget.
 const MAX_SPECIAL_LOOKUPS = 24;
+const MAX_SPECIAL_BATCHES = 3;
 
 function isMovieRecord(raw: Json) {
   return raw.isMovie === 1 || (integer(raw.linkedMovie) ?? 0) > 0;
 }
 
+type RawSpecial = {
+  id: number;
+  updated: string;
+  movie: boolean;
+  hasName: boolean;
+  airDate?: string;
+  runtime?: number;
+};
+
 type EpisodeList = {
   episodes: AnimeEpisode[];
-  specials: { id: number; updated: string; movie: boolean }[];
+  specials: RawSpecial[];
 };
 
 const downloadEpisodeListEffect = Effect.fnUntraced(function* (
@@ -395,69 +413,93 @@ const downloadEpisodeListEffect = Effect.fnUntraced(function* (
           id: episode.id,
           updated: text(raw.lastUpdated),
           movie: isMovieRecord(raw),
+          hasName: text(raw.name).length > 0,
+          ...(episode.airDate && { airDate: episode.airDate }),
+          ...(episode.runtime !== undefined && { runtime: episode.runtime }),
         });
       episodes.push(boundedAnimeEpisode(episode));
     }
   return { episodes, specials };
 });
 
+type SpecialsActionCtx = TvdbRequestCtx & { runAction?: ActionCtx['runAction'] };
+
+type CachedSpecialRecord = {
+  id: number;
+  updated: string;
+  checkedAt: number;
+  categories?: string[];
+  movie?: boolean;
+  notFound?: boolean;
+};
+
+const isResolvedSpecial = (row: CachedSpecialRecord) =>
+  row.categories !== undefined || row.notFound === true;
+
 const classifySpecialsEffect = Effect.fnUntraced(function* (
-  ctx: TvdbRequestCtx,
+  ctx: SpecialsActionCtx,
   tvdbId: number,
-  order: SeasonOrder,
   { episodes, specials }: EpisodeList,
   deadline: number,
+  tmdbId?: number,
 ) {
   if (!specials.length) return { episodes, pendingSpecials: 0 };
-  const key = `tvdb:specials:v2:${tvdbId}:${order}`;
+  const { minRuntime, fullRuntime } = runtimeThresholds(typicalSeriesRuntime(episodes));
+  const eligible = specials.filter((ep) => !shouldSkipSpecialLookup(ep, minRuntime));
+  if (!eligible.length)
+    return { episodes: episodes.filter((episode) => episode.season !== 0), pendingSpecials: 0 };
+
+  const key = `tvdb:specials:v1:${tvdbId}`;
   const stored = yield* attempt(() => ctx.runQuery(internal.providerSnapshots.get, { key }));
   const prior = new Map(
     (stored?.kind === 'tvdbSpecials' ? stored.value : []).map((row) => [row.id, row]),
   );
   const now = yield* Clock.currentTimeMillis;
-  // Start with unseen records, then retry the least recently checked. Each catalog
-  // refresh advances through long seasons while retaining earlier classifications.
-  const checks = specials.map(({ id, updated, movie }) => {
-    const last = prior.get(id);
-    return {
-      movie,
-      result: {
-        id,
-        updated,
-        checkedAt: last?.updated === updated ? last.checkedAt : 0,
-        excluded: last?.updated === updated ? last.excluded : undefined,
-      },
+  // Start with unseen records, then retry stale 404s. Changed episodes already miss
+  // the cache via `updated`, so already-categorized records need no daily re-fetch.
+  const checks = eligible.map((ep) => {
+    const last = prior.get(ep.id);
+    const reusable = last?.updated === ep.updated;
+    const result: CachedSpecialRecord = {
+      id: ep.id,
+      updated: ep.updated,
+      checkedAt: reusable ? last.checkedAt : 0,
+      ...(reusable && last.categories !== undefined && { categories: last.categories }),
+      ...(reusable && last.movie !== undefined && { movie: last.movie }),
+      ...(reusable && last.notFound && { notFound: true }),
     };
+    return { ep, result };
   });
   const pending = checks
-    .filter(({ result }) => result.excluded === undefined || now - result.checkedAt >= 86_400_000)
+    .filter(
+      ({ result }) =>
+        !isResolvedSpecial(result) ||
+        (result.notFound === true && now - result.checkedAt >= 86_400_000),
+    )
     .sort(
       (a, b) =>
-        Number(a.result.excluded !== undefined) - Number(b.result.excluded !== undefined) ||
+        Number(isResolvedSpecial(a.result)) - Number(isResolvedSpecial(b.result)) ||
         a.result.checkedAt - b.result.checkedAt,
     )
     .slice(0, MAX_SPECIAL_LOOKUPS);
   yield* Effect.forEach(
     pending,
-    ({ movie, result }) => {
+    ({ ep, result }) => {
       result.checkedAt = now;
       return Effect.gen(function* () {
         const lookup = yield* Effect.result(requestEffect(ctx, `/episodes/${result.id}/extended`));
         if (lookup._tag === 'Failure') {
-          if (lookup.failure instanceof TvdbNotFoundError)
-            result.excluded ??= !includeTvdbSpecial(result.id, [], movie);
+          if (lookup.failure instanceof TvdbNotFoundError && result.categories === undefined)
+            result.notFound = true;
           return;
         }
         const detail = record(lookup.success.data);
         if (detail.id !== result.id) return;
-        const categories = records(detail.tagOptions)
+        result.categories = records(detail.tagOptions)
           .filter((tag) => text(tag.tagName) === 'Special Category')
           .map((tag) => text(tag.name));
-        result.excluded = !includeTvdbSpecial(
-          result.id,
-          categories,
-          movie || isMovieRecord(detail),
-        );
+        result.movie = ep.movie || isMovieRecord(detail);
+        delete result.notFound;
       });
     },
     { concurrency: 4, discard: true },
@@ -470,12 +512,55 @@ const classifySpecialsEffect = Effect.fnUntraced(function* (
         metricKey: 'tvdb-specials',
       }),
     );
-  const decisions = new Map(checks.map(({ result }) => [result.id, result]));
+
+  const candidates = new Map<number, SpecialCandidate>();
+  for (const { ep, result } of checks) {
+    if (result.categories === undefined || result.notFound) continue;
+    candidates.set(ep.id, {
+      ...ep,
+      movie: result.movie ?? ep.movie,
+      categories: result.categories,
+    });
+  }
+  const resolvedList = [...candidates.values()];
+  const hasTvdbMovie =
+    specials.some((ep) => ep.movie) ||
+    resolvedList.some((ep) => ep.movie || ep.categories.includes('Movies'));
+
+  let tmdbSpecials: TmdbSpecialSummary[] = [];
+  let tmdbState: 'loaded' | 'unavailable' = 'loaded';
+  if (
+    tmdbId !== undefined &&
+    ctx.runAction &&
+    process.env.TMDB_API_READ_ACCESS_TOKEN &&
+    needsTmdbSpecials(resolvedList, fullRuntime, hasTvdbMovie)
+  ) {
+    const tmdbLookup = yield* Effect.result(
+      attempt(
+        () =>
+          ctx.runAction!(internal.tmdb.refreshSeasonDetails, {
+            tmdbId,
+            season: 0,
+          }) as Promise<TmdbSpecialSummary[]>,
+      ),
+    );
+    if (tmdbLookup._tag === 'Success') tmdbSpecials = tmdbLookup.success;
+    else tmdbState = 'unavailable';
+  }
+
+  const classificationCtx = { minRuntime, fullRuntime, hasTvdbMovie, tmdbSpecials, tmdbState };
+  let pendingFromTmdb = 0;
+  const includedIds = new Set<number>();
+  for (const [id, candidate] of candidates) {
+    const verdict = classifySpecial(classificationCtx, candidate);
+    if (verdict === 'include') includedIds.add(id);
+    else if (verdict === 'pending') pendingFromTmdb++;
+  }
+
   return {
-    episodes: episodes.filter(
-      (episode) => episode.season !== 0 || decisions.get(episode.id)?.excluded === false,
-    ),
-    pendingSpecials: checks.filter(({ result }) => result.excluded === undefined).length,
+    episodes: episodes.filter((episode) => episode.season !== 0 || includedIds.has(episode.id)),
+    pendingSpecials:
+      checks.filter(({ result }) => !isResolvedSpecial(result)).length + pendingFromTmdb,
   };
 });
 
@@ -739,37 +824,48 @@ async function animeSnapshot(
 
 // Keep the parsed list for this request. Each leased batch still reads the latest
 // classification decisions, including work completed by concurrent requests.
-function episodeCatalogLoader(ctx: SnapshotActionCtx, tvdbId: number, order: SeasonOrder) {
+function episodeCatalogLoader(
+  ctx: SpecialsActionCtx,
+  tvdbId: number,
+  order: SeasonOrder,
+  tmdbId?: number,
+) {
   let listing: EpisodeList | undefined;
   return async () => {
     const deadline = Date.now() + EPISODE_FETCH_DEADLINE_MS;
     listing ??= await runTvdbEffect(downloadEpisodeListEffect(ctx, tvdbId, order, deadline));
-    return runTvdbEffect(classifySpecialsEffect(ctx, tvdbId, order, listing, deadline));
+    return runTvdbEffect(classifySpecialsEffect(ctx, tvdbId, listing, deadline, tmdbId));
   };
 }
 
 async function loadSeasonCatalog(
-  ctx: SnapshotActionCtx,
+  ctx: SpecialsActionCtx,
   tvdbId: number,
   order: SeasonOrder,
   season: number,
   force = false,
+  tmdbId?: number,
 ): Promise<AnimeEpisode[]> {
   if (!force) {
     const cached = await ctx.runQuery(internal.tvdbCatalog.readFreshSeason, {
       id: tvdbId,
       order,
       season,
+      ...(tmdbId !== undefined && { tmdbId }),
     });
     if (cached !== null) return cached;
   }
-  const load = episodeCatalogLoader(ctx, tvdbId, order);
-  let catalog = await reusableCatalog(ctx, tvdbId, order, load, force, season === 0);
-  // A request for Specials finishes outstanding batches. A stalled batch
-  // signals provider unavailability and lets the resolver retain its previous season.
-  while (season === 0 && catalog.pendingSpecials > 0) {
+  const load = episodeCatalogLoader(ctx, tvdbId, order, tmdbId);
+  let catalog = await reusableCatalog(ctx, tvdbId, order, load, force, season === 0, tmdbId);
+  // A request for Specials advances bounded batches. A stalled batch signals
+  // provider unavailability and lets the resolver retain its previous season.
+  for (
+    let batch = 1;
+    season === 0 && catalog.pendingSpecials > 0 && batch < MAX_SPECIAL_BATCHES;
+    batch++
+  ) {
     const previousPending = catalog.pendingSpecials;
-    catalog = await reusableCatalog(ctx, tvdbId, order, load, false, true);
+    catalog = await reusableCatalog(ctx, tvdbId, order, load, false, true, tmdbId);
     if (catalog.pendingSpecials >= previousPending)
       throw new Error('TVDB special episode details are unavailable');
   }
@@ -849,6 +945,7 @@ export const refreshSeason = internalAction({
     tvdbId: v.number(),
     order: v.string(),
     season: v.number(),
+    tmdbId: v.optional(v.number()),
     force: v.optional(v.boolean()),
   },
   returns: v.array(animeEpisodeValidator),
@@ -859,6 +956,7 @@ export const refreshSeason = internalAction({
       validateOrder(args.order),
       args.season,
       args.force ?? false,
+      args.tmdbId,
     ),
 });
 
@@ -880,8 +978,10 @@ export const loadSeasonSummaries = internalAction({
         ctx,
         args.tvdbId,
         order,
-        episodeCatalogLoader(ctx, args.tvdbId, order),
+        episodeCatalogLoader(ctx, args.tvdbId, order, args.tmdbId),
         args.forceCatalog ?? false,
+        true,
+        args.tmdbId,
       ),
       ctx.runQuery(internal.providerSnapshots.get, {
         key: guideSnapshotKey(args.tmdbId, args.tvdbId, order),

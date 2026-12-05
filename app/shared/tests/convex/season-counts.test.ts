@@ -1,4 +1,3 @@
-import { includeTvdbSpecial } from '../../convex/specialEpisodes';
 import { convexTest } from 'convex-test';
 import { afterEach, expect, it, vi } from 'vitest';
 import { internal } from '../../convex/_generated/api';
@@ -224,8 +223,14 @@ it('builds a complete default aired-order guide from one translated catalog, inc
     { season: 3, episodeCount: 0, episodeCountVerified: true },
   ]);
   expect(
-    (await t.action(internal.tvdb.refreshSeason, { tvdbId: 555, order: 'official', season: 1 }))[0]
-      .name,
+    (
+      await t.action(internal.tvdb.refreshSeason, {
+        tvdbId: 555,
+        tmdbId: 91,
+        order: 'official',
+        season: 1,
+      })
+    )[0].name,
   ).toBe('English pilot');
   expect(fetchMock.mock.calls.filter(([url]) => String(url).includes('/episodes/'))).toHaveLength(
     3,
@@ -561,31 +566,26 @@ it('uses the same filtered TVDB catalog for specials and their count', async () 
   vi.stubEnv('TVDB_API_KEY', 'test-key');
   let detailAvailable = false;
   const episodes = [
-    { id: 7651072, seasonNumber: 0, linkedMovie: 123, number: 11, name: 'Bundled OVA' },
+    { id: 21, seasonNumber: 0, linkedMovie: 123, number: 11, name: 'Bundled OVA' },
     { id: 10, seasonNumber: 0, number: 1, name: 'A feature-length adventure' },
-    {
-      id: 11,
-      seasonNumber: 0,
-      number: 2,
-      name: 'A summer vacation',
-      overview: 'A look back at the season through the eyes of the protagonist.',
-    },
+    { id: 11, seasonNumber: 0, number: 2, name: 'Side story' },
     { id: 12, seasonNumber: 0, number: 3, name: 'Studio reunion' },
     { id: 13, seasonNumber: 0, number: 4, name: null },
-    { id: 14, seasonNumber: 0, number: 5, name: null, aired: '2022-04-01', image: 'still.jpg' },
     { id: 15, seasonNumber: 0, number: 6, name: 'Feature', isMovie: 1 },
     { id: 16, seasonNumber: 0, number: 7, name: 'Feature', linkedMovie: 123 },
     { id: 17, seasonNumber: 1, number: 1, name: 'The Movie', isMovie: 1 },
     { id: 19, seasonNumber: 0, number: 9, name: 'English Bloopers' },
-    { id: 20, seasonNumber: 0, number: 10, name: 'Episode 10', aired: '2020-01-01' },
     { id: 18, seasonNumber: 0, number: 8, name: null, aired: '2020-01-01' },
   ];
-  const categories: Record<number, string> = {
-    10: 'Movies',
-    11: 'OVAs',
-    12: 'Cast Interviews',
-    19: 'OVAs',
-    18: 'Season Recaps',
+  const categories: Record<number, string[]> = {
+    10: ['Movies', 'OVAs'],
+    11: ['Episodic Special'],
+    12: ['Cast Interviews', 'Season Recaps'],
+    15: ['Season Recaps'],
+    16: ['Episodic Special'],
+    18: ['Season Recaps'],
+    19: ['OVAs'],
+    21: ['OVAs'],
   };
   vi.stubGlobal(
     'fetch',
@@ -594,31 +594,25 @@ it('uses the same filtered TVDB catalog for specials and their count', async () 
       if (url.endsWith('/login')) return Response.json({ data: { token: 'test' } });
       if (url.includes('/series/')) return Response.json({ data: { episodes } });
       const id = Number(url.match(/\/episodes\/(\d+)\/extended$/)?.[1]);
-      if (id === 7651072 || (id === 19 && !detailAvailable))
-        return new Response(null, { status: 404 });
+      if (id === 19 && !detailAvailable) return new Response(null, { status: 404 });
       if (!id) throw new Error('Unexpected request ' + url);
       return Response.json({
         data: {
           id,
-          name:
-            ({ 13: 'English Bloopers', 18: '日本語', 20: 'episode 010' } as Record<number, string>)[
-              id
-            ] ?? null,
-          tagOptions: categories[id] ? [{ tagName: 'Special Category', name: categories[id] }] : [],
+          tagOptions: (categories[id] ?? []).map((name) => ({ tagName: 'Special Category', name })),
         },
       });
     }),
   );
-  const args = { tvdbId: 42, order: 'official' };
+  const args = { tvdbId: 42, tmdbId: 1, order: 'official' };
   const specials = await t.action(internal.tvdb.refreshSeason, { ...args, season: 0 });
   expect(specials.map((e) => [e.providerEpisodeId, e.episode])).toEqual([
-    [7651072, 11],
+    [21, 11],
     [11, 2],
     [18, 8],
   ]);
   const counts = await t.action(internal.tvdb.loadSeasonSummaries, {
     ...args,
-    tmdbId: 1,
     title: 'Test',
     seasons: [0, 1].map((season) => ({
       season,
@@ -635,7 +629,7 @@ it('uses the same filtered TVDB catalog for specials and their count', async () 
     season: 0,
     force: true,
   });
-  expect(refreshed.map((e) => e.id)).toEqual([7651072, 11, 19, 18]);
+  expect(refreshed.map((e) => e.id)).toEqual([21, 11, 19, 18]);
 });
 
 it('fetches each series page once per request while completing multiple detail batches', async () => {
@@ -673,7 +667,7 @@ it('fetches each series page once per request while completing multiple detail b
       });
     }),
   );
-  const args = { tvdbId: 99, order: 'official', season: 0 };
+  const args = { tvdbId: 99, tmdbId: 1, order: 'official', season: 0 };
   const summaries = await t.action(internal.tvdb.loadSeasonSummaries, {
     tvdbId: 99,
     order: 'official',
@@ -692,37 +686,291 @@ it('fetches each series page once per request while completing multiple detail b
   expect(next.some((e) => e.id === 26)).toBe(false);
 });
 
-it('uses episode release evidence for untagged specials and keeps cast interviews out of recaps', () => {
-  // Actual TVDB IDs exercise the generated index, including alternate episode numbering.
-  expect(includeTvdbSpecial(4342391, [])).toBe(true); // Hyouka 11.5
-  expect(includeTvdbSpecial(6497072, ['Uncategorized'])).toBe(true); // Violet Evergarden
-  expect(includeTvdbSpecial(9706323, ['Episodic Special'])).toBe(false); // First Kiss TV cut
-  expect(includeTvdbSpecial(9706323, ['Season Recaps'])).toBe(false);
-  expect(includeTvdbSpecial(10960517, ['Season Recaps'])).toBe(false); // Bocchi theatrical compilation
-  expect(includeTvdbSpecial(123, ['Season Recaps', 'Cast Interviews'])).toBe(false);
-  expect(includeTvdbSpecial(123, ['Webisodes and Shorts'])).toBe(false);
-  expect(includeTvdbSpecial(5732775, ['Webisodes and Shorts'])).toBe(true); // Overlord disc OVA
-  expect(includeTvdbSpecial(9056672, [])).toBe(false); // 45-second MahoYome short
-  expect(includeTvdbSpecial(8863226, ['Season Recaps'])).toBe(true); // Demon Slayer TV recap
-  expect(includeTvdbSpecial(123, ['OVAs'], true)).toBe(true); // Wotakoi also has movie IDs
-  expect(includeTvdbSpecial(123, ['Movies', 'OVAs'], true)).toBe(false);
-  expect(includeTvdbSpecial(123, [])).toBe(false);
-});
-
-it('filters bonus features when loading an existing TMDB specials snapshot', async () => {
+it('skips micro-shorts before extended lookups and cross-checks untagged and movie-cut specials with TMDB', async () => {
   const t = convexTest({ schema, modules });
-  const ova = { season: 0, episode: 2, name: 'A summer vacation' };
-  await t.run((ctx) =>
-    ctx.db.insert('providerSnapshots', {
-      key: 'tmdb:season:42:0',
-      refreshedAt: Date.now(),
-      entry: {
-        kind: 'episodes',
-        value: [{ season: 0, episode: 1, name: 'English Bloopers' }, ova],
-      },
+  vi.stubEnv('TVDB_API_KEY', 'test-key');
+  vi.stubEnv('TMDB_API_READ_ACCESS_TOKEN', 'tmdb-token');
+  const episodes = [
+    { id: 1, seasonNumber: 1, number: 1, name: 'Ep 1', runtime: 24, aired: '2020-01-01' },
+    // Pre-filtered: empty unannounced slot and micro-shorts must never trigger /extended calls.
+    { id: 10, seasonNumber: 0, number: 1, name: null },
+    { id: 11, seasonNumber: 0, number: 2, name: 'Chibi Short', runtime: 3, aired: '2020-02-01' },
+    { id: 12, seasonNumber: 0, number: 3, name: 'Promo OVA', runtime: 4, aired: '2020-02-08' },
+    // Tagged Movies entry on TVDB enables movie-recut detection for Episodic Special.
+    {
+      id: 13,
+      seasonNumber: 0,
+      number: 4,
+      name: 'Theatrical Movie',
+      runtime: 96,
+      aired: '2022-12-17',
+      isMovie: 1,
+      linkedMovie: 500,
+    },
+    // Movie-cut Episodic Special omitted from TMDB Season 0 -> excluded.
+    {
+      id: 14,
+      seasonNumber: 0,
+      number: 5,
+      name: 'Movie TV Cut Part 1',
+      runtime: 24,
+      aired: '2023-04-05',
+    },
+    // Genuine Episodic Special present on TMDB Season 0 -> kept.
+    {
+      id: 15,
+      seasonNumber: 0,
+      number: 6,
+      name: 'Holiday Special',
+      runtime: 26,
+      aired: '2025-12-31',
+    },
+    // Full-length OVA mis-tagged as Webisodes and Shorts, confirmed on TMDB Season 0 -> kept.
+    {
+      id: 16,
+      seasonNumber: 0,
+      number: 7,
+      name: 'Full-length Misfiled OVA',
+      runtime: 30,
+      aired: '2021-09-30',
+    },
+    // Short Webisodes and Shorts (13m < fullRuntime 18m) -> excluded.
+    {
+      id: 17,
+      seasonNumber: 0,
+      number: 8,
+      name: 'Mini Webisode',
+      runtime: 13,
+      aired: '2021-10-01',
+    },
+    // Untagged OVA present on TMDB Season 0 -> kept.
+    {
+      id: 18,
+      seasonNumber: 0,
+      number: 9,
+      name: 'Untagged OVA',
+      runtime: 25,
+      aired: '2021-05-19',
+    },
+    // Untagged theatrical movie absent from TMDB Season 0 -> excluded.
+    {
+      id: 19,
+      seasonNumber: 0,
+      number: 10,
+      name: 'Untagged Movie',
+      runtime: 95,
+      aired: '2021-08-20',
+    },
+    // Untagged Picture Drama where TVDB copies 25m default but TMDB reports 4m -> excluded.
+    {
+      id: 20,
+      seasonNumber: 0,
+      number: 11,
+      name: 'Picture Drama',
+      runtime: 25,
+      aired: '2020-09-25',
+    },
+    // Untagged OVA missing TVDB runtime, confirmed full-length (24m) on TMDB -> kept.
+    {
+      id: 21,
+      seasonNumber: 0,
+      number: 12,
+      name: 'Runtime-less OVA',
+      aired: '2021-11-11',
+    },
+  ];
+  const categories: Record<number, string[]> = {
+    14: ['Episodic Special'],
+    15: ['Episodic Special'],
+    16: ['Webisodes and Shorts'],
+    17: ['Webisodes and Shorts'],
+    18: [],
+    19: [],
+    20: [],
+    21: [],
+  };
+  const tmdbSeason0 = [
+    {
+      id: 901,
+      season_number: 0,
+      episode_number: 1,
+      name: 'Picture Drama',
+      runtime: 4,
+      air_date: '2020-09-25',
+    },
+    {
+      id: 902,
+      season_number: 0,
+      episode_number: 2,
+      name: 'Untagged OVA',
+      runtime: 25,
+      air_date: '2021-05-19',
+    },
+    {
+      id: 903,
+      season_number: 0,
+      episode_number: 3,
+      name: 'Full-length Misfiled OVA',
+      runtime: 30,
+      air_date: '2021-09-30',
+    },
+    {
+      id: 904,
+      season_number: 0,
+      episode_number: 4,
+      name: 'Holiday Special (Combined)',
+      runtime: 53,
+      air_date: '2025-12-31',
+    },
+    {
+      id: 905,
+      season_number: 0,
+      episode_number: 5,
+      name: 'Runtime-less OVA',
+      runtime: 24,
+      air_date: '2021-11-11',
+    },
+  ];
+  const extendedLookups: number[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/login')) return Response.json({ data: { token: 'test' } });
+      if (url.includes('/series/')) return Response.json({ data: { episodes } });
+      if (url.includes('/tv/777/season/0'))
+        return Response.json({ season_number: 0, episodes: tmdbSeason0 });
+      const id = Number(url.match(/\/episodes\/(\d+)\/extended$/)?.[1]);
+      if (!id) throw new Error('Unexpected request ' + url);
+      extendedLookups.push(id);
+      return Response.json({
+        data: {
+          id,
+          tagOptions: (categories[id] ?? []).map((name) => ({ tagName: 'Special Category', name })),
+        },
+      });
     }),
   );
-  expect(await t.action(internal.tmdb.refreshSeasonDetails, { tmdbId: 42, season: 0 })).toEqual([
-    ova,
-  ]);
+  const specials = await t.action(internal.tvdb.refreshSeason, {
+    tvdbId: 777,
+    tmdbId: 777,
+    order: 'official',
+    season: 0,
+  });
+  expect(extendedLookups.sort((a, b) => a - b)).toEqual([14, 15, 16, 17, 18, 19, 20, 21]);
+  expect(specials.map((e) => e.id)).toEqual([15, 16, 18, 21]);
+});
+
+it('keeps TMDB-dependent specials unverified during a TMDB outage and bounds long special batches', async () => {
+  const t = convexTest({ schema, modules });
+  vi.stubEnv('TVDB_API_KEY', 'test-key');
+  vi.stubEnv('TMDB_API_READ_ACCESS_TOKEN', 'tmdb-token');
+  const episodes = [
+    { id: 1, seasonNumber: 1, number: 1, name: 'Ep 1', runtime: 24, aired: '2020-01-01' },
+    { id: 2, seasonNumber: 0, number: 1, name: 'Tagged OVA', runtime: 24, aired: '2020-02-01' },
+    {
+      id: 3,
+      seasonNumber: 0,
+      number: 2,
+      name: 'Untagged Special',
+      runtime: 24,
+      aired: '2020-03-01',
+    },
+  ];
+  let tmdbUp = false;
+  let extendedCalls = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/login')) return Response.json({ data: { token: 'test' } });
+      if (url.includes('/series/')) return Response.json({ data: { episodes } });
+      if (url.includes('/tv/888/season/0')) {
+        if (!tmdbUp) return new Response(null, { status: 503 });
+        return Response.json({
+          season_number: 0,
+          episodes: [
+            {
+              id: 1,
+              season_number: 0,
+              episode_number: 1,
+              name: 'Untagged Special',
+              runtime: 24,
+              air_date: '2020-03-01',
+            },
+          ],
+        });
+      }
+      const id = Number(url.match(/\/episodes\/(\d+)\/extended$/)?.[1]);
+      extendedCalls++;
+      return Response.json({
+        data: {
+          id,
+          tagOptions: id === 2 ? [{ tagName: 'Special Category', name: 'OVAs' }] : [],
+        },
+      });
+    }),
+  );
+  const summaryArgs = {
+    tvdbId: 888,
+    tmdbId: 888,
+    order: 'official',
+    title: 'Outage Show',
+    seasons: [{ season: 0, name: 'Specials', episodeCount: 0, episodeCountVerified: false }],
+  };
+  const duringOutage = await t.action(internal.tvdb.loadSeasonSummaries, summaryArgs);
+  expect(duringOutage[0]).toMatchObject({ episodeCount: 1, episodeCountVerified: false });
+  expect(extendedCalls).toBe(2);
+
+  // Once TMDB recovers, the next summary refresh immediately advances and verifies
+  // without re-fetching unchanged TVDB extended episode records.
+  tmdbUp = true;
+  const recovered = await t.action(internal.tvdb.loadSeasonSummaries, summaryArgs);
+  expect(recovered[0]).toMatchObject({ episodeCount: 2, episodeCountVerified: true });
+  expect(extendedCalls).toBe(2);
+
+  // Even after 24h, already-categorized specials with unchanged lastUpdated are not re-fetched.
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 86_400_001);
+  await t.action(internal.tvdb.refreshSeason, {
+    tvdbId: 888,
+    tmdbId: 888,
+    order: 'official',
+    season: 0,
+    force: true,
+  });
+  expect(extendedCalls).toBe(2);
+});
+
+it('caps special classification batches per request for very large Specials seasons', async () => {
+  const t = convexTest({ schema, modules });
+  vi.stubEnv('TVDB_API_KEY', 'test-key');
+  const episodes = Array.from({ length: 100 }, (_, i) => ({
+    id: i + 1,
+    seasonNumber: 0,
+    number: i + 1,
+    name: `Special ${i + 1}`,
+    runtime: 24,
+    aired: '2020-01-01',
+  }));
+  let lookups = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/login')) return Response.json({ data: { token: 'test' } });
+      if (url.includes('/series/')) return Response.json({ data: { episodes } });
+      const id = Number(url.match(/\/episodes\/(\d+)\/extended$/)?.[1]);
+      lookups++;
+      return Response.json({
+        data: { id, tagOptions: [{ tagName: 'Special Category', name: 'OVAs' }] },
+      });
+    }),
+  );
+  const partial = await t.action(internal.tvdb.refreshSeason, {
+    tvdbId: 999,
+    order: 'official',
+    season: 0,
+  });
+  expect(lookups).toBe(72);
+  expect(partial).toHaveLength(72);
 });
