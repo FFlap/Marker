@@ -966,11 +966,21 @@ it('caps special classification batches per request for very large Specials seas
       });
     }),
   );
-  const partial = await t.action(internal.tvdb.refreshSeason, {
+  await expect(
+    t.action(internal.tvdb.refreshSeason, {
+      tvdbId: 999,
+      order: 'official',
+      season: 0,
+    }),
+  ).rejects.toThrow('TVDB special episode details are still loading');
+  expect(lookups).toBe(72);
+
+  // Persisted progress lets the next request finish the remaining 28 specials without repeating lookups.
+  const complete = await t.action(internal.tvdb.refreshSeason, {
     tvdbId: 999,
     order: 'official',
     season: 0,
   });
-  expect(lookups).toBe(72);
-  expect(partial).toHaveLength(72);
+  expect(lookups).toBe(100);
+  expect(complete).toHaveLength(100);
 });

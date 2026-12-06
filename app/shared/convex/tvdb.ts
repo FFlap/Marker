@@ -869,6 +869,8 @@ async function loadSeasonCatalog(
     if (catalog.pendingSpecials >= previousPending)
       throw new Error('TVDB special episode details are unavailable');
   }
+  if (season === 0 && catalog.pendingSpecials > 0)
+    throw new Error('TVDB special episode details are still loading');
   const episodes = episodesForSeason(catalog.episodes, season);
   if (episodes.length > MAX_SEASON_EPISODES)
     throw new Error('TVDB season exceeded the safety limit');
