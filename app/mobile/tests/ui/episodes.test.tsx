@@ -1,7 +1,11 @@
 import React from 'react';
-import { act, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
 const mockRefreshWatching = jest.fn().mockResolvedValue(null);
+const mockPush = jest.fn();
+let mockSettings: { rateOnWatch: boolean } = { rateOnWatch: true };
+// The ticked episode, as its season's saved state reads once the tick has saved.
+const mockSaved = [{ season: 2, episode: 62, watched: true, tags: [], timesWatched: 1 }];
 const mockSetEpisode = jest.fn().mockResolvedValue(undefined);
 const mockOverview = {
   watching: [
@@ -50,7 +54,16 @@ const mockOverview = {
 };
 
 jest.mock('convex/react', () => ({
-  useQuery: (ref: string) => (ref === 'library/items:listItems' ? [] : mockOverview),
+  useQuery: (ref: string) =>
+    ref === 'library/items:listItems'
+      ? []
+      : ref === 'settings.getSettings'
+        ? mockSettings
+        : ref === 'resolvedMetadata.reads.getEpisodeView'
+          ? { chunkIndex: 0 }
+          : ref === 'library/episodes:listEpisodes'
+            ? mockSaved
+            : mockOverview,
   useMutation: (ref: string) =>
     ref === 'episodeHub.refreshWatching' ? mockRefreshWatching : mockSetEpisode,
 }));
@@ -61,10 +74,18 @@ jest.mock('@marker/shared/api', () => ({
       refreshWatching: 'episodeHub.refreshWatching',
     },
     library: {
-      episodes: { setEpisodeState: 'library/episodes:setEpisodeState' },
+      episodes: {
+        setEpisodeState: 'library/episodes:setEpisodeState',
+        listEpisodes: 'library/episodes:listEpisodes',
+      },
       items: { listItems: 'library/items:listItems' },
     },
+    resolvedMetadata: { reads: { getEpisodeView: 'resolvedMetadata.reads.getEpisodeView' } },
+    settings: { getSettings: 'settings.getSettings' },
   },
+}));
+jest.mock('expo-router', () => ({
+  router: { push: (href: string) => mockPush(href), replace: jest.fn() },
 }));
 jest.mock('../../src/components/AppDrawer', () => ({
   AppDrawer: () => null,
@@ -103,19 +124,13 @@ import { ToastProvider } from '../../src/components/ui/Toast';
 beforeEach(() => {
   mockRefreshWatching.mockReset().mockResolvedValue(null);
   mockSetEpisode.mockReset().mockResolvedValue(undefined);
+  mockPush.mockReset();
+  mockSettings = { rateOnWatch: true };
 });
 
-function deferred() {
-  let reject!: (error: Error) => void;
-  let resolve!: () => void;
-  const promise = new Promise<void>((complete, fail) => {
-    resolve = complete;
-    reject = fail;
-  });
-  return { promise, resolve, reject };
-}
-
-it('expands episode details, tracks the next episode, and keeps editing in the options menu', async () => {
+it('opens an episode’s page from its row and ticks the next episode from the circle', async () => {
+  // With the sheet switched off, a tick offers Undo instead.
+  mockSettings = { rateOnWatch: false };
   const view = await render(
     <ToastProvider>
       <EpisodesScreen />
@@ -125,14 +140,14 @@ it('expands episode details, tracks the next episode, and keeps editing in the o
   expect(view.getByText('The First Line of Defense')).toBeTruthy();
   expect(view.queryByText('E62')).toBeNull();
   expect(view.queryByText('24 min')).toBeNull();
-  // Rows name the episode; the synopsis is on the series page.
-  expect(view.queryByText('The crew reaches the Grand Line.')).toBeNull();
+  // As on series pages, the row starts the synopsis beside the still: one-line name, two lines.
+  expect(view.getByText('The First Line of Defense').props.numberOfLines).toBe(1);
+  expect(view.getByText('The crew reaches the Grand Line.').props.numberOfLines).toBe(2);
 
+  // The row opens the episode's own page, where its entry is edited.
   await fireEvent.press(view.getByLabelText(/^View One Piece, season 2 episode 62,/));
-  expect(view.getByText('One Piece · S2 E62 · 24 min')).toBeTruthy();
-  // The sheet is for editing: no synopsis or air date in it.
-  expect(view.queryByText('The crew reaches the Grand Line.')).toBeNull();
-  expect(view.queryByText('Aired May 27, 2001')).toBeNull();
+  expect(mockPush).toHaveBeenCalledWith('/episode/one-piece/2/62');
+  expect(mockSetEpisode).not.toHaveBeenCalled();
 
   await fireEvent.press(view.getByLabelText('Mark One Piece season 2 episode 62 watched'));
   await waitFor(() =>
@@ -160,29 +175,67 @@ it('expands episode details, tracks the next episode, and keeps editing in the o
   await fireEvent.press(view.getByRole('tab', { name: 'Favorites' }));
   expect(view.getByText('Miyuki Shirogane Wants to Gaze at the Moon')).toBeTruthy();
   expect(view.getByLabelText('Rated 5 out of 5 stars')).toBeTruthy();
-  expect(view.queryByText('The student council spends an evening beneath the moon.')).toBeNull();
+  expect(view.getByText('The student council spends an evening beneath the moon.')).toBeTruthy();
   await fireEvent.press(view.getByLabelText(/^View Kaguya-sama: Love Is War, season 2 episode 3,/));
-  expect(view.getByText('Kaguya-sama: Love Is War · S2 E3 · 24 min')).toBeTruthy();
-  expect(view.getAllByText('Tags').length).toBeGreaterThan(0);
-  expect(view.getByRole('switch', { name: 'Watched' }).props.accessibilityState.checked).toBe(true);
-  await fireEvent.changeText(view.getByPlaceholderText('Add a tag'), 'Romance');
-  await fireEvent.press(view.getByLabelText('Create tag Romance'));
-  await waitFor(() =>
-    expect(mockSetEpisode).toHaveBeenCalledWith({
-      itemId: 'kaguya',
-      season: 2,
-      episode: 3,
-      name: 'Miyuki Shirogane Wants to Gaze at the Moon',
-      overview: 'The student council spends an evening beneath the moon.',
-      runtime: 24,
-      airDate: '2020-04-25',
-      tags: ['Comedy', 'Romance'],
-    }),
-  );
+  expect(mockPush).toHaveBeenLastCalledWith('/episode/kaguya/2/3');
   expect(view.getByLabelText('Search favorites episodes')).toBeTruthy();
   expect(view.getByLabelText('Filter favorites episodes')).toBeTruthy();
   await fireEvent.press(view.getByLabelText('Tag, Any tag'));
   expect(view.getByRole('radio', { name: 'Comedy' })).toBeTruthy();
+});
+
+it('opens the episode’s sheet to rate or tag it once a tick has saved', async () => {
+  const view = await render(
+    <ToastProvider>
+      <EpisodesScreen />
+    </ToastProvider>,
+  );
+  expect(view.queryByText('One Piece · S2 E62 · 24 min')).toBeNull();
+  await fireEvent.press(view.getByLabelText('Mark One Piece season 2 episode 62 watched'));
+  expect(await view.findByText('One Piece · S2 E62 · 24 min')).toBeTruthy();
+  expect(view.getByRole('switch', { name: 'Watched' }).props.accessibilityState.checked).toBe(true);
+  // The sheet's Watched switch is the undo, so no toast competes with it.
+  expect(view.queryByText('One Piece · S2 E62 marked watched')).toBeNull();
+
+  await fireEvent.press(view.getByLabelText('Rate 4 stars'));
+  await waitFor(() =>
+    expect(mockSetEpisode).toHaveBeenLastCalledWith({
+      itemId: 'one-piece',
+      season: 2,
+      episode: 62,
+      rating: 4,
+    }),
+  );
+  await fireEvent.changeText(view.getByPlaceholderText('Add a tag'), 'Hype');
+  await fireEvent.press(view.getByLabelText('Create tag Hype'));
+  await waitFor(() =>
+    expect(mockSetEpisode).toHaveBeenLastCalledWith({
+      itemId: 'one-piece',
+      season: 2,
+      episode: 62,
+      tags: ['Hype'],
+    }),
+  );
+});
+
+it('still reports a save that fails after its sheet has closed', async () => {
+  const view = await render(
+    <ToastProvider>
+      <EpisodesScreen />
+    </ToastProvider>,
+  );
+  await fireEvent.press(view.getByLabelText('Mark One Piece season 2 episode 62 watched'));
+  expect(await view.findByText('One Piece · S2 E62 · 24 min')).toBeTruthy();
+  let failTag!: (error: Error) => void;
+  mockSetEpisode.mockImplementationOnce(
+    () => new Promise<void>((_resolve, reject) => (failTag = reject)),
+  );
+  await fireEvent.changeText(view.getByPlaceholderText('Add a tag'), 'Hype');
+  await fireEvent.press(view.getByLabelText('Create tag Hype'));
+  // The filter sheet has a Done too; the episode's sheet is the last one.
+  await fireEvent.press(view.getAllByText('Done').at(-1)!);
+  failTag(new Error('offline'));
+  expect(await view.findByText('Couldn’t update this episode')).toBeTruthy();
 });
 
 it('reports a refresh failure without repeatedly scheduling repair', async () => {
@@ -195,164 +248,4 @@ it('reports a refresh failure without repeatedly scheduling repair', async () =>
   await waitFor(() => expect(view.getByText('Couldn’t refresh your episodes')).toBeTruthy());
   expect(mockRefreshWatching).toHaveBeenCalledTimes(1);
   expect(view.getByText(/^· S\d+ E\d+$/)).toBeTruthy();
-});
-
-it('keeps the newest rating when an earlier queued save fails', async () => {
-  const first = deferred();
-  mockSetEpisode.mockReturnValueOnce(first.promise);
-  const view = await render(
-    <ToastProvider>
-      <EpisodesScreen />
-    </ToastProvider>,
-  );
-  await fireEvent.press(view.getByRole('tab', { name: 'Favorites' }));
-  await fireEvent.press(view.getByLabelText(/^View Kaguya-sama: Love Is War, season 2 episode 3,/));
-  await fireEvent.press(view.getByLabelText('Rate 4 stars'));
-  await fireEvent.press(view.getByLabelText('Rate 3 stars'));
-  expect(mockSetEpisode).toHaveBeenCalledTimes(1);
-
-  await act(async () => first.reject(new Error('offline')));
-  await waitFor(() => expect(mockSetEpisode).toHaveBeenCalledTimes(2));
-  expect(mockSetEpisode).toHaveBeenLastCalledWith(expect.objectContaining({ rating: 3 }));
-  expect(view.getByLabelText('Current rating')).toHaveAccessibilityValue({
-    text: '3 out of 5 stars',
-  });
-});
-
-it('restores the last saved rating when all queued changes fail', async () => {
-  const first = deferred();
-  mockSetEpisode.mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error('offline'));
-  const view = await render(
-    <ToastProvider>
-      <EpisodesScreen />
-    </ToastProvider>,
-  );
-  await fireEvent.press(view.getByRole('tab', { name: 'Favorites' }));
-  await fireEvent.press(view.getByLabelText(/^View Kaguya-sama: Love Is War, season 2 episode 3,/));
-  await fireEvent.press(view.getByLabelText('Rate 4 stars'));
-  await fireEvent.press(view.getByLabelText('Rate 3 stars'));
-
-  await act(async () => first.reject(new Error('offline')));
-  await waitFor(() => expect(mockSetEpisode).toHaveBeenCalledTimes(2));
-  expect(view.getByLabelText('Current rating')).toHaveAccessibilityValue({
-    text: '5 out of 5 stars',
-  });
-});
-
-it('rolls a failed rating back to the preceding successful save', async () => {
-  const first = deferred();
-  mockSetEpisode.mockReturnValueOnce(first.promise).mockRejectedValueOnce(new Error('offline'));
-  const view = await render(
-    <ToastProvider>
-      <EpisodesScreen />
-    </ToastProvider>,
-  );
-  await fireEvent.press(view.getByRole('tab', { name: 'Favorites' }));
-  await fireEvent.press(view.getByLabelText(/^View Kaguya-sama: Love Is War, season 2 episode 3,/));
-  await fireEvent.press(view.getByLabelText('Rate 4 stars'));
-  await fireEvent.press(view.getByLabelText('Rate 3 stars'));
-
-  await act(async () => first.resolve());
-  await waitFor(() => expect(mockSetEpisode).toHaveBeenCalledTimes(2));
-  expect(view.getByLabelText('Current rating')).toHaveAccessibilityValue({
-    text: '4 out of 5 stars',
-  });
-});
-
-it.each(['rating', 'tags'] as const)(
-  'prevents reopening the same episode until all queued %s saves settle',
-  async (field) => {
-    const first = deferred();
-    const second = deferred();
-    mockSetEpisode.mockReturnValueOnce(first.promise).mockReturnValueOnce(second.promise);
-    const view = await render(
-      <ToastProvider>
-        <EpisodesScreen />
-      </ToastProvider>,
-    );
-    const optionsLabel = /^View Kaguya-sama: Love Is War, season 2 episode 3,/;
-    await fireEvent.press(view.getByRole('tab', { name: 'Favorites' }));
-    await fireEvent.press(view.getByLabelText(optionsLabel));
-    if (field === 'rating') {
-      await fireEvent.press(view.getByLabelText('Rate 4 stars'));
-      await fireEvent.press(view.getByLabelText('Rate 3 stars'));
-    } else {
-      await fireEvent.changeText(view.getByPlaceholderText('Add a tag'), 'Romance');
-      await fireEvent.press(view.getByLabelText('Create tag Romance'));
-      await fireEvent.press(view.getByLabelText('Remove Comedy tag'));
-    }
-    expect(mockSetEpisode).toHaveBeenCalledTimes(1);
-    await fireEvent.press(view.getAllByText('Done').at(-1)!);
-
-    expect(view.getByLabelText(optionsLabel)).toBeDisabled();
-    await fireEvent.press(view.getByLabelText(optionsLabel));
-    expect(view.queryByLabelText('Current rating')).toBeNull();
-    expect(view.queryByPlaceholderText('Add a tag')).toBeNull();
-    expect(view.getByLabelText(/^View Frieren, season 1 episode 1,/)).toBeEnabled();
-
-    await act(async () => first.resolve());
-    await waitFor(() => expect(mockSetEpisode).toHaveBeenCalledTimes(2));
-    expect(mockSetEpisode).toHaveBeenLastCalledWith(
-      expect.objectContaining(field === 'rating' ? { rating: 3 } : { tags: ['Romance'] }),
-    );
-    expect(view.getByLabelText(optionsLabel)).toBeDisabled();
-    await fireEvent.press(view.getByLabelText(optionsLabel));
-    expect(view.queryByLabelText('Current rating')).toBeNull();
-    expect(view.queryByPlaceholderText('Add a tag')).toBeNull();
-
-    await act(async () => second.reject(new Error('offline')));
-    await waitFor(() => expect(view.getByLabelText(optionsLabel)).toBeEnabled());
-    expect(view.getByText('Couldn’t update this episode')).toBeTruthy();
-    await fireEvent.press(view.getByLabelText(optionsLabel));
-    expect(view.getByLabelText('Current rating')).toBeTruthy();
-    expect(view.getByPlaceholderText('Add a tag')).toBeTruthy();
-    expect(mockSetEpisode).toHaveBeenCalledTimes(2);
-  },
-);
-
-it('restores saved tags when queued changes fail without rolling back a saved rating', async () => {
-  const first = deferred();
-  mockSetEpisode
-    .mockReturnValueOnce(first.promise)
-    .mockRejectedValueOnce(new Error('offline'))
-    .mockRejectedValueOnce(new Error('offline'));
-  const view = await render(
-    <ToastProvider>
-      <EpisodesScreen />
-    </ToastProvider>,
-  );
-  await fireEvent.press(view.getByRole('tab', { name: 'Favorites' }));
-  await fireEvent.press(view.getByLabelText(/^View Kaguya-sama: Love Is War, season 2 episode 3,/));
-  await fireEvent.press(view.getByLabelText('Rate 4 stars'));
-  await fireEvent.changeText(view.getByPlaceholderText('Add a tag'), 'Romance');
-  await fireEvent.press(view.getByLabelText('Create tag Romance'));
-  await fireEvent.press(view.getByLabelText('Remove Comedy tag'));
-
-  await act(async () => first.resolve());
-  await waitFor(() => expect(mockSetEpisode).toHaveBeenCalledTimes(3));
-  expect(view.getByLabelText('Remove Comedy tag')).toBeTruthy();
-  expect(view.queryByLabelText('Remove Romance tag')).toBeNull();
-  expect(view.getByLabelText('Current rating')).toHaveAccessibilityValue({
-    text: '4 out of 5 stars',
-  });
-});
-
-it('does not restore another episode’s tags after closing and reopening the editor', async () => {
-  const first = deferred();
-  mockSetEpisode.mockReturnValueOnce(first.promise);
-  const view = await render(
-    <ToastProvider>
-      <EpisodesScreen />
-    </ToastProvider>,
-  );
-  await fireEvent.press(view.getByRole('tab', { name: 'Favorites' }));
-  await fireEvent.press(view.getByLabelText(/^View Kaguya-sama: Love Is War, season 2 episode 3,/));
-  await fireEvent.changeText(view.getByPlaceholderText('Add a tag'), 'Romance');
-  await fireEvent.press(view.getByLabelText('Create tag Romance'));
-  await fireEvent.press(view.getAllByText('Done').at(-1)!);
-  await fireEvent.press(view.getByLabelText(/^View Frieren, season 1 episode 1,/));
-
-  await act(async () => first.reject(new Error('offline')));
-  expect(view.getByLabelText('Remove Fantasy tag')).toBeTruthy();
-  expect(view.queryByLabelText('Remove Comedy tag')).toBeNull();
 });

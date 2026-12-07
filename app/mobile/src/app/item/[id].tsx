@@ -1,7 +1,6 @@
 import { CastSection } from '@/features/title/components/CastSection';
 import Pencil from 'lucide-react-native/icons/pencil';
 import { ExpandableOverview } from '@/components/ExpandableOverview';
-import { usePendingTasks } from '@/hooks/use-pending-tasks';
 import { useTaskState } from '@/hooks/use-task-state';
 import { castForDisplay } from '@marker/shared/castPresentation';
 import { ConfirmDialog, RemoveTitleDialog } from '@/components/RemoveTitleDialog';
@@ -11,7 +10,7 @@ import { saveLibrary } from '@marker/shared/clientEffects';
 import { useOperation } from '@/hooks/use-operation';
 import { useMemo, useRef, useState } from 'react';
 import { FlatList, RefreshControl, Text, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { useAction, useMutation, useQuery } from 'convex/react';
 import { api } from '@marker/shared/api';
 import type { Id } from '@marker/shared/dataModel';
@@ -44,18 +43,19 @@ import {
 import { libraryItemScreenStyles as s } from '@/features/title/screens/LibraryItemScreen.styles';
 import { isAlsoWatching, LIBRARY_STATUSES } from '@/lib/libraryFilters';
 import { EpisodeCard } from '@/features/title/components/EpisodeCard';
+import {
+  EpisodeEntrySheet,
+  episodeTagSuggestions,
+} from '@/features/title/components/EpisodeEntrySheet';
 import { useScrolledPast } from '@/hooks/use-scrolled-past';
 import {
   type Episode,
-  type EpisodeDraft,
   isStaleSeasonError,
   type SeasonRow,
 } from '@/features/title/libraryItemTypes';
-import { clipSynopsis, displayGenres } from '@/lib/text';
+import { displayGenres } from '@/lib/text';
+import { useEpisodeEditor } from '@/features/title/hooks/useEpisodeEditor';
 import { useStartupQuery } from '@/hooks/useStartupQuery';
-type PendingEpisodeDraft = {
-  [Field in keyof EpisodeDraft]?: { version: number; value: EpisodeDraft[Field] };
-};
 
 export default function ItemDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -84,8 +84,8 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
   const setSeasonWatched = useAction(api.library.seasonWatched.setSeasonWatched);
   const moveItemToWatched = useAction(api.library.seasonWatched.moveItemToWatched);
   const update = useMutation(api.library.items.updateItem),
-    remove = useMutation(api.library.items.removeItem),
-    setEpisode = useMutation(episodeApi.setEpisodeState);
+    remove = useMutation(api.library.items.removeItem);
+  const episodeEditor = useEpisodeEditor(itemId);
   const toast = useToast();
   const seasonView = useSeasonView(
     item?.mediaType === 'tv' ? { tmdbId: item.tmdbId, season } : undefined,
@@ -116,16 +116,16 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
   const savedThrough =
     (savedQuery !== undefined ? savedPageCount : (kept?.pages ?? 0)) * SEASON_PAGE_SIZE;
   const episodeProgress = useQuery(episodeApi.listEpisodeProgress, item ? { itemId } : 'skip');
-  const [editingEpisode, setEditingEpisode] = useState<string>();
-  // One episode row is open at a time, showing its whole synopsis.
-  const [expandedEpisode, setExpandedEpisode] = useState<string>();
   const metadataRefresh = useRefreshControl(() => refresh({ force: true }));
   const entryBar = useEntryActionBarLayout();
-  const [pendingEpisodes, setPendingEpisodes] = usePendingTasks();
   const { pending: removePending, setPending: setRemovePending } = useTaskState();
   const [removeError, setRemoveError] = useState<string>();
   const [removeOpen, setRemoveOpen] = useState(false);
   const [entryOpen, setEntryOpen] = useState(false);
+  // The episode last ticked watched, and whether its sheet is open for a rating or tags.
+  const [ticked, setTicked] = useState<{ episode: Episode; open: boolean }>();
+  // Counts season changes, so a tick still saving from the season left behind opens nothing.
+  const seasonPicks = useRef(0);
   // "Also in Watching" is chosen by hand only when the automatic setting is off.
   const settings = useStartupQuery(api.settings.getSettings);
   const today = useLocalToday();
@@ -140,11 +140,8 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
   const { pending: entrySaving, setPending: setEntrySaving } = useTaskState();
   const { pending: seasonPending, setPending: setSeasonPending } = useTaskState();
   const draft = item;
-  const [episodeDrafts, setEpisodeDrafts] = useState<Record<string, PendingEpisodeDraft>>({});
   // The header names the title once the poster and title scroll out of view.
   const { past: heroHidden, onScroll: onListScroll } = useScrolledPast(200);
-  // IDs are allocated only in event handlers and never reused after acknowledgment.
-  const nextEditVersion = useRef(0);
   const detail = title;
   const returnedSeasonRow = seasonView.season;
   const seasonRow = returnedSeasonRow?.season === season ? returnedSeasonRow : undefined;
@@ -166,20 +163,6 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
     entryOpen ? { prefix: tagPrefix.trim() || undefined } : 'skip',
   );
   const tags = tagQuery ?? [];
-  // Tags already used on this show's episodes, suggested in the episode sheet (undefined
-  // until the saved episodes load).
-  const episodeTagSuggestions = useMemo(
-    () =>
-      savedEpisodes &&
-      [
-        ...new Map(
-          savedEpisodes
-            .flatMap((episode) => episode.tags)
-            .map((tag) => [tag.toLocaleLowerCase(), tag] as const),
-        ).values(),
-      ].sort((left, right) => left.localeCompare(right)),
-    [savedEpisodes],
-  );
   const savedByEpisode = useMemo(
     () =>
       new Map(
@@ -229,51 +212,6 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
     if (removePending) return;
     setRemoveError(undefined);
     setRemoveOpen(true);
-  };
-  const patchEpisode = (
-    seasonNumber: number,
-    episode: number,
-    field: keyof EpisodeDraft,
-    value: number | undefined | string[],
-  ) => {
-    const draftKey = `${seasonNumber}:${episode}`;
-    const version = ++nextEditVersion.current;
-    setEpisodeDrafts((current) => ({
-      ...current,
-      [draftKey]: { ...current[draftKey], [field]: { version, value } },
-    }));
-    const releaseDraft = () => {
-      setEpisodeDrafts((current) => {
-        if (current[draftKey]?.[field]?.version !== version) return current;
-        const remaining = { ...current[draftKey] };
-        delete remaining[field];
-        const drafts = { ...current };
-        if (remaining.rating || remaining.tags || remaining.timesWatched)
-          drafts[draftKey] = remaining;
-        else delete drafts[draftKey];
-        return drafts;
-      });
-    };
-    const args =
-      field === 'rating'
-        ? value === undefined
-          ? { clearRating: true }
-          : { rating: value as number }
-        : field === 'timesWatched'
-          ? { timesWatched: value as number }
-          : { tags: value as string[] };
-    void runOperation.write(
-      saveLibrary(() => setEpisode({ itemId, season: seasonNumber, episode, ...args })),
-      {
-        // Convex resolves mutations after subscribed queries reflect the write.
-        // Equal snapshots alone cannot acknowledge a newer, still-pending edit.
-        success: releaseDraft,
-        failure: () => {
-          releaseDraft();
-          toast.show('Couldn’t update this episode');
-        },
-      },
-    );
   };
   const meta = {
     title: item.title,
@@ -364,40 +302,26 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
     episodeProgress?.find((summary) => summary.season === season)?.currentWatchedCount ?? 0;
   const seasonFullyWatched =
     (seasonRow?.totalCount ?? 0) > 0 && watchedSeasonCount >= (seasonRow?.totalCount ?? 0);
+  const seasonNameFor = (number: number) =>
+    availableSeasons.find((entry) => entry.season === number)?.name ??
+    (number === 0 ? 'Specials' : `Season ${number}`);
   const toggle = (ep: Episode) => {
-    const episodeKey = `${ep.season}:${ep.episode}`;
     // Without the saved state a tap could set the opposite of what was meant.
-    if (savedEpisodes === undefined || pendingEpisodes.has(episodeKey)) return;
-    const old = savedByEpisode.get(episodeKey);
-    setPendingEpisodes((current) => new Set(current).add(episodeKey));
-    return runOperation.write(
-      saveLibrary(() =>
-        setEpisode({
-          itemId,
-          season: ep.season,
-          episode: ep.episode,
-          watched: !old?.watched,
-          ...(!old?.watched && { activityDate: localDateKey() }),
-          seasonName:
-            availableSeasons.find((entry) => entry.season === ep.season)?.name ??
-            (ep.season === 0 ? 'Specials' : `Season ${ep.season}`),
-          name: ep.name,
-          ...(ep.overview !== undefined && { overview: clipSynopsis(ep.overview) }),
-          ...(ep.runtime !== undefined && { runtime: ep.runtime }),
-          ...(ep.imageUrl !== undefined && { imageUrl: ep.imageUrl }),
-          ...(ep.airDate !== undefined && { airDate: ep.airDate }),
-        }),
-      ),
-      {
-        settled: () => {
-          setPendingEpisodes((current) => {
-            const next = new Set(current);
-            next.delete(episodeKey);
-            return next;
-          });
-        },
-        failure: () => toast.show('Couldn’t update this episode'),
-      },
+    if (savedEpisodes === undefined) return;
+    const saved = savedByEpisode.get(`${ep.season}:${ep.episode}`);
+    const pick = seasonPicks.current;
+    return episodeEditor.toggle(
+      ep,
+      saved,
+      seasonNameFor(ep.season),
+      // Ticking it watched opens the sheet to rate or tag it, unless that's switched off. An
+      // open sheet keeps its episode: a second tick saved meanwhile doesn't take it over.
+      !saved?.watched && settings?.rateOnWatch !== false
+        ? () => {
+            if (seasonPicks.current !== pick) return;
+            setTicked((current) => (current?.open ? current : { episode: ep, open: true }));
+          }
+        : undefined,
     );
   };
   // A season with listed episodes still to air: marking it covers the aired ones. Once those
@@ -439,37 +363,17 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
       },
     );
   };
-  const renderEpisode = ({ item: episode, index }: { item: Episode; index: number }) => {
-    const episodeKey = `${episode.season}:${episode.episode}`;
-    const saved = savedByEpisode.get(episodeKey);
-    const pendingDraft = episodeDrafts[episodeKey];
-    const episodeDraft: EpisodeDraft = {
-      rating: pendingDraft?.rating ? pendingDraft.rating.value : saved?.rating,
-      tags: pendingDraft?.tags ? pendingDraft.tags.value : (saved?.tags ?? []),
-      timesWatched: pendingDraft?.timesWatched
-        ? pendingDraft.timesWatched.value
-        : (saved?.timesWatched ?? 1),
-    };
-    return (
-      <EpisodeCard
-        episode={episode}
-        saved={saved}
-        draft={episodeDraft}
-        editing={editingEpisode === episodeKey}
-        expanded={expandedEpisode === episodeKey}
-        onExpand={() =>
-          setExpandedEpisode((current) => (current === episodeKey ? undefined : episodeKey))
-        }
-        pending={pendingEpisodes.has(episodeKey)}
-        // Editing waits for the saved episode, so its tags and count start from what is saved.
-        editable={savedEpisodes !== undefined && index < savedThrough}
-        onEditingChange={(editing) => setEditingEpisode(editing ? episodeKey : undefined)}
-        onPatch={(field, value) => patchEpisode(episode.season, episode.episode, field, value)}
-        onToggle={() => void toggle(episode)}
-        tagSuggestions={episodeTagSuggestions}
-      />
-    );
-  };
+  const renderEpisode = ({ item: episode, index }: { item: Episode; index: number }) => (
+    <EpisodeCard
+      episode={episode}
+      saved={savedByEpisode.get(`${episode.season}:${episode.episode}`)}
+      pending={episodeEditor.isPending(episode.season, episode.episode)}
+      // The circle waits for the saved episode, so it never shows the wrong state.
+      editable={savedEpisodes !== undefined && index < savedThrough}
+      onOpen={() => router.push(`/episode/${itemId}/${episode.season}/${episode.episode}` as Href)}
+      onToggle={() => void toggle(episode)}
+    />
+  );
   return (
     <ScreenView style={s.root}>
       <ConfirmDialog
@@ -567,7 +471,7 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
                   <View style={s.entryStat}>
                     <Text style={s.entryLabel}>Rating</Text>
                     <Text style={[s.entryValue, draft.rating === undefined && s.entryValueEmpty]}>
-                      {draft.rating === undefined ? 'Not rated' : `★ ${draft.rating.toFixed(1)}`}
+                      {draft.rating === undefined ? 'None' : `★ ${draft.rating.toFixed(1)}`}
                     </Text>
                   </View>
                   <View style={s.entryStat}>
@@ -575,15 +479,17 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
                     <Text style={s.entryValue}>{draft.timesWatched}</Text>
                   </View>
                 </View>
-                <View style={s.entryTags}>
+                <View>
                   <Text style={s.entryLabel}>Tags</Text>
                   {draft.tags.length ? (
-                    <TagList
-                      tags={draft.tags}
-                      onPress={(tag) => router.push({ pathname: '/tags/[tag]', params: { tag } })}
-                    />
+                    <View style={s.entryTagList}>
+                      <TagList
+                        tags={draft.tags}
+                        onPress={(tag) => router.push({ pathname: '/tags/[tag]', params: { tag } })}
+                      />
+                    </View>
                   ) : (
-                    <Text style={s.noTags}>No tags</Text>
+                    <Text style={[s.entryValue, s.entryValueEmpty]}>None</Text>
                   )}
                 </View>
               </View>
@@ -639,7 +545,11 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
                           value={season}
                           options={availableSeasons}
                           onOpenChange={setSeasonMenuOpen}
-                          onChange={setSeason}
+                          onChange={(value) => {
+                            seasonPicks.current += 1;
+                            setTicked(undefined);
+                            setSeason(value);
+                          }}
                         />
                       }
                       // The count waits for progress too, so it never reads "0 / 25" first.
@@ -699,6 +609,21 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
           </>
         }
       />
+      {/* Only the season on screen has its saved episodes loaded for the sheet. */}
+      {ticked?.episode.season === season && (
+        <EpisodeEntrySheet
+          key={`${ticked.episode.season}:${ticked.episode.episode}`}
+          open={ticked.open}
+          onOpenChange={(open) => {
+            if (!open) setTicked((current) => current && { ...current, open: false });
+          }}
+          editor={episodeEditor}
+          episode={ticked.episode}
+          saved={savedByEpisode.get(`${ticked.episode.season}:${ticked.episode.episode}`)}
+          seasonName={seasonNameFor(ticked.episode.season)}
+          tagSuggestions={episodeTagSuggestions(savedEpisodes)}
+        />
+      )}
       {/* A second edit can't start while the last one is saving, so neither is lost. */}
       <EntryActionBar
         label={entrySaving ? 'Saving…' : 'Edit entry'}

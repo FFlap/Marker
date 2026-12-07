@@ -302,6 +302,31 @@ export function DetailPageSkeleton() {
   );
 }
 
+/** An episode page as it loads: the still, its name lines and the synopsis. */
+export function EpisodeDetailSkeleton() {
+  return (
+    <SkeletonShimmerGroup>
+      <View
+        accessibilityRole="progressbar"
+        accessibilityLabel="Loading episode"
+        style={styles.detail}
+      >
+        <Block style={styles.episodeStill} />
+        <View style={styles.episodeHeading}>
+          <Block style={styles.detailMeta} />
+          <Block style={styles.detailTitle} />
+          <Block style={[styles.detailMeta, { width: 120 }]} />
+        </View>
+        <View style={styles.detailLines}>
+          <Block style={styles.detailLine} />
+          <Block style={styles.detailLine} />
+          <Block style={styles.detailLineShort} />
+        </View>
+      </View>
+    </SkeletonShimmerGroup>
+  );
+}
+
 export function SearchResultsSkeleton({ count = 5 }: { count?: number }) {
   return (
     <SkeletonShimmerGroup>
@@ -390,9 +415,9 @@ const styles = StyleSheet.create({
   tab: { flex: 1, height: 16, borderRadius: 6 },
   rail: { flexDirection: 'row', gap: 12 },
   favorite: { aspectRatio: 2 / 3, borderRadius: radius.sm },
-  // Matches Up next rows: 76 tall plus the row's vertical padding, 96×54 still, 32 check.
-  episode: { minHeight: 78, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  episodeArtwork: { width: 96, height: 54, borderRadius: radius.xs },
+  // Matches Up next rows: a 128×72 still with its vertical padding, and a 32 check.
+  episode: { minHeight: 88, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  episodeArtwork: { width: 128, height: 72, borderRadius: radius.xs },
   episodeCopy: { flex: 1, gap: 9 },
   episodeShow: { width: '42%', height: 11, borderRadius: 5 },
   episodeTitle: { width: '84%', height: 14, borderRadius: 6 },
@@ -432,6 +457,8 @@ const styles = StyleSheet.create({
   detailSectionTitle: { width: 96, height: 18, borderRadius: 6, marginTop: 32, marginBottom: 14 },
   detailCard: { width: '100%', height: 116, borderRadius: radius.lg },
   detailCast: { width: 72, height: 96, borderRadius: radius.sm },
+  episodeStill: { width: '100%', aspectRatio: 16 / 9, borderRadius: radius.md },
+  episodeHeading: { gap: 12, marginTop: 20 },
   searchResults: { paddingTop: 8 },
   searchRow: { minHeight: 96, flexDirection: 'row', alignItems: 'center', gap: 14 },
   searchPoster: { width: 52, height: 78, borderRadius: radius.xs },

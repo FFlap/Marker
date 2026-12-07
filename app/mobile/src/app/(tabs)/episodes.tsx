@@ -8,14 +8,15 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import { Image } from 'expo-image';
 import { useMutation, useQuery } from 'convex/react';
-import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import { router, type Href } from 'expo-router';
 import Star from 'lucide-react-native/icons/star';
 import { api } from '@marker/shared/api';
 import { EpisodePageSkeleton } from '@/components/PageSkeletons';
+import { TickedEpisodeSheet } from '@/features/title/components/EpisodeEntrySheet';
+import { useStartupQuery } from '@/hooks/useStartupQuery';
 import { NativePressable } from '@/components/ui/NativePressable';
 import type { FunctionReturnType } from 'convex/server';
 import { EmptyState } from '@/components/ui/primitives';
-import { EpisodeEditSheet } from '@/features/title/components/EpisodeEditSheet';
 import { useToast } from '@/components/ui/Toast';
 import { useWatchingRefresh } from '@/hooks/use-watching-refresh';
 import {
@@ -32,7 +33,7 @@ import { ScreenErrorBoundary } from '@/components/ScreenErrorBoundary';
 import { MobileNav } from '@/components/MobileNav';
 import { TabHeader } from '@/components/TabHeader';
 import { localDateKey, useLocalToday } from '@/hooks/use-local-today';
-import { displayEpisodeName } from '@/lib/text';
+import { clipSynopsis, displayEpisodeName } from '@/lib/text';
 
 type EpisodeHubOverview = FunctionReturnType<typeof api.episodeHub.overview>;
 type EpisodeHubItem =
@@ -51,15 +52,11 @@ const NO_FILTERS: EpisodeFilters = {
   minimumRating: 0,
   tagFilter: 'all',
 };
-type EpisodeEditor = {
-  savedRating?: number;
-  savedTags: string[];
-  savedTimes: number;
-  ratingVersion: number;
-  tagsVersion: number;
-  timesVersion: number;
-};
 const EMPTY_EPISODES: EpisodeHubItem[] = [];
+/** Ticked episodes' sheets kept mounted, the open one included, while their saves settle. */
+const KEPT_SHEETS = 3;
+const tickKey = (episode: EpisodeHubItem) =>
+  `${episode.itemId}:${episode.season}:${episode.episode}`;
 
 const EPISODE_TABS = [
   { value: 'watching', label: 'Watching' },
@@ -97,16 +94,14 @@ function Episodes() {
   const setShowFilter = (value: ShowFilter) => patchFilters({ showFilter: value });
   const setMinimumRating = (value: number) => patchFilters({ minimumRating: value });
   const setTagFilter = (value: string) => patchFilters({ tagFilter: value });
-  const [editing, setEditing] = useState<EpisodeHubItem>();
   const [pending, setPending] = usePendingTasks();
+  const settings = useStartupQuery(api.settings.getSettings);
+  // Episodes ticked watched, newest last; the open one is in its sheet for a rating or tags.
+  // Closed sheets stay mounted a while, so a save made as one closes can still report a failure.
+  const [ticked, setTicked] = useState<{ episode: EpisodeHubItem; open: boolean }[]>([]);
   const episodeMutationQueues = useRef(
     new Map<string, { state: 'queued'; completion: Promise<unknown> }>(),
   );
-  const [draftRating, setDraftRating] = useState<number>();
-  const [draftTags, setDraftTags] = useState<string[]>([]);
-  const [draftTimes, setDraftTimes] = useState(1);
-  const [editingWatched, setEditingWatched] = useState(false);
-  const editor = useRef<EpisodeEditor | undefined>(undefined);
   const favoriteTags = useMemo(
     () =>
       [
@@ -150,31 +145,9 @@ function Episodes() {
     );
   };
 
-  const openEpisode = (episode: EpisodeHubItem, watched = tab === 'favorites') => {
-    const times = ('timesWatched' in episode ? episode.timesWatched : undefined) ?? 1;
-    editor.current = {
-      savedRating: episode.rating,
-      savedTags: episode.tags,
-      savedTimes: times,
-      ratingVersion: 0,
-      tagsVersion: 0,
-      timesVersion: 0,
-    };
-    setEditing(episode);
-    setEditingWatched(watched);
-    setDraftRating(episode.rating);
-    setDraftTags(episode.tags);
-    setDraftTimes(times);
-  };
   const updateEpisode = async (
     episode: EpisodeHubItem,
-    patch: {
-      watched?: boolean;
-      timesWatched?: number;
-      rating?: number;
-      clearRating?: boolean;
-      tags?: string[];
-    },
+    patch: { watched: boolean },
     handlers: { success?: () => void; failure?: () => void } = {},
   ) => {
     const key = `${episode.itemId}:${episode.season}:${episode.episode}`;
@@ -224,6 +197,8 @@ function Episodes() {
 
   // Ticks made while the Undo toast is showing join it, so one Undo covers them all. The
   // batch ends with that toast: dismissed, timed out, used, or replaced by another message.
+  // With "Rate after marking watched" on, the episode's sheet opens instead; its Watched
+  // switch undoes the tick.
   const undoBatch = useRef<EpisodeHubItem[]>([]);
   const markWatched = (episode: EpisodeHubItem) =>
     void updateEpisode(
@@ -231,6 +206,20 @@ function Episodes() {
       { watched: true },
       {
         success: () => {
+          if (settings?.rateOnWatch !== false) {
+            // An open sheet keeps its episode: a second tick saved meanwhile doesn't take it over.
+            setTicked((current) =>
+              current.some((entry) => entry.open)
+                ? current
+                : [
+                    ...current
+                      .filter((entry) => tickKey(entry.episode) !== tickKey(episode))
+                      .slice(1 - KEPT_SHEETS),
+                    { episode, open: true },
+                  ],
+            );
+            return;
+          }
           const batch = undoBatch.current;
           batch.push(episode);
           const ticked = [...batch];
@@ -328,10 +317,12 @@ function Episodes() {
                           <NativePressable
                             accessibilityRole="button"
                             accessibilityLabel={`View ${episode.title}, season ${episode.season} episode ${episode.episode}, ${displayEpisodeName(episode.name)}`}
-                            accessibilityHint="Rate, tag or change the watch count"
-                            accessibilityState={{ disabled: pending.has(key) }}
-                            disabled={pending.has(key)}
-                            onPress={() => openEpisode(episode)}
+                            accessibilityHint="Opens the episode"
+                            onPress={() =>
+                              router.push(
+                                `/episode/${episode.itemId}/${episode.season}/${episode.episode}` as Href,
+                              )
+                            }
                             style={s.rowOpen}
                             pressedStyle={s.rowPressed}
                           >
@@ -352,7 +343,8 @@ function Episodes() {
                                 </View>
                               )}
                             </View>
-                            {/* The synopsis lives in the episode sheet, like on series pages. */}
+                            {/* As on series pages: every row is the still's height, so the
+                                name takes one line and the synopsis up to two beside it. */}
                             <View style={s.copy}>
                               {/* The show name truncates; the episode number always shows. */}
                               <View style={s.showLine}>
@@ -367,17 +359,15 @@ function Episodes() {
                                   </Text>
                                 </Text>
                               </View>
-                              <Text numberOfLines={3} style={s.episodeTitle}>
+                              <Text numberOfLines={1} style={s.episodeTitle}>
                                 {displayEpisodeName(episode.name)}
                               </Text>
+                              {!!episode.overview && (
+                                <Text numberOfLines={2} style={s.episodeOverview}>
+                                  {clipSynopsis(episode.overview)}
+                                </Text>
+                              )}
                             </View>
-                            {/* The row opens the episode's details; the circle only ticks it. */}
-                            <ChevronRight
-                              size={16}
-                              color={colors.muted}
-                              strokeWidth={2}
-                              style={s.chevron}
-                            />
                           </NativePressable>
                           {page === 'watching' ? (
                             <NativePressable
@@ -429,92 +419,23 @@ function Episodes() {
         </SwipePages>
       </ScrollView>
 
-      {editing && (
-        <EpisodeEditSheet
-          open
-          onOpenChange={(open) => {
-            if (!open) {
-              editor.current = undefined;
-              setEditing(undefined);
-            }
-          }}
-          episode={{ ...editing, showTitle: editing.title }}
-          watched={editingWatched}
-          pending={pending.has(`${editing.itemId}:${editing.season}:${editing.episode}`)}
-          draft={{ rating: draftRating, tags: draftTags, timesWatched: draftTimes }}
-          tagSuggestions={favoriteTags}
-          onToggleWatched={() => {
-            const current = editor.current;
-            const next = !editingWatched;
-            setEditingWatched(next);
-            void updateEpisode(
-              editing,
-              { watched: next },
-              {
-                // Only roll back the sheet that made this change.
-                failure: () => {
-                  if (editor.current === current) setEditingWatched(!next);
-                },
-              },
-            );
-          }}
-          onTimesWatchedChange={(timesWatched) => {
-            const current = editor.current;
-            if (!current) return;
-            const version = ++current.timesVersion;
-            setDraftTimes(timesWatched);
-            void updateEpisode(
-              editing,
-              { timesWatched },
-              {
-                success: () => {
-                  current.savedTimes = timesWatched;
-                },
-                failure: () => {
-                  if (editor.current === current && current.timesVersion === version)
-                    setDraftTimes(current.savedTimes);
-                },
-              },
-            );
-          }}
-          onRatingChange={(rating) => {
-            const current = editor.current;
-            if (!current) return;
-            const version = ++current.ratingVersion;
-            setDraftRating(rating);
-            void updateEpisode(editing, rating === undefined ? { clearRating: true } : { rating }, {
-              success: () => {
-                current.savedRating = rating;
-              },
-              failure: () => {
-                if (editor.current === current && current.ratingVersion === version) {
-                  setDraftRating(current.savedRating);
-                }
-              },
-            });
-          }}
-          onTagsChange={(tags) => {
-            const current = editor.current;
-            if (!current) return;
-            const version = ++current.tagsVersion;
-            setDraftTags(tags);
-            void updateEpisode(
-              editing,
-              { tags },
-              {
-                success: () => {
-                  current.savedTags = tags;
-                },
-                failure: () => {
-                  if (editor.current === current && current.tagsVersion === version) {
-                    setDraftTags(current.savedTags);
-                  }
-                },
-              },
-            );
-          }}
+      {ticked.map(({ episode, open }) => (
+        <TickedEpisodeSheet
+          key={tickKey(episode)}
+          open={open}
+          itemId={episode.itemId}
+          episode={episode}
+          seasonName={episode.seasonName}
+          showTitle={episode.title}
+          onClose={() =>
+            setTicked((current) =>
+              current.map((entry) =>
+                tickKey(entry.episode) === tickKey(episode) ? { ...entry, open: false } : entry,
+              ),
+            )
+          }
         />
-      )}
+      ))}
       <MobileNav current="episodes" />
     </ScreenView>
   );
@@ -523,9 +444,8 @@ function Episodes() {
 // Room for the bar floating over the scroll view.
 const CONTENT_TOP = 76;
 
-/** The episode still's height, which the row's other parts centre on. */
-const STILL_HEIGHT = 54;
-const ROW_PADDING = 10;
+/** Space above and below each row's still. */
+const ROW_PADDING = 8;
 
 const s = createAppStyles(
   {
@@ -550,14 +470,8 @@ const s = createAppStyles(
     tabs: { marginTop: 4, marginBottom: 8, width: '100%' },
     page: {},
     list: { gap: 2 },
-    // Everything lines up on the still: a long title wraps downward from its top instead of
-    // pushing the show line above it, and the chevron and check stay centred on it.
-    episodeRow: {
-      minHeight: 76,
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: 10,
-    },
+    // The still sets every row's height; the check is centred on it.
+    episodeRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     rowOpen: {
       flex: 1,
       minWidth: 0,
@@ -569,8 +483,8 @@ const s = createAppStyles(
     },
     rowPressed: { opacity: 0.7 },
     artwork: {
-      width: 96,
-      height: STILL_HEIGHT,
+      width: 128,
+      height: 72,
       borderRadius: radius.xs,
       overflow: 'hidden',
       backgroundColor: colors.surface,
@@ -583,16 +497,16 @@ const s = createAppStyles(
       fontVariant: ['tabular-nums'],
     },
     imageFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    copy: { flex: 1, minWidth: 0, minHeight: STILL_HEIGHT, justifyContent: 'center', gap: 3 },
-    chevron: { marginTop: (STILL_HEIGHT - 16) / 2 },
-    showTitle: { color: colors.secondary, fontSize: 12, fontWeight: '600' },
+    // Starts level with the top of the still, so each row's lines sit in the same place.
+    copy: { flex: 1, minWidth: 0, gap: 2 },
+    showTitle: { color: colors.secondary, fontSize: 12, lineHeight: 15, fontWeight: '600' },
     showLine: { flexDirection: 'row', minWidth: 0 },
     showName: { flexShrink: 1 },
     // The show name is what a mixed list is scanned by; the episode code follows it quietly.
     episodeNumber: { color: colors.muted, fontWeight: '600' },
     episodeTitle: { color: colors.text, fontSize: 15, lineHeight: 19, fontWeight: '600' },
+    episodeOverview: { color: colors.muted, fontSize: 12, lineHeight: 16 },
     check: {
-      marginTop: ROW_PADDING + (STILL_HEIGHT - 32) / 2,
       width: 32,
       height: 32,
       borderRadius: radius.pill,
@@ -603,7 +517,6 @@ const s = createAppStyles(
     },
     pressed: { backgroundColor: colors.elevated },
     ratingPill: {
-      marginTop: ROW_PADDING + (STILL_HEIGHT - 28) / 2,
       height: 28,
       paddingHorizontal: 10,
       flexDirection: 'row',
@@ -620,5 +533,12 @@ const s = createAppStyles(
       fontVariant: ['tabular-nums'],
     },
   },
-  ['showTitle', 'episodeNumber', 'episodeTitle', 'ratingText', 'imageFallbackNumber'] as const,
+  [
+    'showTitle',
+    'episodeNumber',
+    'episodeTitle',
+    'episodeOverview',
+    'ratingText',
+    'imageFallbackNumber',
+  ] as const,
 );
