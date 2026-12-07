@@ -32,6 +32,11 @@ describe('display preferences', () => {
       expect(compact.minHeight).toBeGreaterThan(compact.lineHeight);
       expect(compact.padding).toBeLessThan(standard.padding);
       expect(relaxed.padding).toBeGreaterThan(standard.padding);
+      // Spacing moves rows apart, never resizes their text.
+      for (const spaced of [compact, relaxed]) {
+        expect(spaced.fontSize).toBe(standard.fontSize);
+        expect(spaced.lineHeight).toBe(standard.lineHeight);
+      }
     }
   });
 });
