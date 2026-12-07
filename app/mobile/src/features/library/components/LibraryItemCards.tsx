@@ -343,7 +343,6 @@ const s = createAppStyles(
     rank: { color: colors.muted },
     cardRank: { color: colors.muted, fontWeight: '500' },
     row: {
-      minHeight: 30,
       width: '100%',
       minWidth: 0,
       flexDirection: 'row',

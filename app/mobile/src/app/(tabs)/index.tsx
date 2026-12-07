@@ -148,12 +148,10 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
   const { fontScale, width: windowWidth } = useWindowDimensions();
   const listCellWidth = gridMetrics(Math.min(windowWidth, 880) - 40, 2, PixelRatio.get()).itemWidth;
   const typography = listTypography(listTextSize, listSpacing);
-  // Window only unscaled rows. Accessibility scaling can wrap the fixed-width
-  // rating, so those rows must retain their natural measured height.
-  const rowHeight = Math.max(
-    typography.minHeight,
-    Math.ceil((Math.max(22, typography.lineHeight) + typography.fontSize / 2) * fontScale),
-  );
+  // Window only unscaled rows: each is its minimum height, its line of text fitting inside.
+  // Accessibility scaling can wrap the fixed-width rating, so those rows keep their natural
+  // measured height instead.
+  const rowHeight = Math.max(typography.minHeight, Math.ceil(typography.lineHeight * fontScale));
   const {
     search,
     type,

@@ -79,5 +79,5 @@ it('sizes list rows by the chosen spacing', async () => {
     heights.push(Math.max(...style.map((entry) => entry?.minHeight ?? 0)));
     await view.unmount();
   }
-  expect(heights).toEqual([34, 44, 56]);
+  expect(heights).toEqual([24, 44, 56]);
 });

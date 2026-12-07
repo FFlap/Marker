@@ -32,8 +32,9 @@ export function gridMetrics(width: number, columns: number, pixelRatio: number) 
 }
 
 /**
- * A list row's type and height. Standard rows are a comfortable tap tall; compact ones sit
- * closer to the text, relaxed ones leave more room. Two-column rows pad each title instead.
+ * A list row's type and height. Standard rows are a comfortable tap tall; compact ones are
+ * little more than their line of text, relaxed ones leave more room. Two-column rows pad
+ * each title instead.
  */
 export function listTypography(size: ListTextSize, spacing: ListSpacing = 'standard') {
   const type =
@@ -47,10 +48,10 @@ export function listTypography(size: ListTextSize, spacing: ListSpacing = 'stand
     lineHeight: type.lineHeight,
     minHeight:
       spacing === 'compact'
-        ? type.lineHeight + 12
+        ? type.lineHeight + 2
         : spacing === 'relaxed'
           ? type.minHeight + 12
           : type.minHeight,
-    padding: spacing === 'compact' ? 4 : spacing === 'relaxed' ? 12 : 8,
+    padding: spacing === 'compact' ? 1 : spacing === 'relaxed' ? 12 : 8,
   };
 }
