@@ -375,8 +375,8 @@ export const refreshSeasonDetails = internalAction({
           const durable = (await ctx.runQuery(
             internal.seasonStorage.readCanonicalSeason,
             args,
-          )) as { episodes: TmdbSeasonEpisode[] } | null;
-          return durable?.episodes ?? null;
+          )) as { episodes: TmdbSeasonEpisode[]; metadataProvider?: string } | null;
+          return durable?.metadataProvider === 'tmdb' ? durable.episodes : null;
         });
   },
 });

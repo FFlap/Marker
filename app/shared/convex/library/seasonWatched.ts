@@ -690,6 +690,7 @@ async function prefetchWatchSeasonMetadata(
         tvdbId: plan.tvdbId,
         order: plan.seasonOrder,
         season: plan.seasons[0]!,
+        tmdbId: plan.tmdbId,
       });
     } catch {
       /* The canonical resolver reports required-provider failures. */

@@ -46,32 +46,35 @@ export async function resolveFreshSeason(
 ) {
   return runActionEffect(
     Effect.gen(function* () {
-      const [tmdbResult, tvdbResult] = yield* Effect.all(
-        [
-          providerOutcome(
-            attempt(
-              () =>
-                ctx.runAction(internal.tmdb.refreshSeasonDetails, { ...args, force }) as Promise<
-                  ResolvedEpisode[]
-                >,
-            ),
-          ),
-          title.metadataProvider === 'tvdb' && title.tvdbId && title.seasonOrder
-            ? providerOutcome(
-                attempt(
-                  () =>
-                    ctx.runAction(internal.tvdb.refreshSeason, {
-                      tvdbId: title.tvdbId!,
-                      order: title.seasonOrder!,
-                      season: args.season,
-                      force,
-                    }) as Promise<ResolvedEpisode[]>,
-                ),
-              )
-            : Effect.succeed(null),
-        ],
-        { concurrency: 2 },
+      const loadTmdb = providerOutcome(
+        attempt(
+          () =>
+            ctx.runAction(internal.tmdb.refreshSeasonDetails, { ...args, force }) as Promise<
+              ResolvedEpisode[]
+            >,
+        ),
       );
+      const loadTvdb =
+        title.metadataProvider === 'tvdb' && title.tvdbId && title.seasonOrder
+          ? providerOutcome(
+              attempt(
+                () =>
+                  ctx.runAction(internal.tvdb.refreshSeason, {
+                    tvdbId: title.tvdbId!,
+                    order: title.seasonOrder!,
+                    season: args.season,
+                    tmdbId: args.tmdbId,
+                    force,
+                  }) as Promise<ResolvedEpisode[]>,
+              ),
+            )
+          : Effect.succeed(null);
+      // Season 0 TVDB classification may read cached TMDB Season 0. Run TMDB first
+      // so both paths reuse the same snapshot instead of issuing two TMDB requests.
+      const [tmdbResult, tvdbResult] =
+        args.season === 0 && title.metadataProvider === 'tvdb'
+          ? [yield* loadTmdb, yield* loadTvdb]
+          : yield* Effect.all([loadTmdb, loadTvdb], { concurrency: 2 });
 
       if (title.metadataProvider === 'tvdb' && tvdbResult && !tvdbResult.ok) {
         if (current)

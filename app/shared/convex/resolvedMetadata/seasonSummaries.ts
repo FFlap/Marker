@@ -90,7 +90,9 @@ export const publish = internalMutation({
           ? { ...entry, episodeCount: latest.episodeCount, episodeCountVerified: true }
           : entry;
       }),
-      refreshAfter: Math.min(Date.now() + TITLE_FRESH_MS, nextReleaseBoundary()),
+      refreshAfter: args.seasons.every((season) => season.episodeCountVerified)
+        ? Math.min(Date.now() + TITLE_FRESH_MS, nextReleaseBoundary())
+        : current.refreshAfter,
     });
     await ctx.scheduler.runAfter(0, internal.resolvedMetadata.publication.refreshItemProjections, {
       mediaType: 'tv',
