@@ -277,4 +277,11 @@ describe('entry refresh', () => {
       confirmWatchedMove: false,
     });
   });
+
+  it('saves the rate-after-marking-watched preference, on by default', async () => {
+    const { asUser } = await setup();
+    expect(await asUser.query(api.settings.getSettings, {})).toMatchObject({ rateOnWatch: true });
+    await asUser.mutation(api.settings.setSettings, { rateOnWatch: false });
+    expect(await asUser.query(api.settings.getSettings, {})).toMatchObject({ rateOnWatch: false });
+  });
 });

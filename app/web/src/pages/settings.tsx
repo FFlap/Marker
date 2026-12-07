@@ -26,6 +26,7 @@ const defaults: Preferences = {
   activityWatched: true,
   confirmWatchedMove: true,
   airingInWatching: true,
+  rateOnWatch: true,
 };
 const densityPreviewKeys = ["one", "two", "three", "four", "five"];
 

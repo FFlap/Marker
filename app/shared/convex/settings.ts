@@ -21,6 +21,8 @@ const defaults = {
   confirmWatchedMove: true,
   /** Watched shows with a new episode out are also listed under Watching. */
   airingInWatching: true,
+  /** Ticking an episode watched opens its sheet, to rate or tag it. */
+  rateOnWatch: true,
 };
 
 /** Whether watched shows join Watching automatically when a new episode airs. */
@@ -101,6 +103,7 @@ export const getSettings = query({
     activityWatched: v.boolean(),
     confirmWatchedMove: v.boolean(),
     airingInWatching: v.boolean(),
+    rateOnWatch: v.boolean(),
   }),
   handler: async (ctx) => {
     const userId = await requireUser(ctx);
@@ -123,6 +126,7 @@ export const setSettings = mutation({
     activityWatched: v.optional(v.boolean()),
     confirmWatchedMove: v.optional(v.boolean()),
     airingInWatching: v.optional(v.boolean()),
+    rateOnWatch: v.optional(v.boolean()),
     /** The client's local date, used when switching airing shows to manual. */
     today: v.optional(v.string()),
   },

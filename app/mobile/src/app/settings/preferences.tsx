@@ -1,6 +1,7 @@
 import { ScrollView } from 'react-native';
 import Clock3 from 'lucide-react-native/icons/clock-3';
 import Eye from 'lucide-react-native/icons/eye';
+import Star from 'lucide-react-native/icons/star';
 import { SecondaryHeader } from '@/components/BackButton';
 import { ScreenView } from '@/components/ScreenLayout';
 import { SettingIcon } from '@/components/settings/SettingIcon';
@@ -53,6 +54,19 @@ export default function PreferenceSettings() {
             icon={
               <SettingIcon>
                 <Clock3 size={20} color={colors.text} strokeWidth={1.8} />
+              </SettingIcon>
+            }
+          />
+          <SwitchRow
+            label="Rate after marking watched"
+            detail="Open an episode’s rating and tags when you tick it"
+            value={current.rateOnWatch}
+            loading={!loaded}
+            disabled={pending.has('rateOnWatch')}
+            onChange={(value) => void update('rateOnWatch', value)}
+            icon={
+              <SettingIcon>
+                <Star size={20} color={colors.text} strokeWidth={1.8} />
               </SettingIcon>
             }
           />

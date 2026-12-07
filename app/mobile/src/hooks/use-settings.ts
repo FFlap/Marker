@@ -31,6 +31,7 @@ export function useSettings() {
     activityWatched: true,
     confirmWatchedMove: true,
     airingInWatching: true,
+    rateOnWatch: true,
     ...settings,
     ...optimistic,
   } as typeof DEFAULT_DISPLAY_PREFERENCES & {
@@ -40,6 +41,7 @@ export function useSettings() {
     activityWatched: boolean;
     confirmWatchedMove: boolean;
     airingInWatching: boolean;
+    rateOnWatch: boolean;
   };
 
   const update = async <K extends SettingKey>(

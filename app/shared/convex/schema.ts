@@ -235,6 +235,7 @@ export default defineSchema({
     activityWatched: v.optional(v.boolean()),
     confirmWatchedMove: v.optional(v.boolean()),
     airingInWatching: v.optional(v.boolean()),
+    rateOnWatch: v.optional(v.boolean()),
   }).index('by_user', ['userId']),
   follows: defineTable({
     followerId: v.id('users'),

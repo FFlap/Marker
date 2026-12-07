@@ -64,3 +64,11 @@ it('saves a preference from the Preferences page', async () => {
   );
   expect(view.getByLabelText('Ask before marking watched')).toBeChecked();
 });
+
+it('switches off the sheet that opens when an episode is ticked watched', async () => {
+  const view = await render(<PreferenceSettings />);
+  const rate = view.getByLabelText('Rate after marking watched');
+  expect(rate).toBeChecked();
+  await userEvent.setup().press(rate);
+  expect(mockSetSettings).toHaveBeenCalledWith({ rateOnWatch: false });
+});
