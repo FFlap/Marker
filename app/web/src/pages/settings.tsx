@@ -20,6 +20,7 @@ const defaults: Preferences = {
   gridColumns: 3,
   listTextSize: "medium",
   listColumns: 1,
+  listSpacing: "standard",
   posterLabels: "beside",
   activityRatings: true,
   activityWatching: true,

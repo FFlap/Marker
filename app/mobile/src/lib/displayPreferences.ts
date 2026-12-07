@@ -1,6 +1,8 @@
 export type GridColumns = 3 | 4 | 5;
 export type ListColumns = 1 | 2;
 export type ListTextSize = 'small' | 'medium' | 'large';
+/** The room between titles in the list view. */
+export type ListSpacing = 'compact' | 'standard' | 'relaxed';
 /** Where a poster's rank goes: before its title, on the artwork, or nowhere (posters only). */
 export type PosterLabels = 'beside' | 'onPoster' | 'hidden';
 
@@ -8,6 +10,7 @@ export const DEFAULT_DISPLAY_PREFERENCES = {
   gridColumns: 3 as GridColumns,
   listColumns: 1 as ListColumns,
   listTextSize: 'medium' as ListTextSize,
+  listSpacing: 'standard' as ListSpacing,
   posterLabels: 'beside' as PosterLabels,
 };
 
@@ -28,8 +31,26 @@ export function gridMetrics(width: number, columns: number, pixelRatio: number) 
   return { gap, itemWidth: floorToPixel((width - gap * (columns - 1)) / columns) };
 }
 
-export function listTypography(size: ListTextSize) {
-  if (size === 'small') return { fontSize: 13, lineHeight: 18, minHeight: 44 };
-  if (size === 'large') return { fontSize: 19, lineHeight: 26, minHeight: 52 };
-  return { fontSize: 16, lineHeight: 22, minHeight: 44 };
+/**
+ * A list row's type and height. Standard rows are a comfortable tap tall; compact ones sit
+ * closer to the text, relaxed ones leave more room. Two-column rows pad each title instead.
+ */
+export function listTypography(size: ListTextSize, spacing: ListSpacing = 'standard') {
+  const type =
+    size === 'small'
+      ? { fontSize: 13, lineHeight: 18, minHeight: 44 }
+      : size === 'large'
+        ? { fontSize: 19, lineHeight: 26, minHeight: 52 }
+        : { fontSize: 16, lineHeight: 22, minHeight: 44 };
+  return {
+    fontSize: type.fontSize,
+    lineHeight: type.lineHeight,
+    minHeight:
+      spacing === 'compact'
+        ? type.lineHeight + 12
+        : spacing === 'relaxed'
+          ? type.minHeight + 12
+          : type.minHeight,
+    padding: spacing === 'compact' ? 4 : spacing === 'relaxed' ? 12 : 8,
+  };
 }

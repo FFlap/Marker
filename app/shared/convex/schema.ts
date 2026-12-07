@@ -227,6 +227,9 @@ export default defineSchema({
     gridColumns: v.optional(v.union(v.literal(3), v.literal(4), v.literal(5))),
     listTextSize: v.optional(v.union(v.literal('small'), v.literal('medium'), v.literal('large'))),
     listColumns: v.optional(v.union(v.literal(1), v.literal(2))),
+    listSpacing: v.optional(
+      v.union(v.literal('compact'), v.literal('standard'), v.literal('relaxed')),
+    ),
     posterLabels: v.optional(
       v.union(v.literal('beside'), v.literal('onPoster'), v.literal('hidden')),
     ),

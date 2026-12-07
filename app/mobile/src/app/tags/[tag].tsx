@@ -167,6 +167,7 @@ export default function TagDetailScreen() {
   const { gridColumns, updateGridColumns } = useGridColumns(settings?.gridColumns);
   const listColumns = settings?.listColumns ?? DEFAULT_DISPLAY_PREFERENCES.listColumns;
   const listTextSize = settings?.listTextSize ?? DEFAULT_DISPLAY_PREFERENCES.listTextSize;
+  const listSpacing = settings?.listSpacing ?? DEFAULT_DISPLAY_PREFERENCES.listSpacing;
   const posterLabels = settings?.posterLabels ?? DEFAULT_DISPLAY_PREFERENCES.posterLabels;
 
   const reorder = async (status: Status, items: RankedItem[], from: number, to: number) => {
@@ -492,6 +493,7 @@ export default function TagDetailScreen() {
             columns={gridColumns}
             listColumns={listColumns}
             textSize={listTextSize}
+            spacing={listSpacing}
           />
         ) : (
           <PinchDensity
@@ -581,6 +583,7 @@ export default function TagDetailScreen() {
                             item={item}
                             view={view}
                             textSize={listTextSize}
+                            spacing={listSpacing}
                             compact={gridColumns === 5}
                             labels={posterLabels}
                             contained={listColumns === 2}
@@ -593,6 +596,7 @@ export default function TagDetailScreen() {
                                     listTextSize,
                                     titleLines.measured,
                                     false,
+                                    listSpacing,
                                   )
                                 : undefined
                             }
@@ -627,6 +631,7 @@ export default function TagDetailScreen() {
                         return (
                           <Card
                             textSize={listTextSize}
+                            spacing={listSpacing}
                             contained={listColumns === 2}
                             pairHeight={
                               view === 'list' && listColumns === 2
@@ -637,6 +642,7 @@ export default function TagDetailScreen() {
                                     listTextSize,
                                     titleLines.measured,
                                     status === 'watched',
+                                    listSpacing,
                                   )
                                 : undefined
                             }
@@ -693,6 +699,7 @@ export default function TagDetailScreen() {
               ranked={nativeDragPreview.status === 'watched'}
               disabled
               textSize={listTextSize}
+              spacing={listSpacing}
               contained={listColumns === 2}
               onCategoryMove={() => undefined}
             />

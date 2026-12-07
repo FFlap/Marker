@@ -6,6 +6,7 @@ import {
   DEFAULT_DISPLAY_PREFERENCES,
   gridMetrics,
   listTypography,
+  type ListSpacing,
   type ListTextSize,
 } from '@/lib/displayPreferences';
 import { SkeletonShimmer, SkeletonShimmerGroup } from './SkeletonShimmer';
@@ -53,15 +54,17 @@ function PosterCards({ count, columns, width }: { count: number; columns: number
 function ListRows({
   count,
   textSize,
+  spacing,
   columns,
   ranked,
 }: {
   count: number;
   textSize: ListTextSize;
+  spacing: ListSpacing;
   columns: number;
   ranked: boolean;
 }) {
-  const typography = listTypography(textSize);
+  const typography = listTypography(textSize, spacing);
   const lineHeight = Math.round(typography.fontSize * 0.75);
   return (
     <View style={columns === 2 && styles.listTwo}>
@@ -108,6 +111,7 @@ export function LibraryPageSkeleton({
   columns = DEFAULT_DISPLAY_PREFERENCES.gridColumns,
   listColumns = DEFAULT_DISPLAY_PREFERENCES.listColumns,
   textSize = DEFAULT_DISPLAY_PREFERENCES.listTextSize,
+  spacing = DEFAULT_DISPLAY_PREFERENCES.listSpacing,
   total,
   accessibilityLabel = 'Loading library',
 }: {
@@ -115,6 +119,7 @@ export function LibraryPageSkeleton({
   columns?: number;
   listColumns?: number;
   textSize?: ListTextSize;
+  spacing?: ListSpacing;
   /** How many titles are coming, when known, so the placeholders don't outnumber them. */
   total?: number;
   accessibilityLabel?: string;
@@ -147,6 +152,7 @@ export function LibraryPageSkeleton({
               <ListRows
                 count={count}
                 textSize={textSize}
+                spacing={spacing}
                 columns={listColumns}
                 ranked={section === 0}
               />

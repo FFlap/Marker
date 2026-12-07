@@ -17,6 +17,7 @@ import { useSettings } from '@/hooks/use-settings';
 import type {
   GridColumns,
   ListColumns,
+  ListSpacing,
   ListTextSize,
   PosterLabels,
 } from '@/lib/displayPreferences';
@@ -28,6 +29,12 @@ const TEXT_SIZE_LABELS: Record<ListTextSize, string> = {
   small: 'Small',
   medium: 'Standard',
   large: 'Large',
+};
+const SPACINGS: ListSpacing[] = ['compact', 'standard', 'relaxed'];
+const SPACING_LABELS: Record<ListSpacing, string> = {
+  compact: 'Compact',
+  standard: 'Standard',
+  relaxed: 'Relaxed',
 };
 const GRID_COLUMNS: GridColumns[] = [3, 4, 5];
 
@@ -74,10 +81,16 @@ export default function AppearanceSettings() {
     .sort((left, right) => left.rank - right.rank);
   const previewItems = watched?.slice(0, 10);
   // Slider drags update the preview immediately and save once on release.
-  const [preview, setPreview] = useState<{ text?: ListTextSize; grid?: GridColumns }>({});
+  const [preview, setPreview] = useState<{
+    text?: ListTextSize;
+    spacing?: ListSpacing;
+    grid?: GridColumns;
+  }>({});
   const textSize = preview.text ?? current.listTextSize;
+  const spacing = preview.spacing ?? current.listSpacing;
   const gridColumns = preview.grid ?? current.gridColumns;
   const textIndex = TEXT_SIZES.indexOf(current.listTextSize);
+  const spacingIndex = SPACINGS.indexOf(current.listSpacing);
   const gridIndex = GRID_COLUMNS.indexOf(current.gridColumns);
 
   return (
@@ -108,6 +121,7 @@ export default function AppearanceSettings() {
         <LayoutPreview
           view={current.defaultView}
           textSize={textSize}
+          spacing={spacing}
           listColumns={current.listColumns}
           gridColumns={gridColumns}
           labels={current.posterLabels}
@@ -145,6 +159,25 @@ export default function AppearanceSettings() {
                     }))
                   }
                   onChange={(index) => void update('listTextSize', TEXT_SIZES[index]!)}
+                />
+              </View>
+            </View>
+            <View style={s.group}>
+              <Text style={s.label}>List spacing</Text>
+              <View style={s.slider}>
+                <StepSlider
+                  stopLabels={SPACINGS.map((value) => SPACING_LABELS[value])}
+                  steps={SPACINGS.length}
+                  index={Math.max(0, spacingIndex)}
+                  accessibilityLabel="List spacing"
+                  valueLabel={SPACING_LABELS[spacing]}
+                  onPreview={(index) =>
+                    setPreview((value) => ({
+                      ...value,
+                      spacing: index === undefined ? undefined : SPACINGS[index],
+                    }))
+                  }
+                  onChange={(index) => void update('listSpacing', SPACINGS[index]!)}
                 />
               </View>
             </View>

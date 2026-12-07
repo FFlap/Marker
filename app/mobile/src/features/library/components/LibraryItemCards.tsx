@@ -6,7 +6,12 @@ import { PosterBadges } from '@/components/ui/PosterBadges';
 import { PosterCaption } from '@/components/ui/PosterCaption';
 import { PosterImage } from '@/components/ui/PosterImage';
 import { colors } from '@/constants/colors';
-import { listTypography, type ListTextSize, type PosterLabels } from '@/lib/displayPreferences';
+import {
+  listTypography,
+  type ListSpacing,
+  type ListTextSize,
+  type PosterLabels,
+} from '@/lib/displayPreferences';
 import { LIBRARY_STATUSES } from '@/lib/libraryFilters';
 import { captionCharsPerLine } from '@/lib/text';
 import { createAppStyles } from '@/lib/typography';
@@ -122,6 +127,7 @@ export function LibraryRow({
   onCategoryMove,
   onMove,
   textSize,
+  spacing = 'standard',
   contained = false,
   pairHeight,
   onTitleLines,
@@ -131,13 +137,14 @@ export function LibraryRow({
   rank: number;
   ranked: boolean;
   textSize: ListTextSize;
+  spacing?: ListSpacing;
   contained?: boolean;
   /** Two columns: the height shared with the row beside it (see `twoColumnPairHeight`). */
   pairHeight?: number;
   /** Two columns: reports how many lines the title takes (see `useTitleLines`). */
   onTitleLines?: (key: string, lines: number) => void;
 } & ReorderProps) {
-  const typography = listTypography(textSize);
+  const typography = listTypography(textSize, spacing);
   const text = { fontSize: typography.fontSize, lineHeight: typography.lineHeight };
   const rating =
     item.rating !== undefined ? (
@@ -165,7 +172,7 @@ export function LibraryRow({
       style={[
         s.row,
         { minHeight: typography.minHeight },
-        contained && s.rowContained,
+        contained && [s.rowContained, { paddingVertical: typography.padding }],
         // Two columns: the pair beside each other share a height, so their meta lines
         // (pinned to the bottom) line up.
         contained && pairHeight !== undefined && { minHeight: pairHeight },
@@ -223,8 +230,9 @@ export function twoColumnPairHeight(
   measured?: ReadonlyMap<string, number>,
   /** Ranked rows give up the rank column's width to the number. */
   ranked = true,
+  spacing: ListSpacing = 'standard',
 ) {
-  const typography = listTypography(textSize);
+  const typography = listTypography(textSize, spacing);
   const start = index - (index % 2);
   const pair = items.slice(start, start + 2);
   const titleWidth = Math.max(
@@ -242,7 +250,7 @@ export function twoColumnPairHeight(
     ),
   );
   const meta = pair.some((entry) => entry.rating !== undefined);
-  return 16 + typography.lineHeight * (lines + (meta ? 1 : 0)) + (meta ? 2 : 0);
+  return typography.padding * 2 + typography.lineHeight * (lines + (meta ? 1 : 0)) + (meta ? 2 : 0);
 }
 
 /** A measurement holds for one layout: ranked rows have less room, and text size changes it. */
@@ -272,6 +280,7 @@ export function AlsoWatchingCard({
   item,
   view,
   textSize,
+  spacing,
   compact,
   contained,
   pairHeight,
@@ -281,6 +290,7 @@ export function AlsoWatchingCard({
   item: CardItem;
   view: 'list' | 'posters';
   textSize: ListTextSize;
+  spacing?: ListSpacing;
   compact: boolean;
   contained: boolean;
   labels?: PosterLabels;
@@ -304,6 +314,7 @@ export function AlsoWatchingCard({
       ranked={false}
       disabled
       textSize={textSize}
+      spacing={spacing}
       contained={contained}
       pairHeight={pairHeight}
       onTitleLines={onTitleLines}
@@ -342,7 +353,7 @@ const s = createAppStyles(
       overflow: 'hidden',
     },
     rowPressed: { backgroundColor: colors.surface },
-    rowContained: { flex: 1, width: '100%', paddingVertical: 8, alignItems: 'flex-start' },
+    rowContained: { flex: 1, width: '100%', alignItems: 'flex-start' },
     rowRank: {
       color: colors.muted,
       fontSize: 16,

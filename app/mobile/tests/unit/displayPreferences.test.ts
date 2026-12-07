@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gridMetrics } from '../../src/lib/displayPreferences';
+import { gridMetrics, listTypography } from '../../src/lib/displayPreferences';
 
 describe('display preferences', () => {
   it('fits every grid row on any screen width and density', () => {
@@ -15,6 +15,23 @@ describe('display preferences', () => {
           expect(px(width) - rowPixels).toBeLessThan(columns + 1);
         }
       }
+    }
+  });
+
+  it('spaces list rows closer or further apart, keeping standard rows as they were', () => {
+    expect(listTypography('small').minHeight).toBe(44);
+    expect(listTypography('medium').minHeight).toBe(44);
+    expect(listTypography('large').minHeight).toBe(52);
+    for (const size of ['small', 'medium', 'large'] as const) {
+      const compact = listTypography(size, 'compact');
+      const standard = listTypography(size, 'standard');
+      const relaxed = listTypography(size, 'relaxed');
+      expect(compact.minHeight).toBeLessThan(standard.minHeight);
+      expect(relaxed.minHeight).toBeGreaterThan(standard.minHeight);
+      // Compact rows still leave room around the title's line.
+      expect(compact.minHeight).toBeGreaterThan(compact.lineHeight);
+      expect(compact.padding).toBeLessThan(standard.padding);
+      expect(relaxed.padding).toBeGreaterThan(standard.padding);
     }
   });
 });

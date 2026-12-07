@@ -7,6 +7,8 @@ const view = v.union(v.literal('list'), v.literal('posters'));
 const gridColumns = v.union(v.literal(3), v.literal(4), v.literal(5));
 const listTextSize = v.union(v.literal('small'), v.literal('medium'), v.literal('large'));
 const listColumns = v.union(v.literal(1), v.literal(2));
+/** The room between titles in the list view. */
+const listSpacing = v.union(v.literal('compact'), v.literal('standard'), v.literal('relaxed'));
 /** Where a poster's rank goes: before its title, on the artwork, or nowhere (no captions). */
 const posterLabels = v.union(v.literal('beside'), v.literal('onPoster'), v.literal('hidden'));
 const defaults = {
@@ -14,6 +16,7 @@ const defaults = {
   gridColumns: 3 as const,
   listTextSize: 'medium' as const,
   listColumns: 1 as const,
+  listSpacing: 'standard' as const,
   posterLabels: 'beside' as const,
   activityRatings: true,
   activityWatching: true,
@@ -97,6 +100,7 @@ export const getSettings = query({
     gridColumns,
     listTextSize,
     listColumns,
+    listSpacing,
     posterLabels,
     activityRatings: v.boolean(),
     activityWatching: v.boolean(),
@@ -120,6 +124,7 @@ export const setSettings = mutation({
     gridColumns: v.optional(gridColumns),
     listTextSize: v.optional(listTextSize),
     listColumns: v.optional(listColumns),
+    listSpacing: v.optional(listSpacing),
     posterLabels: v.optional(posterLabels),
     activityRatings: v.optional(v.boolean()),
     activityWatching: v.optional(v.boolean()),

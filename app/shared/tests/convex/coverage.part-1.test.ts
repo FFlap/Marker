@@ -37,6 +37,7 @@ describe('settings and ordering', () => {
       gridColumns: 3,
       listTextSize: 'medium',
       listColumns: 1,
+      listSpacing: 'standard',
       posterLabels: 'beside',
     });
     await asUser.mutation(api.settings.setSettings, {
@@ -44,6 +45,7 @@ describe('settings and ordering', () => {
       gridColumns: 5,
       listTextSize: 'large',
       listColumns: 2,
+      listSpacing: 'compact',
       posterLabels: 'hidden',
     });
     expect(await asUser.query(api.settings.getSettings, {})).toMatchObject({
@@ -51,6 +53,7 @@ describe('settings and ordering', () => {
       gridColumns: 5,
       listTextSize: 'large',
       listColumns: 2,
+      listSpacing: 'compact',
       posterLabels: 'hidden',
     });
     await asUser.mutation(api.settings.setSettings, { gridColumns: 4 });
@@ -59,6 +62,7 @@ describe('settings and ordering', () => {
       gridColumns: 4,
       listTextSize: 'large',
       listColumns: 2,
+      listSpacing: 'compact',
       posterLabels: 'hidden',
     });
   });

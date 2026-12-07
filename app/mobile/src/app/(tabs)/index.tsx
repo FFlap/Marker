@@ -103,6 +103,7 @@ function LibraryLoadingScreen({ controls }: { controls: LibraryFilterControls })
           columns={cachedSettings?.gridColumns}
           listColumns={cachedSettings?.listColumns}
           textSize={cachedSettings?.listTextSize}
+          spacing={cachedSettings?.listSpacing}
         />
       </ScrollView>
       <AddFab
@@ -130,6 +131,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
   const { gridColumns, updateGridColumns } = useGridColumns(settings?.gridColumns);
   const listColumns = settings?.listColumns ?? DEFAULT_DISPLAY_PREFERENCES.listColumns;
   const listTextSize = settings?.listTextSize ?? DEFAULT_DISPLAY_PREFERENCES.listTextSize;
+  const listSpacing = settings?.listSpacing ?? DEFAULT_DISPLAY_PREFERENCES.listSpacing;
   const posterLabels = settings?.posterLabels ?? DEFAULT_DISPLAY_PREFERENCES.posterLabels;
   const today = useLocalToday();
   const automaticAiring = settings?.airingInWatching !== false;
@@ -145,7 +147,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
   );
   const { fontScale, width: windowWidth } = useWindowDimensions();
   const listCellWidth = gridMetrics(Math.min(windowWidth, 880) - 40, 2, PixelRatio.get()).itemWidth;
-  const typography = listTypography(listTextSize);
+  const typography = listTypography(listTextSize, listSpacing);
   // Window only unscaled rows. Accessibility scaling can wrap the fixed-width
   // rating, so those rows must retain their natural measured height.
   const rowHeight = Math.max(
@@ -366,6 +368,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
             columns={gridColumns}
             listColumns={listColumns}
             textSize={listTextSize}
+            spacing={listSpacing}
           />
         ) : (
           <PinchDensity
@@ -454,6 +457,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
                             item={item}
                             view={view}
                             textSize={listTextSize}
+                            spacing={listSpacing}
                             compact={gridColumns === 5}
                             labels={posterLabels}
                             contained={listColumns === 2}
@@ -466,6 +470,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
                                     listTextSize,
                                     titleLines.measured,
                                     false,
+                                    listSpacing,
                                   )
                                 : undefined
                             }
@@ -510,6 +515,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
                         return (
                           <Card
                             textSize={listTextSize}
+                            spacing={listSpacing}
                             contained={listColumns === 2}
                             pairHeight={
                               view === 'list' && listColumns === 2
@@ -520,6 +526,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
                                     listTextSize,
                                     titleLines.measured,
                                     status === 'watched',
+                                    listSpacing,
                                   )
                                 : undefined
                             }
@@ -581,6 +588,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
               ranked={nativeDrag.status === 'watched'}
               disabled
               textSize={listTextSize}
+              spacing={listSpacing}
               contained={listColumns === 2}
               onMove={() => undefined}
             />

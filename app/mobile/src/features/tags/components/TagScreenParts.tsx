@@ -4,7 +4,7 @@ import { NativePressable } from '@/components/ui/NativePressable';
 import { Radio } from '@/components/ui/primitives';
 import { LibraryPageSkeleton } from '@/components/PageSkeletons';
 import { LibraryPosterCard, LibraryRow } from '@/features/library/components/LibraryItemCards';
-import type { ListTextSize, PosterLabels } from '@/lib/displayPreferences';
+import type { ListSpacing, ListTextSize, PosterLabels } from '@/lib/displayPreferences';
 import type { LibraryItem, Status } from '@/types';
 import { tagDetailStyles as s } from '../screens/TagDetailScreen.styles';
 
@@ -87,6 +87,7 @@ export function TagRow({
   ranked,
   disabled,
   textSize,
+  spacing,
   contained = false,
   pairHeight,
   onTitleLines,
@@ -98,6 +99,7 @@ export function TagRow({
   ranked: boolean;
   disabled: boolean;
   textSize: ListTextSize;
+  spacing?: ListSpacing;
   contained?: boolean;
   pairHeight?: number;
   onTitleLines?: (id: string, lines: number) => void;
@@ -112,6 +114,7 @@ export function TagRow({
       ranked={ranked}
       disabled={disabled}
       textSize={textSize}
+      spacing={spacing}
       contained={contained}
       onCategoryMove={onCategoryMove}
     />

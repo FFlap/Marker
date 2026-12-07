@@ -15,6 +15,7 @@ import {
   listTypography,
   type GridColumns,
   type ListColumns,
+  type ListSpacing,
   type ListTextSize,
   type PosterLabels,
 } from '@/lib/displayPreferences';
@@ -47,6 +48,7 @@ const SAMPLE: CardItem[] = [
 export function LayoutPreview({
   view,
   textSize,
+  spacing = 'standard',
   listColumns,
   gridColumns,
   labels = 'beside',
@@ -55,6 +57,7 @@ export function LayoutPreview({
 }: {
   view: 'list' | 'posters';
   textSize: ListTextSize;
+  spacing?: ListSpacing;
   listColumns: ListColumns;
   gridColumns: GridColumns;
   labels?: PosterLabels;
@@ -71,8 +74,9 @@ export function LayoutPreview({
   const { gap, itemWidth } = gridMetrics(width, columns, PixelRatio.get());
   // A fixed-height window into the library: settings change what fills it, never its
   // height, so the controls below stay put while a slider is dragged.
-  const shown = source.slice(0, view === 'posters' ? gridColumns * 2 : listColumns === 2 ? 8 : 6);
-  const typography = listTypography(textSize);
+  // Enough list rows to fill the window at the smallest text and spacing.
+  const shown = source.slice(0, view === 'posters' ? gridColumns * 2 : 8);
+  const typography = listTypography(textSize, spacing);
   // Fixed for the screen width and layout (never moved by a slider), and tall enough that the
   // first row of the biggest posters (three per row) shows with its captions above the fade.
   const largestRow = width > 0 ? gridMetrics(width, 3, PixelRatio.get()).itemWidth * 1.5 + 38 : 0;
@@ -122,6 +126,7 @@ export function LayoutPreview({
                     ranked
                     disabled
                     textSize={textSize}
+                    spacing={spacing}
                     contained={listColumns === 2}
                     pairHeight={
                       listColumns === 2
@@ -131,6 +136,8 @@ export function LayoutPreview({
                             itemWidth,
                             textSize,
                             titleLines.measured,
+                            true,
+                            spacing,
                           )
                         : undefined
                     }
