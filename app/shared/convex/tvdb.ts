@@ -145,6 +145,27 @@ export const getCharacterArtwork = internalAction({
     ),
 });
 
+/** TVDB's credited people for one episode, as cast; character artwork kept where listed. */
+export function mapEpisodeCharacters(data: Json) {
+  return records(data.characters)
+    .filter((person) => /^(actor|guest star)$/i.test(text(person.peopleType) ?? ''))
+    .flatMap((person) => {
+      const character = text(person.name)?.trim() ?? '';
+      const name = text(person.personName)?.trim();
+      if (!name) return [];
+      const artwork = mapCharacterArtwork({ characters: [person] })[0];
+      return [{ name, character, ...(artwork && { characterImageUrl: artwork.imageUrl }) }];
+    });
+}
+
+/** The cast TVDB lists for one episode, by its TVDB episode id. */
+export const loadTvdbEpisodeCast = (ctx: TvdbRequestCtx, episodeId: number) =>
+  runTvdbEffect(
+    requestEffect(ctx, `/episodes/${episodeId}/extended`, true).pipe(
+      Effect.map((payload) => mapEpisodeCharacters(record(payload.data))),
+    ),
+  );
+
 class TvdbNotFoundError extends Schema.TaggedError<TvdbNotFoundError>()('TvdbNotFoundError', {
   message: Schema.String,
 }) {}

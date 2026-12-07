@@ -23,6 +23,7 @@ import type * as characterArtwork from "../characterArtwork.js";
 import type * as clerkAuth from "../clerkAuth.js";
 import type * as crons from "../crons.js";
 import type * as episodeAvailability from "../episodeAvailability.js";
+import type * as episodeCast from "../episodeCast.js";
 import type * as episodeHub from "../episodeHub.js";
 import type * as episodeProjectionRepair from "../episodeProjectionRepair.js";
 import type * as episodeSummaries from "../episodeSummaries.js";
@@ -101,6 +102,7 @@ declare const fullApi: ApiFromModules<{
   clerkAuth: typeof clerkAuth;
   crons: typeof crons;
   episodeAvailability: typeof episodeAvailability;
+  episodeCast: typeof episodeCast;
   episodeHub: typeof episodeHub;
   episodeProjectionRepair: typeof episodeProjectionRepair;
   episodeSummaries: typeof episodeSummaries;

@@ -41,6 +41,7 @@ const kindForKey = (key: string): Exclude<SnapshotKind, 'truncated'> => {
   if (key.startsWith('calendar:movie:')) return 'calendarMovie';
   if (key.startsWith('calendar:tv:v2:')) return 'calendarTvSchedule';
   if (key.startsWith('calendar:season:')) return 'calendarSeason';
+  if (key.startsWith('episode-cast:')) return 'episodeCast';
   throw new Error('Unknown provider snapshot key');
 };
 

@@ -117,5 +117,6 @@ export const providerSnapshotEntryValidator = v.union(
   v.object({ kind: v.literal('calendarMovie'), value: calendarMovie }),
   v.object({ kind: v.literal('calendarTvSchedule'), value: calendarTvSchedule }),
   v.object({ kind: v.literal('calendarSeason'), value: calendarSeason }),
+  v.object({ kind: v.literal('episodeCast'), value: v.array(castMember) }),
   v.object({ kind: v.literal('truncated'), value: truncated }),
 );
