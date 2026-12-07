@@ -168,7 +168,21 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
   if (motionReduced && toolbarHidden) setToolbarHidden(false);
   const [scrollY] = useState(() => new Animated.Value(0));
   const toolbarY = useMemo(
-    () => Animated.multiply(Animated.diffClamp(scrollY, 0, TOOLBAR_HEIGHT), -1),
+    () =>
+      Animated.multiply(
+        Animated.diffClamp(
+          // iOS bounces past the top: coming back from there isn't a scroll down, so the
+          // toolbar and Add button stay shown, as their touch handling assumes.
+          scrollY.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, 1],
+            extrapolateLeft: 'clamp',
+          }),
+          0,
+          TOOLBAR_HEIGHT,
+        ),
+        -1,
+      ),
     [scrollY],
   );
   const [drawerHandle, setDrawerHandle] = useState<AppDrawerHandle | null>(null);
@@ -580,6 +594,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
         accessibilityHint="Opens title search"
         bottom={MOBILE_NAV_HEIGHT + 16}
         disabled={!libraryReady}
+        hidden={!motionReduced && toolbarHidden}
         onPress={() => router.push('/add')}
         style={
           motionReduced

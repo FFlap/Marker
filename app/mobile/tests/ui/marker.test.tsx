@@ -437,7 +437,7 @@ describe('Marker library', () => {
     }
   });
 
-  it('disables the hidden toolbar while scrolled away from the top', async () => {
+  it('disables the hidden toolbar and Add button while scrolled away from the top', async () => {
     const q = await view();
     const scroll = q.getByTestId('library-scroll');
     await act(async () => {
@@ -445,11 +445,18 @@ describe('Marker library', () => {
       await Promise.resolve();
     });
     expect(q.getByTestId('library-toolbar-motion').props.pointerEvents).toBe('none');
+    // Faded out, it takes no touches and screen readers skip it.
+    expect(q.getByTestId('library-add', { includeHiddenElements: true }).props.pointerEvents).toBe(
+      'none',
+    );
+    expect(q.queryByRole('button', { name: 'Add title' })).toBeNull();
     await act(async () => {
       fireEvent.scroll(scroll, { nativeEvent: { contentOffset: { y: 0 } } });
       await Promise.resolve();
     });
     expect(q.getByTestId('library-toolbar-motion').props.pointerEvents).toBe('auto');
+    expect(q.getByTestId('library-add').props.pointerEvents).toBe('auto');
+    expect(q.getByRole('button', { name: 'Add title' })).toBeTruthy();
   });
 
   it.each([

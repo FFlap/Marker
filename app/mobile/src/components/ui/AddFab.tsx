@@ -14,6 +14,7 @@ export function AddFab({
   accessibilityHint,
   onPress,
   disabled = false,
+  hidden = false,
   bottom,
   style,
   testID,
@@ -22,6 +23,8 @@ export function AddFab({
   accessibilityHint?: string;
   onPress: () => void;
   disabled?: boolean;
+  /** Faded out by `style`: it then takes no touches and screen readers skip it. */
+  hidden?: boolean;
   /** Distance from the bottom of the screen, above any bottom navigation. */
   bottom: number;
   /** Animated styles, such as hiding with a toolbar while scrolling. */
@@ -29,7 +32,13 @@ export function AddFab({
   testID?: string;
 }) {
   return (
-    <Animated.View testID={testID} style={[s.shell, { bottom }, style]}>
+    <Animated.View
+      testID={testID}
+      pointerEvents={hidden ? 'none' : 'auto'}
+      accessibilityElementsHidden={hidden}
+      importantForAccessibility={hidden ? 'no-hide-descendants' : 'auto'}
+      style={[s.shell, { bottom }, style]}
+    >
       <NativePressable
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
