@@ -16,7 +16,6 @@ import { EpisodeDetailSkeleton } from '@/components/PageSkeletons';
 import { ScreenErrorBoundary } from '@/components/ScreenErrorBoundary';
 import { ScreenView } from '@/components/ScreenLayout';
 import { EmptyState } from '@/components/ui/primitives';
-import { TagList } from '@/components/ui/TagList';
 import { colors } from '@/constants/colors';
 import { radius, typeRamp } from '@/constants/theme';
 import { CastSection } from '@/features/title/components/CastSection';
@@ -29,6 +28,7 @@ import {
   episodeTagSuggestions,
 } from '@/features/title/components/EpisodeEntrySheet';
 import { SectionHeader } from '@/features/title/components/SectionHeader';
+import { EntrySummary } from '@/features/title/components/EntrySummary';
 import { useEpisodeEditor } from '@/features/title/hooks/useEpisodeEditor';
 import { libraryItemScreenStyles as s } from '@/features/title/screens/LibraryItemScreen.styles';
 import { useLocalToday } from '@/hooks/use-local-today';
@@ -201,39 +201,13 @@ function EpisodeRoute({
         {overview ? <ExpandableOverview key={overview} text={overview} style={s.overview} /> : null}
 
         <SectionHeader title="Your entry" />
-        <View style={[s.entry, !ready && e.waiting]}>
-          <View style={s.entrySummary}>
-            <View style={s.entryStat}>
-              <Text style={s.entryLabel}>Status</Text>
-              <Text style={[s.entryValue, !watched && s.entryValueEmpty]}>
-                {watched ? 'Watched' : 'None'}
-              </Text>
-            </View>
-            <View style={s.entryStat}>
-              <Text style={s.entryLabel}>Rating</Text>
-              <Text style={[s.entryValue, draft.rating === undefined && s.entryValueEmpty]}>
-                {draft.rating === undefined ? 'None' : `★ ${draft.rating.toFixed(1)}`}
-              </Text>
-            </View>
-            <View style={s.entryStat}>
-              <Text style={s.entryLabel}>Times watched</Text>
-              {/* Unwatched, the count is simply 0, quiet like the empty values beside it. */}
-              <Text style={[s.entryValue, !watched && s.entryValueEmpty]}>
-                {watched ? draft.timesWatched : 0}
-              </Text>
-            </View>
-          </View>
-          <View>
-            <Text style={s.entryLabel}>Tags</Text>
-            {draft.tags.length ? (
-              <View style={s.entryTagList}>
-                <TagList tags={draft.tags} />
-              </View>
-            ) : (
-              <Text style={[s.entryValue, s.entryValueEmpty]}>None</Text>
-            )}
-          </View>
-        </View>
+        <EntrySummary
+          style={!ready && e.waiting}
+          status={watched ? 'Watched' : undefined}
+          rating={draft.rating}
+          timesWatched={watched ? draft.timesWatched : 0}
+          tags={draft.tags}
+        />
 
         <CastSection members={castForDisplay(cast ?? [], genres)} loading={cast === undefined} />
       </ScrollView>

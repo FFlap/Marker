@@ -28,6 +28,7 @@ import { SeasonPicker } from '@/components/SeasonPicker';
 import { availableSeasons as getAvailableSeasons } from '@/features/title/seasons';
 import { SeasonProgress } from '@/features/title/components/SeasonProgress';
 import { SectionHeader } from '@/features/title/components/SectionHeader';
+import { EntrySummary } from '@/features/title/components/EntrySummary';
 import {
   EntryActionBar,
   useEntryActionBarLayout,
@@ -449,43 +450,19 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
               <Text style={s.metadataHint}>Couldn’t update. Pull to retry.</Text>
             )}
             <SectionHeader title="Your entry" />
-            <View style={s.entry}>
-              <View style={s.entrySummary}>
-                <View style={s.entryStat}>
-                  <Text style={s.entryLabel}>Status</Text>
-                  <Text style={s.entryValue}>
-                    {LIBRARY_STATUSES.find(([status]) => status === item.status)?.[1]}
-                  </Text>
-                  {/* Listed under Watching too, as the library shows it. */}
-                  {isAlsoWatching(item, settings?.airingInWatching !== false, today) && (
-                    <Text style={s.entryNote}>Also in Watching</Text>
-                  )}
-                </View>
-                <View style={s.entryStat}>
-                  <Text style={s.entryLabel}>Rating</Text>
-                  <Text style={[s.entryValue, item.rating === undefined && s.entryValueEmpty]}>
-                    {item.rating === undefined ? 'None' : `★ ${item.rating.toFixed(1)}`}
-                  </Text>
-                </View>
-                <View style={s.entryStat}>
-                  <Text style={s.entryLabel}>Times watched</Text>
-                  <Text style={s.entryValue}>{item.timesWatched}</Text>
-                </View>
-              </View>
-              <View>
-                <Text style={s.entryLabel}>Tags</Text>
-                {item.tags.length ? (
-                  <View style={s.entryTagList}>
-                    <TagList
-                      tags={item.tags}
-                      onPress={(tag) => router.push({ pathname: '/tags/[tag]', params: { tag } })}
-                    />
-                  </View>
-                ) : (
-                  <Text style={[s.entryValue, s.entryValueEmpty]}>None</Text>
-                )}
-              </View>
-            </View>
+            <EntrySummary
+              status={LIBRARY_STATUSES.find(([status]) => status === item.status)?.[1]}
+              // Listed under Watching too, as the library shows it.
+              statusNote={
+                isAlsoWatching(item, settings?.airingInWatching !== false, today)
+                  ? 'Also in Watching'
+                  : undefined
+              }
+              rating={item.rating}
+              timesWatched={item.timesWatched}
+              tags={item.tags}
+              onTagPress={(tag) => router.push({ pathname: '/tags/[tag]', params: { tag } })}
+            />
             <LibraryEntryDrawer
               open={entryOpen}
               onOpenChange={setEntryOpen}
