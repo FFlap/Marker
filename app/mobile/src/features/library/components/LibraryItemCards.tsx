@@ -123,7 +123,6 @@ export function LibraryPosterCard({
 
 export function LibraryRow({
   item,
-  isActive,
   rank,
   ranked,
   disabled,
@@ -136,7 +135,6 @@ export function LibraryRow({
   onTitleLines,
 }: {
   item: CardItem;
-  isActive?: boolean;
   rank: number;
   ranked: boolean;
   textSize: ListTextSize;
@@ -179,7 +177,6 @@ export function LibraryRow({
         // Two columns: the pair beside each other share a height, so their meta lines
         // (pinned to the bottom) line up.
         contained && pairHeight !== undefined && { minHeight: pairHeight },
-        isActive && s.dragActive,
       ]}
       pressedStyle={s.rowPressed}
     >
@@ -415,14 +412,6 @@ const s = createAppStyles(
       flexShrink: 0,
     },
     ratingStar: { color: colors.muted },
-    dragActive: {
-      backgroundColor: colors.elevated,
-      borderWidth: 1,
-      borderColor: colors.text,
-      borderRadius: 10,
-      opacity: 0.96,
-      zIndex: 2,
-    },
   },
   [
     'cardTitle',
