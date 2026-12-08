@@ -1,76 +1,9 @@
-import type { ComponentType } from 'react';
-import { Text, View } from 'react-native';
-import type { LucideProps } from 'lucide-react-native';
-import { NativePressable } from '@/components/ui/NativePressable';
-import { colors } from '@/constants/colors';
-import { typeRamp } from '@/constants/theme';
-import { createAppStyles } from '@/lib/typography';
+import { StyleSheet } from 'react-native';
+import { SectionHeading } from '@/components/ui/primitives';
 
-type InlineActionProps = {
-  label: string;
-  icon: ComponentType<LucideProps>;
-  onPress: () => void;
-  disabled?: boolean;
-  accessibilityLabel?: string;
-};
-
-export function InlineAction({
-  label,
-  icon: Icon,
-  onPress,
-  disabled = false,
-  accessibilityLabel,
-}: InlineActionProps) {
-  return (
-    <NativePressable
-      accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-      onPress={onPress}
-      style={[styles.action, disabled && styles.disabled]}
-      pressedStyle={styles.pressed}
-    >
-      <Icon size={14} color={colors.text} strokeWidth={2} />
-      <Text style={styles.actionText}>{label}</Text>
-    </NativePressable>
-  );
-}
-
+/** A title page's section heading: the shared heading, spaced for the page's sections. */
 export function SectionHeader({ title }: { title: string }) {
-  return (
-    <View style={styles.header}>
-      <Text accessibilityRole="header" style={styles.title}>
-        {title}
-      </Text>
-    </View>
-  );
+  return <SectionHeading title={title} style={styles.header} />;
 }
 
-const styles = createAppStyles(
-  {
-    header: {
-      minHeight: 28,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      gap: 16,
-      marginTop: 32,
-      marginBottom: 14,
-    },
-    title: { ...typeRamp.sectionTitle },
-    // A plain text action: no pill behind it.
-    action: {
-      height: 34,
-      alignSelf: 'flex-start',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 6,
-    },
-    actionText: { color: colors.text, fontSize: 14, fontWeight: '600' },
-    disabled: { opacity: 0.4 },
-    pressed: { opacity: 0.6 },
-  },
-  ['title', 'actionText'] as const,
-);
+const styles = StyleSheet.create({ header: { minHeight: 28, marginTop: 32, marginBottom: 14 } });

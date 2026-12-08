@@ -4,10 +4,10 @@ import Check from 'lucide-react-native/icons/check';
 import Clock3 from 'lucide-react-native/icons/clock-3';
 import EyeOff from 'lucide-react-native/icons/eye-off';
 import { SkeletonShimmer } from '@/components/SkeletonShimmer';
+import { NativePressable } from '@/components/ui/NativePressable';
 import { colors } from '@/constants/colors';
 import { typeRamp } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
-import { InlineAction } from './SectionHeader';
 
 export function SeasonHeaderRow({ picker, action }: { picker: ReactNode; action?: ReactNode }) {
   return (
@@ -101,18 +101,29 @@ export function SeasonProgress({
             accessibilityElementsHidden={!ready}
             importantForAccessibility={ready ? 'auto' : 'no-hide-descendants'}
           >
-            <InlineAction
-              label={
-                complete
+            {/* A plain text action: no pill behind it. */}
+            <NativePressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: disabled || !ready }}
+              disabled={disabled || !ready}
+              hitSlop={6}
+              onPress={onToggle}
+              style={[styles.action, (disabled || !ready) && styles.actionDisabled]}
+              pressedStyle={styles.actionPressed}
+            >
+              {complete ? (
+                <EyeOff size={14} color={colors.text} strokeWidth={2} />
+              ) : (
+                <Check size={14} color={colors.text} strokeWidth={2} />
+              )}
+              <Text style={styles.actionText}>
+                {complete
                   ? 'Mark season unwatched'
                   : ongoing
                     ? 'Mark aired episodes watched'
-                    : 'Mark season watched'
-              }
-              icon={complete ? EyeOff : Check}
-              disabled={disabled || !ready}
-              onPress={onToggle}
-            />
+                    : 'Mark season watched'}
+              </Text>
+            </NativePressable>
           </View>
         )}
       </View>
@@ -145,6 +156,10 @@ const styles = createAppStyles(
     status: { height: 34, flexDirection: 'row', alignItems: 'center', gap: 6 },
     statusText: { ...typeRamp.meta },
     waiting: { opacity: 0 },
+    action: { height: 34, flexDirection: 'row', alignItems: 'center', gap: 6 },
+    actionText: { color: colors.text, fontSize: 14, fontWeight: '600' },
+    actionDisabled: { opacity: 0.4 },
+    actionPressed: { opacity: 0.6 },
     count: { color: colors.muted, fontSize: 13, fontVariant: ['tabular-nums'] },
     countStrong: { color: colors.text, fontWeight: '600' },
     countSkeleton: {
@@ -156,5 +171,5 @@ const styles = createAppStyles(
       backgroundColor: colors.surface,
     },
   },
-  ['count', 'countStrong', 'statusText'] as const,
+  ['count', 'countStrong', 'statusText', 'actionText'] as const,
 );
