@@ -98,9 +98,7 @@ function Episodes() {
   // Episodes ticked watched, newest last; the open one is in its sheet for a rating or tags.
   // Closed sheets stay mounted a while, so a save made as one closes can still report a failure.
   const [ticked, setTicked] = useState<{ episode: EpisodeHubItem; open: boolean }[]>([]);
-  const episodeMutationQueues = useRef(
-    new Map<string, { state: 'queued'; completion: Promise<unknown> }>(),
-  );
+  const episodeMutationQueues = useRef(new Map<string, Promise<void>>());
   const favoriteTags = useMemo(
     () =>
       [
@@ -147,11 +145,11 @@ function Episodes() {
   const updateEpisode = async (
     episode: EpisodeHubItem,
     patch: { watched: boolean },
-    handlers: { success?: () => void; failure?: () => void } = {},
+    onSuccess?: () => void,
   ) => {
-    const key = `${episode.itemId}:${episode.season}:${episode.episode}`;
+    const key = tickKey(episode);
     setPending((current) => new Set(current).add(key));
-    const previous = episodeMutationQueues.current.get(key)?.completion ?? Promise.resolve();
+    const previous = episodeMutationQueues.current.get(key) ?? Promise.resolve();
     const request = runOperation.write(
       Effect.promise(() => previous.catch(() => undefined)).pipe(
         Effect.andThen(
@@ -173,13 +171,10 @@ function Episodes() {
         ),
       ),
       {
-        success: handlers.success,
-        failure: () => {
-          handlers.failure?.();
-          toast.show('Couldn’t update this episode');
-        },
+        success: onSuccess,
+        failure: () => toast.show('Couldn’t update this episode'),
         settled: () => {
-          if (episodeMutationQueues.current.get(key)?.completion === request) {
+          if (episodeMutationQueues.current.get(key) === request) {
             episodeMutationQueues.current.delete(key);
             setPending((current) => {
               const next = new Set(current);
@@ -190,7 +185,7 @@ function Episodes() {
         },
       },
     );
-    episodeMutationQueues.current.set(key, { state: 'queued', completion: request });
+    episodeMutationQueues.current.set(key, request);
     await request;
   };
 
@@ -200,54 +195,44 @@ function Episodes() {
   // switch undoes the tick.
   const undoBatch = useRef<EpisodeHubItem[]>([]);
   const markWatched = (episode: EpisodeHubItem) =>
-    void updateEpisode(
-      episode,
-      { watched: true },
-      {
-        success: () => {
-          if (settings?.rateOnWatch !== false) {
-            // An open sheet keeps its episode: a second tick saved meanwhile doesn't take it over.
-            setTicked((current) =>
-              current.some((entry) => entry.open)
-                ? current
-                : [
-                    ...current
-                      .filter((entry) => tickKey(entry.episode) !== tickKey(episode))
-                      .slice(1 - KEPT_SHEETS),
-                    { episode, open: true },
-                  ],
-            );
-            return;
-          }
-          const batch = undoBatch.current;
-          batch.push(episode);
-          const ticked = [...batch];
-          toast.show(
-            ticked.length === 1
-              ? `${episode.title} · S${episode.season} E${episode.episode} marked watched`
-              : `${ticked.length} episodes marked watched`,
-            {
-              key: 'episode-undo',
-              onHide: () => {
-                if (undoBatch.current === batch) undoBatch.current = [];
-              },
-              action: {
-                label: 'Undo',
-                onPress: () => {
-                  for (const entry of ticked) void updateEpisode(entry, { watched: false });
-                },
-              },
+    void updateEpisode(episode, { watched: true }, () => {
+      if (settings?.rateOnWatch !== false) {
+        // An open sheet keeps its episode: a second tick saved meanwhile doesn't take it over.
+        setTicked((current) =>
+          current.some((entry) => entry.open)
+            ? current
+            : [
+                ...current
+                  .filter((entry) => tickKey(entry.episode) !== tickKey(episode))
+                  .slice(1 - KEPT_SHEETS),
+                { episode, open: true },
+              ],
+        );
+        return;
+      }
+      const batch = undoBatch.current;
+      batch.push(episode);
+      const ticked = [...batch];
+      toast.show(
+        ticked.length === 1
+          ? `${episode.title} · S${episode.season} E${episode.episode} marked watched`
+          : `${ticked.length} episodes marked watched`,
+        {
+          key: 'episode-undo',
+          onHide: () => {
+            if (undoBatch.current === batch) undoBatch.current = [];
+          },
+          action: {
+            label: 'Undo',
+            onPress: () => {
+              for (const entry of ticked) void updateEpisode(entry, { watched: false });
             },
-          );
+          },
         },
-      },
-    );
+      );
+    });
 
   const { height: windowHeight } = useWindowDimensions();
-  const selectTab = (value: 'watching' | 'favorites') => {
-    if (value === tab) return;
-    setTab(value);
-  };
 
   return (
     <ScreenView style={s.root}>
@@ -287,7 +272,7 @@ function Episodes() {
           <UnderlineTabs
             tabs={EPISODE_TABS}
             value={tab}
-            onChange={selectTab}
+            onChange={setTab}
             position={pagerPosition}
           />
         </View>
@@ -297,14 +282,14 @@ function Episodes() {
           gutter={20}
           position={pagerPosition}
           index={tab === 'watching' ? 0 : 1}
-          onIndexChange={(index) => selectTab(index === 0 ? 'watching' : 'favorites')}
+          onIndexChange={(index) => setTab(index === 0 ? 'watching' : 'favorites')}
           minHeight={Math.max(360, windowHeight - 260)}
         >
           {(['watching', 'favorites'] as const).map((page) => {
             const list = filteredPages[page];
             const narrowed = narrowedPage(page);
             return (
-              <View key={page} style={s.page}>
+              <View key={page}>
                 {overview === undefined ? (
                   <EpisodePageSkeleton />
                 ) : list.length ? (
@@ -429,7 +414,6 @@ const s = createAppStyles(
       minHeight: '100%',
     },
     tabs: { marginTop: 4, marginBottom: 8, width: '100%' },
-    page: {},
     list: { gap: 2 },
     showTitle: { color: colors.secondary, fontSize: 12, lineHeight: 15, fontWeight: '600' },
     showLine: { flexDirection: 'row', minWidth: 0 },
