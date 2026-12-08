@@ -32,7 +32,7 @@ vi.mock("convex/react", () => ({
   useQuery: (ref: string) => {
     if (ref === "resolvedMetadata.getTitle")
       return { genres: ["Animation"], episodeRunTime: [24] };
-    if (ref === "library.listTagSuggestions") return [];
+    if (ref === "library.listTagSuggestions" || ref === "library.listItems") return [];
     throw new Error(`Unexpected query: ${ref}`);
   },
 }));
@@ -40,7 +40,11 @@ vi.mock("convex/react", () => ({
 vi.mock("@marker/shared/api", () => ({
   api: {
     library: {
-      items: { addItem: "library.addItem", listTagSuggestions: "library.listTagSuggestions" },
+      items: {
+        addItem: "library.addItem",
+        listItems: "library.listItems",
+        listTagSuggestions: "library.listTagSuggestions",
+      },
       seasonWatched: { addItemAndMarkWatched: "library.addItemAndMarkWatched" },
     },
     resolvedMetadata: {
@@ -96,11 +100,10 @@ describe("add title dialog", () => {
     render(<AddTitleDialog><button type="button">Open</button></AddTitleDialog>);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     expect(mocks.touchTitle).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByRole("textbox", { name: "Search TMDB" }), { target: { value: "Arrival" } });
-    fireEvent.click(screen.getByRole("button", { name: "Search" }));
-    fireEvent.click(await screen.findByRole("button", { name: /Arrival/ }));
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search movies and TV" }), { target: { value: "Arrival" } });
+    fireEvent.click(await screen.findByRole("button", { name: /Arrival/ }, { timeout: 3000 }));
     await waitFor(() => expect(mocks.touchTitle).toHaveBeenCalledTimes(1));
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    fireEvent.click(screen.getByRole("button", { name: "Back to results" }));
     fireEvent.click(await screen.findByRole("button", { name: /Arrival/ }));
     await waitFor(() => expect(mocks.touchTitle).toHaveBeenCalledTimes(2));
     expect(mocks.touchTitle).toHaveBeenLastCalledWith({ mediaType: "movie", tmdbId: 1, title: "Arrival" });

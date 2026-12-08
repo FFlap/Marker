@@ -1,3 +1,4 @@
+import { StatusScreen } from "@/components/account-states";
 import {
   createRootRoute,
   createRoute,
@@ -18,6 +19,7 @@ import { TagsPage } from "@/pages/tags";
 import { NotificationsPage } from "@/pages/notifications";
 import { CalendarPage } from "@/pages/calendar";
 import { ItemDetailPage } from "@/pages/item-detail";
+import { EpisodeDetailPage } from "@/pages/episode-detail";
 import { TagDetailPage } from "@/pages/tag-detail";
 import { TitleDetailPage } from "@/pages/title-detail";
 import { PublicTagPage } from "@/pages/public-tag";
@@ -84,9 +86,19 @@ const protectedRoutes = [
   }),
   createRoute({
     getParentRoute: () => protectedLayout,
+    path: "/settings/$section",
+    component: SettingsPage,
+  }),
+  createRoute({
+    getParentRoute: () => protectedLayout,
     path: "/item/$itemId",
     component: ItemDetailPage,
     remountDeps: ({ params }) => params.itemId,
+  }),
+  createRoute({
+    getParentRoute: () => protectedLayout,
+    path: "/item/$itemId/episode/$season/$episode",
+    component: EpisodeDetailPage,
   }),
   createRoute({
     getParentRoute: () => protectedLayout,
@@ -112,8 +124,14 @@ const publicRoutes = [
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/tag/$tag",
-    validateSearch: (search: Record<string, unknown>): { cursor?: string } => ({ cursor: typeof search.cursor === "string" ? search.cursor : undefined }),
-    component: () => <AuthGate><PublicTagPage /></AuthGate>,
+    validateSearch: (search: Record<string, unknown>): { cursor?: string } => ({
+      cursor: typeof search.cursor === "string" ? search.cursor : undefined,
+    }),
+    component: () => (
+      <AuthGate>
+        <PublicTagPage />
+      </AuthGate>
+    ),
   }),
   createRoute({
     getParentRoute: () => rootRoute,
@@ -123,7 +141,9 @@ const publicRoutes = [
   createRoute({
     getParentRoute: () => rootRoute,
     path: "/u/$username/tags/$tag",
-    validateSearch: (search: Record<string, unknown>): { cursor?: string } => ({ cursor: typeof search.cursor === "string" ? search.cursor : undefined }),
+    validateSearch: (search: Record<string, unknown>): { cursor?: string } => ({
+      cursor: typeof search.cursor === "string" ? search.cursor : undefined,
+    }),
     component: PublicUserTagPage,
   }),
 ];
@@ -166,28 +186,12 @@ const routeTree = rootRoute.addChildren([
 export const router = createRouter({
   routeTree,
   defaultPreload: "intent",
-  defaultNotFoundComponent: () => (
-    <main className="grid min-h-screen place-items-center p-6 text-center">
-      <div>
-        <h1 className="text-2xl font-bold">Page not found</h1>
-        <a className="mt-4 inline-block underline" href="/">
-          Back to Marker
-        </a>
-      </div>
-    </main>
-  ),
+  defaultNotFoundComponent: () => <StatusScreen title="Page not found" />,
   defaultErrorComponent: () => (
-    <main className="grid min-h-screen place-items-center p-6 text-center">
-      <div>
-        <h1 className="text-2xl font-bold">This page couldn’t open</h1>
-        <p className="mt-2 text-sm text-muted-foreground">
-          Refresh the page or return to Marker.
-        </p>
-        <a className="mt-4 inline-block underline" href="/">
-          Back to Marker
-        </a>
-      </div>
-    </main>
+    <StatusScreen
+      title="This page couldn’t open"
+      detail="Refresh the page or return to Marker."
+    />
   ),
   scrollRestoration: true,
 });

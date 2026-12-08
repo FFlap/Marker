@@ -77,7 +77,8 @@ describe("calendar partial failures", () => {
     );
     const view = render(<StrictMode><CalendarPage /></StrictMode>);
     await screen.findByRole("button", { name: "Retry missing release dates" });
-    expect(observers.filter((observer) => observer.disconnect.mock.calls.length === 0)).toHaveLength(42);
+    const days = screen.getAllByRole("button", { name: /^\d+\/\d+\/\d{4}/ });
+    expect(observers.filter((observer) => observer.disconnect.mock.calls.length === 0)).toHaveLength(days.length);
     const count = observers.length;
     view.rerender(<StrictMode><CalendarPage /></StrictMode>);
     expect(observers).toHaveLength(count);
@@ -86,7 +87,8 @@ describe("calendar partial failures", () => {
   });
 
   it("loads the selected adjacent month instead of showing a false empty day", async () => {
-    vi.spyOn(Date, "now").mockReturnValue(new Date(2026, 9, 15).getTime());
+    // September 2026 ends mid-week, so the grid shows October's first days after it.
+    vi.spyOn(Date, "now").mockReturnValue(new Date(2026, 8, 15).getTime());
     upcoming.mockResolvedValue({
       events: [],
       failedTitles: { count: 0, names: [] },
@@ -97,24 +99,24 @@ describe("calendar partial failures", () => {
       events: [
         {
           id: "next",
-          date: "2026-11-01",
+          date: "2026-10-01",
           kind: "movie",
-          title: "November premiere",
+          title: "October premiere",
         },
       ],
       failedTitles: { count: 0, names: [] },
     });
     fireEvent.click(
       screen.getByRole("button", {
-        name: `${new Date(2026, 10, 1).toLocaleDateString()}, 0 releases`,
+        name: new Date(2026, 9, 1).toLocaleDateString(),
       }),
     );
     await waitFor(() =>
-      expect(screen.getAllByText("November premiere")).toHaveLength(2),
+      expect(screen.getAllByText("October premiere")).toHaveLength(2),
     );
-    expect(upcoming.mock.calls[1][0].startDate).toBe("2026-11-01");
+    expect(upcoming.mock.calls[1][0].startDate).toBe("2026-10-01");
     expect(
-      screen.getByRole("heading", { name: "November 2026" }),
+      screen.getByRole("heading", { name: "October 2026" }),
     ).toBeInTheDocument();
   });
 

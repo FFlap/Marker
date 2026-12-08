@@ -1,55 +1,65 @@
-import type { ReactNode } from "react";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
 const mocks = vi.hoisted(() => ({
-  stored: { defaultView: "list" },
+  stored: { defaultView: "list" } as Record<string, unknown>,
   save: vi.fn<() => Promise<void>>(),
   signOut: vi.fn<() => Promise<void>>(),
 }));
 vi.mock("convex/react", () => ({
-  useQuery: () => mocks.stored,
+  useQuery: (ref: string) => (ref === "get" ? mocks.stored : ref === "items" ? [] : undefined),
   useMutation: () => mocks.save,
 }));
 vi.mock("@clerk/react", () => ({
   useClerk: () => ({ signOut: mocks.signOut }),
 }));
 vi.mock("@marker/shared/api", () => ({
-  api: { settings: { getSettings: "get", setSettings: "set" } },
+  api: {
+    settings: { getSettings: "get", setSettings: "set" },
+    profiles: { me: "me" },
+    library: { items: { listItems: "items" } },
+  },
 }));
-vi.mock("@/components/page", () => ({
-  Page: ({ children }: { children: ReactNode }) => <main>{children}</main>,
-  PageHeader: () => null,
-  SectionHeader: () => null,
-}));
+vi.mock("@tanstack/react-router", () => import("./router-mock"));
+vi.mock("@/components/app-shell", () => ({ AccountMenu: () => null }));
+
+import { ToastProvider } from "@/components/ui/toast";
 import { SettingsPage } from "@/pages/settings";
+import { router } from "./router-mock";
+
+const Settings = () => (
+  <ToastProvider>
+    <SettingsPage />
+  </ToastProvider>
+);
+
 afterEach(cleanup);
+beforeEach(() => {
+  mocks.stored = { defaultView: "list" };
+  mocks.save.mockReset().mockResolvedValue(undefined);
+  mocks.signOut.mockReset().mockResolvedValue(undefined);
+  router.params = {};
+});
+
 it("follows server preferences after an optimistic save completes", async () => {
+  router.params = { section: "appearance" };
   mocks.save.mockImplementation(async () => {
     mocks.stored = { defaultView: "posters" };
   });
-  const { rerender } = render(<SettingsPage />);
-  fireEvent.click(screen.getByRole("button", { name: "Posters" }));
-  await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Posters" })).toBeEnabled(),
-  );
+  const { rerender } = render(<Settings />);
+  fireEvent.click(screen.getByRole("radio", { name: "Posters" }));
+  expect(screen.getByRole("radio", { name: "Posters" })).toBeChecked();
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ defaultView: "posters" }));
+  await waitFor(() => expect(screen.getByRole("radio", { name: "Posters" })).toBeEnabled());
   mocks.stored = { defaultView: "list" };
-  rerender(<SettingsPage />);
-  expect(screen.getByRole("button", { name: "List" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
+  rerender(<Settings />);
+  expect(screen.getByRole("radio", { name: "List" })).toBeChecked();
 });
 
 it("reports failed sign-out and allows another attempt", async () => {
   mocks.signOut.mockRejectedValueOnce(new Error("offline"));
-  render(<SettingsPage />);
+  render(<Settings />);
   fireEvent.click(screen.getByRole("button", { name: "Sign out" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t sign out.");
+  expect(await screen.findByText("Couldn’t sign out")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Sign out" })).toBeEnabled();
 });

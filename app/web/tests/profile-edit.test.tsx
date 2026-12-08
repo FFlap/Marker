@@ -6,7 +6,6 @@ const mocks = vi.hoisted(() => ({
   userId: "first",
   profile: undefined as { username: string; isPublic: boolean } | undefined,
   save: vi.fn<(args: unknown) => Promise<void>>(),
-  navigate: vi.fn<() => void>(),
 }));
 vi.mock("@clerk/react", () => ({ useAuth: () => ({ userId: mocks.userId }) }));
 vi.mock("@/hooks/use-marker-account", () => ({
@@ -16,11 +15,7 @@ vi.mock("convex/react", () => ({
   useQuery: () => mocks.profile,
   useMutation: () => mocks.save,
 }));
-vi.mock("@tanstack/react-router", () => ({
-  useNavigate: () => mocks.navigate,
-  useSearch: () => ({}),
-  useRouterState: () => ({ pathname: "/profile/edit", searchStr: "" }),
-}));
+vi.mock("@tanstack/react-router", () => import("./router-mock"));
 vi.mock("@marker/shared/api", () => ({
   api: { profiles: { me: "me", save: "save" } },
 }));
@@ -44,13 +39,11 @@ it("preserves profile edits on server updates and clears them on account switch"
   fireEvent.change(screen.getByRole("textbox", { name: "Username" }), {
     target: { value: "draft_name" },
   });
-  fireEvent.click(screen.getByRole("button", { name: /^Private/ }));
+  fireEvent.click(screen.getByRole("radio", { name: /^Private/ }));
   mocks.profile = { username: "server_update", isPublic: true };
   rerender(<ProfileEditPage />);
   expect(screen.getByRole("textbox", { name: "Username" })).toHaveValue("draft_name");
-  expect(screen.getByRole("button", { name: /^Private/ })).toHaveAttribute(
-    "aria-pressed", "true",
-  );
+  expect(screen.getByRole("radio", { name: /^Private/ })).toBeChecked();
   fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
   await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({
     username: "draft_name", isPublic: false,
@@ -59,5 +52,5 @@ it("preserves profile edits on server updates and clears them on account switch"
   mocks.profile = { username: "other_account", isPublic: true };
   rerender(<ProfileEditPage />);
   expect(screen.getByRole("textbox", { name: "Username" })).toHaveValue("other_account");
-  expect(screen.getByRole("button", { name: /^Public/ })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("radio", { name: /^Public/ })).toBeChecked();
 });

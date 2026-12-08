@@ -14,7 +14,8 @@ const mocks = vi.hoisted(() => ({
 vi.mock("convex/react", async () => {
   const { getFunctionName } = await import("convex/server");
   return {
-    useQuery: () => mocks.overview,
+    useQuery: (ref: Parameters<typeof getFunctionName>[0]) =>
+      getFunctionName(ref) === "episodeHub:overview" ? mocks.overview : undefined,
     useMutation: (ref: Parameters<typeof getFunctionName>[0]) => {
       if (getFunctionName(ref) === "episodeHub:refreshWatching") return mocks.refresh;
       return mocks.setEpisode;
@@ -22,7 +23,17 @@ vi.mock("convex/react", async () => {
   };
 });
 
+vi.mock("@tanstack/react-router", () => import("./router-mock"));
+vi.mock("@/components/app-shell", () => ({ AccountMenu: () => null }));
+
 import { EpisodesPage } from "@/pages/episodes";
+import { ToastProvider } from "@/components/ui/toast";
+
+const Page = () => (
+  <ToastProvider>
+    <EpisodesPage />
+  </ToastProvider>
+);
 
 const episode = {
   itemId: "owned-item" as Id<"items">,
@@ -44,30 +55,30 @@ beforeEach(() => {
 
 describe("Episodes tab refresh", () => {
   it("requests missing metadata on entry and follows reactive watched progress", async () => {
-    const { rerender } = render(<EpisodesPage />);
+    const { rerender } = render(<Page />);
     await waitFor(() => expect(mocks.refresh).toHaveBeenCalledWith({}));
 
     mocks.overview = { watching: [episode], favorites: [] };
-    rerender(<EpisodesPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Mark Example episode 1 watched" }));
+    rerender(<Page />);
+    fireEvent.click(screen.getByRole("button", { name: "Mark Example season 1 episode 1 watched" }));
     await waitFor(() => expect(mocks.setEpisode).toHaveBeenCalledWith(expect.objectContaining({
       itemId: "owned-item", season: 1, episode: 1, watched: true,
     })));
 
     mocks.overview = { watching: [{ ...episode, episode: 2, name: "Next" }], favorites: [] };
-    rerender(<EpisodesPage />);
-    expect(screen.getByRole("button", { name: "Mark Example episode 2 watched" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Mark Example episode 1 watched" })).not.toBeInTheDocument();
+    rerender(<Page />);
+    expect(screen.getByRole("button", { name: "Mark Example season 1 episode 2 watched" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Mark Example season 1 episode 1 watched" })).not.toBeInTheDocument();
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });
 
   it("keeps available episodes visible and reports a failed refresh without retrying on render", async () => {
     mocks.refresh.mockRejectedValueOnce(new Error("Unavailable"));
     mocks.overview = { watching: [episode], favorites: [] };
-    const { rerender } = render(<EpisodesPage />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t refresh your next episodes.");
-    expect(screen.getByRole("button", { name: "Mark Example episode 1 watched" })).toBeEnabled();
-    rerender(<EpisodesPage />);
+    const { rerender } = render(<Page />);
+    expect(await screen.findByText("Couldn’t refresh your episodes")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Mark Example season 1 episode 1 watched" })).toBeEnabled();
+    rerender(<Page />);
     expect(mocks.refresh).toHaveBeenCalledTimes(1);
   });
 });

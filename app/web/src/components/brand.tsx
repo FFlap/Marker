@@ -1,25 +1,32 @@
 import { cn } from "@/lib/utils";
 
+/** The Marker mark (a white rounded square with an underlined "m") and, unless compact, the name. */
 export function Brand({
   className,
+  compact = false,
 }: {
   className?: string;
+  compact?: boolean;
 }) {
   return (
-    <div className={cn("flex items-center gap-3", className)}>
-      <div className="relative grid size-9 place-items-center rounded-xl border border-white/10 bg-white text-black shadow-[0_8px_28px_rgba(255,255,255,.08)]">
+    <span className={cn("flex items-center gap-3", className)}>
+      <span className="relative grid size-9 shrink-0 place-items-center rounded-sm bg-fg text-bg">
         <span
           aria-hidden="true"
-          className="-translate-y-px text-xl font-bold leading-none"
+          className="-translate-y-px text-section-title-lg leading-none"
         >
           m
         </span>
         <span
           aria-hidden="true"
-          className="absolute bottom-1.5 h-[2px] w-3 rounded-full bg-black"
+          className="absolute bottom-1.5 h-0.5 w-3 rounded-full bg-bg"
         />
-      </div>
-      <span className="text-[15px] font-bold tracking-[-0.03em]">Marker</span>
-    </div>
+      </span>
+      {!compact && (
+        <span className="text-row-title font-bold tracking-[-0.03em] text-fg">
+          Marker
+        </span>
+      )}
+    </span>
   );
 }

@@ -1,130 +1,130 @@
-import { useTaskState } from "@/hooks/use-task-state";
-import { localDateKey } from "@/hooks/use-local-today";
-import { Effect } from "effect";
-import { saveLibrary } from "@marker/shared/clientEffects";
-import { useOperation } from "@/hooks/use-operation";
 import { useMemo, useRef, useState } from "react";
-import { Link, useParams } from "@tanstack/react-router";
-import { EllipsisVertical, Globe2, LockKeyhole, Plus } from "lucide-react";
+import { Effect } from "effect";
 import { useAction, useMutation, useQuery } from "convex/react";
+import { useNavigate, useParams } from "@tanstack/react-router";
+import {
+  ArrowDown,
+  ArrowUp,
+  EllipsisVertical,
+  Globe2,
+  Grid3X3,
+  List,
+  LockKeyhole,
+  Plus,
+} from "lucide-react";
 import { api } from "@marker/shared/api";
-import { FilterDialog } from "@/components/filter-dialog";
-import { Page, PageHeader, SectionHeader } from "@/components/page";
+import { saveLibrary } from "@marker/shared/clientEffects";
 import {
-  SortableHandle,
-  SortableItemActions,
-} from "@/components/sortable-item-controls";
-import { Button } from "@/components/ui/button";
+  FilterPanel,
+  NO_FILTERS,
+  titleFilterSections,
+} from "@/components/filter-panel";
 import {
-  Dialog,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { SearchField } from "@/components/ui/search-field";
-import type { WebLibraryItem } from "@/types";
-import { posterUrl } from "@/lib/utils";
+  LibraryCard,
+  LibraryGrid,
+  LibrarySkeleton,
+  type LibraryDisplay,
+} from "@/components/library-items";
+import { Page, PageHeader } from "@/components/page";
+import { Button, Fab, IconButton, TextAction } from "@/components/ui/button";
+import { SectionHeading } from "@/components/ui/content";
+import { Radio } from "@/components/ui/controls";
+import { SearchField } from "@/components/ui/input";
 import {
-  filterLibraryItems,
-  normalizeTag,
-  uniqueTags,
-  type LibraryFilters,
-} from "@/lib/library-filters";
-import { gridWidth, listType, listWidth } from "@/lib/display-preferences";
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuLabel,
+  MenuTrigger,
+  type MenuAction,
+} from "@/components/ui/menu";
+import { useToast } from "@/components/ui/toast";
+import { WatchedConfirmDialog } from "@/components/watched-confirm-dialog";
+import { localDateKey } from "@/hooks/use-local-today";
+import { useOperation } from "@/hooks/use-operation";
 import {
   usePointerSortable,
   type SortableLocation,
 } from "@/hooks/use-pointer-sortable";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSessionLibraryView } from "@/hooks/use-session-library-view";
-import {
-  libraryStatuses as statuses,
-  libraryStatusLabels as labels,
-  libraryStatusOptions as statusOptions,
-} from "@/lib/library-status";
+import { DEFAULT_DISPLAY, gridColumnsOf } from "@/lib/display-preferences";
+import { filterLibraryItems, type LibraryFilters } from "@/lib/library-filters";
+import { libraryStatusLabels, libraryStatuses } from "@/lib/library-status";
+import { cn } from "@/lib/utils";
+import type { WebLibraryItem } from "@/types";
 
+type Status = WebLibraryItem["status"];
 type RankedItem = WebLibraryItem & { tagRank?: number };
 
-function VisibilityDialog({
+/** Who can see a tag: public (on your profile and in Explore) or only you. */
+function VisibilityMenu({
   tag,
-  onError,
+  className,
 }: {
   tag: string;
-  onError: (message: string) => void;
+  className?: string;
 }) {
   const runOperation = useOperation();
+  const toast = useToast();
   const visibility = useQuery(api.tags.visibility, { tag });
   const setVisibility = useMutation(api.tags.setVisibility);
-  const { pending, setPending } = useTaskState();
-  const [dialogError, setDialogError] = useState("");
-  const update = async (isPublic: boolean) => {
+  const [pending, setPending] = useState(false);
+  const update = (isPublic: boolean) => {
     if (pending || visibility?.isPublic === isPublic) return;
     setPending(true);
-    onError("");
-    setDialogError("");
-    await runOperation.write(
-      Effect.gen(function* () {
-        yield* saveLibrary(() => setVisibility({ tag, isPublic }));
-      }),
+    void runOperation.write(
+      saveLibrary(() => setVisibility({ tag, isPublic })),
       {
-        failure: () => {
-          const message = "Couldn’t update tag visibility.";
-          onError(message);
-          setDialogError(message);
-        },
-        settled: () => {
-          setPending(false);
-        },
+        success: () =>
+          toast.show(isPublic ? `${tag} is public` : `${tag} is private`),
+        failure: () => toast.show("Couldn’t update who can see this tag"),
+        settled: () => setPending(false),
       },
     );
   };
+  const options = [
+    {
+      value: true,
+      label: "Public",
+      detail: "On your profile and in Explore",
+      icon: Globe2,
+    },
+    { value: false, label: "Private", detail: "Only you", icon: LockKeyhole },
+  ];
   return (
-    <Dialog>
-      <DialogTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Tag visibility">
-          <EllipsisVertical className="size-5" />
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogTitle>Tag visibility</DialogTitle>
-        <div className="grid gap-2">
-          <button
-            type="button"
-            aria-pressed={visibility?.isPublic === true}
-            disabled={pending}
-            onClick={() => void update(true)}
-            className={`flex min-h-16 items-center gap-4 rounded-xl border p-4 text-left ${visibility?.isPublic ? "border-foreground bg-card" : "border-border"}`}
+    <Menu modal={false}>
+      <MenuTrigger asChild>
+        <IconButton aria-label={`Who can see ${tag}`} className={className}>
+          <EllipsisVertical strokeWidth={2} />
+        </IconButton>
+      </MenuTrigger>
+      <MenuContent className="w-[300px]">
+        <MenuLabel>Who can see {tag}</MenuLabel>
+        {options.map((option) => (
+          <MenuItem
+            key={option.label}
+            role="menuitemradio"
+            aria-checked={visibility?.isPublic === option.value}
+            disabled={pending || visibility === undefined}
+            onSelect={(event) => {
+              event.preventDefault();
+              update(option.value);
+            }}
+            className="min-h-14 py-2.5"
           >
-            <Globe2 className="size-5 shrink-0" />
-            <span>
-              <strong className="block text-sm">Public</strong>
-              <span className="mt-1 block text-xs text-muted-foreground">
-                Show this collection on your profile and in global tags.
+            <option.icon strokeWidth={1.8} />
+            <span className="grid flex-1 gap-0.5">
+              <span className="text-label text-fg">{option.label}</span>
+              <span className="text-meta font-normal text-fg-muted">
+                {option.detail}
               </span>
             </span>
-          </button>
-          <button
-            type="button"
-            aria-pressed={visibility?.isPublic === false}
-            disabled={pending}
-            onClick={() => void update(false)}
-            className={`flex min-h-16 items-center gap-4 rounded-xl border p-4 text-left ${visibility?.isPublic === false ? "border-foreground bg-card" : "border-border"}`}
-          >
-            <LockKeyhole className="size-5 shrink-0" />
-            <span>
-              <strong className="block text-sm">Private</strong>
-              <span className="mt-1 block text-xs text-muted-foreground">
-                Keep this collection visible only to you.
-              </span>
-            </span>
-          </button>
-          {dialogError ? (
-            <p role="alert" className="text-xs text-destructive">
-              {dialogError}
-            </p>
-          ) : null}
-        </div>
-      </DialogContent>
-    </Dialog>
+            <Radio selected={visibility?.isPublic === option.value} />
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
   );
 }
 
@@ -133,44 +133,48 @@ export function TagDetailPage() {
   return <TagDetail key={tag} tag={tag} />;
 }
 
+/** One of your tags: its titles by status, in the order you give them for this tag. */
 function TagDetail({ tag }: { tag: string }) {
   const runOperation = useOperation();
+  const toast = useToast();
+  const navigate = useNavigate();
   const library = useQuery(api.library.items.listItems, {});
   const rankQuery = useQuery(api.library.items.listTagRanks, { tag });
   const settings = useQuery(api.settings.getSettings, {});
+  const setSettings = useMutation(api.settings.setSettings);
   const reorderTagItem = useMutation(api.library.ordering.reorderTagItem);
   const reorderItem = useMutation(api.library.ordering.reorderItem);
   const moveItemToWatched = useAction(
     api.library.seasonWatched.moveItemToWatched,
   );
+  const { view, setView } = useSessionLibraryView(
+    settings?.defaultView ?? DEFAULT_DISPLAY.defaultView,
+  );
+  // From tablet widths up the search sits in the header beside the title, like Library's.
+  const roomy = useMediaQuery("(min-width: 768px)");
+  const display: LibraryDisplay = {
+    view,
+    gridColumns: gridColumnsOf(settings?.gridColumns),
+    listColumns: settings?.listColumns === 2 ? 2 : 1,
+    listTextSize: settings?.listTextSize ?? DEFAULT_DISPLAY.listTextSize,
+    listSpacing: settings?.listSpacing ?? DEFAULT_DISPLAY.listSpacing,
+    posterLabels: settings?.posterLabels ?? DEFAULT_DISPLAY.posterLabels,
+  };
   const [search, setSearch] = useState("");
-  const [filters, setFilters] = useState<LibraryFilters>({
-    media: "all",
-    minimum: 0,
-    status: "all",
-    tags: [],
-  });
-  const [orders, setOrders] = useState<
-    Partial<Record<(typeof statuses)[number], string[]>>
-  >({});
+  const [filters, setFilters] = useState<LibraryFilters>(NO_FILTERS);
+  const [orders, setOrders] = useState<Partial<Record<Status, string[]>>>({});
   const [moving, setMoving] = useState<string>();
-  const { error, setError } = useTaskState();
-  const movePending = useRef<"idle" | "pending">("idle");
-  const { view } = useSessionLibraryView(settings?.defaultView ?? "list");
-  const gridColumns = settings?.gridColumns ?? 3;
-  const listColumns = settings?.listColumns ?? 1;
-  const listTextSize = settings?.listTextSize ?? "medium";
+  const movePending = useRef(false);
+  const [confirming, setConfirming] = useState<RankedItem>();
 
   const ranked = useMemo<RankedItem[]>(() => {
     const rankById = new Map(
       (rankQuery ?? []).map((entry) => [String(entry.itemId), entry.rank]),
     );
+    const key = tag.trim().toLocaleLowerCase();
     return (library ?? [])
       .filter((item) =>
-        item.tags.some(
-          (entry) =>
-            entry.trim().toLocaleLowerCase() === tag.trim().toLocaleLowerCase(),
-        ),
+        item.tags.some((entry) => entry.trim().toLocaleLowerCase() === key),
       )
       .map((item) =>
         Object.assign({}, item, { tagRank: rankById.get(String(item._id)) }),
@@ -182,14 +186,18 @@ function TagDetail({ tag }: { tag: string }) {
           left.rank - right.rank,
       );
   }, [library, rankQuery, tag]);
-
   const filtered = useMemo(
     () => filterLibraryItems(ranked, filters, search),
     [filters, ranked, search],
   );
+  const filtersActive =
+    Boolean(search.trim()) ||
+    filters.media !== "all" ||
+    filters.status !== "all" ||
+    filters.minimum > 0;
 
-  const sectionItems = (status: (typeof statuses)[number]) => {
-    const items = filtered.filter((item) => item.status === status);
+  const ordered = (status: Status, source: RankedItem[] = ranked) => {
+    const items = source.filter((item) => item.status === status);
     const order = orders[status];
     if (!order) return items;
     const position = (id: string) => {
@@ -203,16 +211,11 @@ function TagDetail({ tag }: { tag: string }) {
     );
   };
 
-  const move = async (
-    status: (typeof statuses)[number],
-    items: RankedItem[],
-    from: number,
-    to: number,
-  ) => {
+  const move = async (status: Status, from: number, to: number) => {
+    const items = ordered(status);
     if (
       filtersActive ||
-      movePending.current === "pending" ||
-      moving ||
+      movePending.current ||
       to < 0 ||
       to >= items.length ||
       from === to
@@ -226,54 +229,38 @@ function TagDetail({ tag }: { tag: string }) {
       ...current,
       [status]: next.map((item) => String(item._id)),
     }));
-    movePending.current = "pending";
+    movePending.current = true;
     setMoving(String(moved._id));
-    setError("");
     await runOperation.write(
       Effect.gen(function* () {
         yield* saveLibrary(() =>
           reorderTagItem({
             tag,
             itemId: moved._id,
-            ...(next[to - 1] && {
-              beforeId: next[to - 1]._id,
-            }),
-            ...(next[to + 1] && {
-              afterId: next[to + 1]._id,
-            }),
+            ...(next[to - 1] && { beforeId: next[to - 1]._id }),
+            ...(next[to + 1] && { afterId: next[to + 1]._id }),
           }),
         );
       }),
       {
-        failure: () => {
-          setError("Couldn’t save the tag order.");
-        },
+        failure: () => toast.show("Couldn’t save the new order"),
         settled: () => {
           setOrders((current) => ({ ...current, [status]: undefined }));
-          movePending.current = "idle";
+          movePending.current = false;
           setMoving(undefined);
         },
       },
     );
   };
 
-  const moveStatus = async (
-    item: RankedItem,
-    status: (typeof statuses)[number],
-  ) => {
-    if (
-      filtersActive ||
-      movePending.current === "pending" ||
-      moving ||
-      item.status === status
-    )
-      return;
+  const moveStatus = async (item: RankedItem, status: Status) => {
+    if (movePending.current || item.status === status) return false;
     const target = (library ?? [])
       .filter((entry) => entry.status === status && entry._id !== item._id)
       .toSorted((left, right) => left.rank - right.rank);
-    movePending.current = "pending";
+    movePending.current = true;
     setMoving(String(item._id));
-    setError("");
+    let saved = false;
     await runOperation.write(
       Effect.gen(function* () {
         const placement = {
@@ -282,314 +269,283 @@ function TagDetail({ tag }: { tag: string }) {
         };
         if (status === "watched")
           yield* saveLibrary(() =>
-            moveItemToWatched({
-              ...placement,
-              activityDate: localDateKey(),
-            }),
+            moveItemToWatched({ ...placement, activityDate: localDateKey() }),
           );
         else yield* saveLibrary(() => reorderItem({ ...placement, status }));
       }),
       {
         success: () => {
+          saved = true;
           setOrders({});
+          toast.show(`Moved to ${libraryStatusLabels[status]}`);
         },
-
-        failure: () => {
-          setError(
+        failure: () =>
+          toast.show(
             status === "watched"
-              ? "Couldn’t mark every episode watched."
-              : "Couldn’t move this title.",
-          );
-        },
+              ? "Couldn’t mark every episode watched"
+              : "Couldn’t move this title",
+          ),
         settled: () => {
-          movePending.current = "idle";
+          movePending.current = false;
           setMoving(undefined);
         },
       },
     );
+    return saved;
   };
 
-  const filtersActive =
-    Boolean(search.trim()) ||
-    filters.media !== "all" ||
-    filters.status !== "all" ||
-    filters.minimum > 0 ||
-    filters.tags.length > 0;
-  const availableTags = useMemo(
-    () =>
-      uniqueTags(ranked.flatMap((item) => item.tags)).filter(
-        (entry) => normalizeTag(entry) !== normalizeTag(tag),
-      ),
-    [ranked, tag],
-  );
-  const loading = library === undefined || rankQuery === undefined;
+  const requestStatusMove = (item: RankedItem, status: Status) => {
+    if (status === "watched" && settings?.confirmWatchedMove !== false)
+      setConfirming(item);
+    else void moveStatus(item, status);
+  };
+
   const sortable = usePointerSortable({
     onMove: (source: SortableLocation, target: SortableLocation) => {
-      if (source.group !== target.group) return;
-      const status = statuses.find((value) => value === source.group);
-      if (!status) return;
-      void move(status, sectionItems(status), source.index, target.index);
+      const from = libraryStatuses.find((status) => status === source.group);
+      const to = libraryStatuses.find((status) => status === target.group);
+      if (!from || !to) return;
+      if (from === to) {
+        void move(
+          from,
+          source.index,
+          Math.min(target.index, ordered(from).length - 1),
+        );
+        return;
+      }
+      const item = ranked.find((entry) => String(entry._id) === source.id);
+      if (item) requestStatusMove(item, to);
     },
   });
 
+  const actionsFor = (
+    item: RankedItem,
+    index: number,
+    count: number,
+  ): MenuAction[][] => [
+    filtersActive
+      ? []
+      : [
+          {
+            key: "up",
+            label: "Move up",
+            icon: ArrowUp,
+            disabled: index === 0 || Boolean(moving),
+            onSelect: () => void move(item.status, index, index - 1),
+          },
+          {
+            key: "down",
+            label: "Move down",
+            icon: ArrowDown,
+            disabled: index >= count - 1 || Boolean(moving),
+            onSelect: () => void move(item.status, index, index + 1),
+          },
+        ],
+    libraryStatuses
+      .filter((status) => status !== item.status)
+      .map((status) => ({
+        key: `to-${status}`,
+        label: `Move to ${libraryStatusLabels[status]}`,
+        disabled: Boolean(moving),
+        onSelect: () => requestStatusMove(item, status),
+      })),
+  ];
+
+  const sections = titleFilterSections(filters, setFilters);
+
+  const loading =
+    library === undefined || rankQuery === undefined || settings === undefined;
+  const searchField = (
+    <SearchField
+      aria-label={`Search titles in ${tag}`}
+      placeholder={`Search ${tag}`}
+      value={search}
+      onValueChange={setSearch}
+      containerClassName={roomy ? "w-full md:max-w-search" : "flex-1"}
+    />
+  );
+  const filterPanel = (
+    <FilterPanel
+      title="Filter titles"
+      label="Filter titles"
+      sections={sections}
+    />
+  );
+  const openAdd = () =>
+    void navigate({ to: "/tags/$tag/add", params: { tag } });
   return (
-    <Page width="wide" className="max-w-4xl">
+    <>
       <PageHeader
         title={tag || "Tag"}
-        back
+        back="always"
         backFallback="/tags"
-        actions={<VisibilityDialog tag={tag} onError={setError} />}
+        center={roomy ? searchField : undefined}
+        actions={
+          <>
+            {roomy && (
+              <>
+                <IconButton
+                  aria-label={view === "list" ? "Show posters" : "Show list"}
+                  onClick={() => setView(view === "list" ? "posters" : "list")}
+                >
+                  {view === "list" ? (
+                    <Grid3X3 strokeWidth={1.9} />
+                  ) : (
+                    <List strokeWidth={1.9} />
+                  )}
+                </IconButton>
+                {filterPanel}
+              </>
+            )}
+            {/* Last in the row on phones, where adding titles is the floating button. */}
+            <VisibilityMenu
+              tag={tag}
+              className={roomy ? undefined : "-mr-2.5"}
+            />
+            {roomy && (
+              <Button size="sm" className="ml-2" onClick={openAdd}>
+                <Plus strokeWidth={2.2} />
+                Add title
+              </Button>
+            )}
+          </>
+        }
       />
-      <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-20 -mx-2 mt-3 flex gap-2 bg-background/90 px-2 py-3 backdrop-blur-xl lg:top-0">
-        <SearchField
-          aria-label={`Search titles in ${tag}`}
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder={`Search ${tag}`}
-          className="h-11 flex-1 border-0 bg-card text-sm sm:h-9"
-        />
-        <FilterDialog
-          value={filters}
-          onChange={setFilters}
-          availableTags={availableTags}
-        />
-      </div>
-      {filtersActive && (
-        <p className="mt-2 text-xs text-muted-foreground">
-          Clear search and filters to reorder.
-        </p>
-      )}
-      {error && (
-        <p role="alert" className="mt-2 text-xs text-destructive">
-          {error}
-        </p>
-      )}
-
-      {loading ? (
-        <div className="mt-8 grid gap-3">
-          {[0, 1, 2, 3].map((key) => (
-            <div key={key} className="h-20 animate-pulse rounded-xl bg-card" />
-          ))}
-        </div>
-      ) : (
-        <div className="mt-8 grid gap-12">
-          {statuses
-            .filter(
-              (status) => filters.status === "all" || filters.status === status,
-            )
-            .map((status) => {
-              const items = sectionItems(status);
-              return (
-                <section key={status} {...sortable.groupProps(status)}>
-                  <SectionHeader title={labels[status]} count={items.length} />
-                  {items.length ? (
-                    <div
-                      className={`flex flex-wrap gap-x-[3.5%] ${view === "posters" ? "mt-4 gap-y-3 pb-1" : "mt-2"}`}
-                    >
-                      {items.map((item, index) => (
-                        <div
-                          key={item._id}
-                          {...sortable.itemProps({
+      <Page className={roomy ? "pt-2" : "pt-1"}>
+        {!roomy && (
+          <div className="mb-6 flex items-center gap-2">
+            {searchField}
+            {filterPanel}
+          </div>
+        )}
+        {filtersActive && !loading && (
+          <div className="mb-4 flex min-h-8 animate-fade-in items-center justify-between gap-3">
+            <p aria-live="polite" className="text-meta text-fg-muted">
+              {filtered.length} {filtered.length === 1 ? "title" : "titles"}
+            </p>
+            <TextAction
+              onClick={() => {
+                setSearch("");
+                setFilters(NO_FILTERS);
+              }}
+            >
+              Reset
+            </TextAction>
+          </div>
+        )}
+        {loading ? (
+          <LibrarySkeleton display={display} />
+        ) : (
+          <div className="grid gap-10">
+            {libraryStatuses
+              .filter(
+                (status) =>
+                  filters.status === "all" || filters.status === status,
+              )
+              .map((status) => {
+                const all = ordered(status);
+                const items = ordered(status, filtered);
+                const dropping = sortable.dropGroup === status;
+                return (
+                  <section
+                    key={status}
+                    {...sortable.groupProps(status)}
+                    className="-mx-3 grid gap-3 rounded-lg px-3 py-1"
+                  >
+                    <SectionHeading
+                      title={libraryStatusLabels[status]}
+                      count={items.length}
+                      size={
+                        view === "list" && display.listTextSize === "large"
+                          ? "lg"
+                          : "md"
+                      }
+                    />
+                    {items.length ? (
+                      <LibraryGrid display={display}>
+                        {items.map((item, index) => {
+                          const location = {
                             group: status,
                             id: String(item._id),
                             index,
-                          })}
-                          className={`relative min-w-0 rounded-xl ${view === "list" ? "flex items-center" : ""}`}
-                          style={{
-                            width:
-                              view === "posters"
-                                ? gridWidth(gridColumns)
-                                : listWidth(listColumns),
-                            flexBasis:
-                              view === "posters"
-                                ? gridWidth(gridColumns)
-                                : listWidth(listColumns),
-                            flexGrow: 0,
-                            flexShrink: 0,
-                            ...(view === "list" && {
-                              minHeight: listType(listTextSize).minHeight,
-                            }),
-                          }}
-                        >
-                          {view === "posters" ? (
-                            <div className="absolute inset-x-1 top-1 z-10 flex justify-between">
-                              <SortableHandle
-                                disabled={filtersActive || Boolean(moving)}
-                                label={`Drag ${item.title}`}
-                                pointerProps={sortable.handleProps(
-                                  {
-                                    group: status,
-                                    id: String(item._id),
-                                    index,
-                                  },
-                                  filtersActive || Boolean(moving),
-                                )}
-                                onMove={(direction) =>
-                                  void move(
-                                    status,
-                                    items,
-                                    index,
-                                    index + direction,
-                                  )
-                                }
-                              />
-                              <SortableItemActions
-                                title={item.title}
-                                disabled={filtersActive || Boolean(moving)}
-                                canMoveUp={index > 0}
-                                canMoveDown={index < items.length - 1}
-                                onMoveUp={() =>
-                                  void move(status, items, index, index - 1)
-                                }
-                                onMoveDown={() =>
-                                  void move(status, items, index, index + 1)
-                                }
-                                status={status}
-                                statuses={statusOptions}
-                                onMoveToStatus={(next) =>
-                                  void moveStatus(
-                                    item,
-                                    next as (typeof statuses)[number],
-                                  )
-                                }
-                              />
-                            </div>
-                          ) : (
-                            <SortableHandle
-                              disabled={filtersActive || Boolean(moving)}
-                              label={`Drag ${item.title}`}
-                              pointerProps={sortable.handleProps(
-                                { group: status, id: String(item._id), index },
-                                filtersActive || Boolean(moving),
-                              )}
-                              onMove={(direction) =>
-                                void move(
-                                  status,
-                                  items,
-                                  index,
-                                  index + direction,
-                                )
+                          };
+                          const locked = filtersActive || Boolean(moving);
+                          return (
+                            <LibraryCard
+                              key={item._id}
+                              item={item}
+                              display={display}
+                              rank={
+                                status === "watched"
+                                  ? all.indexOf(item) + 1
+                                  : undefined
+                              }
+                              actions={actionsFor(item, index, items.length)}
+                              drag={{
+                                itemProps: sortable.itemProps(location),
+                                dragProps: sortable.dragProps(location, locked),
+                              }}
+                              onKeyboardMove={
+                                locked
+                                  ? undefined
+                                  : (direction) =>
+                                      void move(
+                                        status,
+                                        index,
+                                        index + direction,
+                                      )
                               }
                             />
-                          )}
-                          <Link
-                            to="/item/$itemId"
-                            params={{ itemId: item._id }}
-                            aria-label={item.title}
-                            className={`min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${view === "posters" ? "block rounded-xl" : "flex flex-1 items-center gap-2 overflow-hidden rounded-lg px-1 font-medium"}`}
-                            style={{
-                              minHeight: listType(listTextSize).minHeight,
-                            }}
-                          >
-                            {view === "posters" ? (
-                              <div className="aspect-[2/3] w-full overflow-hidden rounded-xl bg-card">
-                                {item.posterPath && (
-                                  <img
-                                    src={posterUrl(item.posterPath)}
-                                    alt=""
-                                    className="size-full object-cover"
-                                  />
-                                )}
-                              </div>
-                            ) : status === "watched" ? (
-                              <span className="w-9 shrink-0 font-semibold tabular-nums text-muted-foreground">
-                                {index + 1}.
-                              </span>
-                            ) : null}
-                            <span
-                              className={
-                                view === "posters"
-                                  ? "mt-2 block min-w-0"
-                                  : "min-w-0 flex-1 overflow-hidden"
-                              }
-                            >
-                              <strong
-                                className={`block ${view === "posters" ? "line-clamp-2 text-xs leading-4 font-semibold" : listColumns === 2 ? "line-clamp-2 font-medium" : "truncate font-medium"}`}
-                                style={
-                                  view === "list"
-                                    ? {
-                                        fontSize:
-                                          listType(listTextSize).fontSize,
-                                        lineHeight: `${listType(listTextSize).lineHeight}px`,
-                                      }
-                                    : undefined
-                                }
-                              >
-                                {view === "posters" && status === "watched" && (
-                                  <span className="text-muted-foreground">
-                                    {index + 1}.{" "}
-                                  </span>
-                                )}
-                                {item.title}
-                              </strong>
-                            </span>
-                            {view === "list" && item.rating !== undefined ? (
-                              <span
-                                className="w-[34px] shrink-0 text-right font-normal tabular-nums"
-                                style={{
-                                  fontSize: listType(listTextSize).fontSize,
-                                  lineHeight: `${listType(listTextSize).lineHeight}px`,
-                                }}
-                              >
-                                {item.rating.toFixed(1)}
-                              </span>
-                            ) : null}
-                          </Link>
-                          {view === "list" ? (
-                            <SortableItemActions
-                              title={item.title}
-                              disabled={filtersActive || Boolean(moving)}
-                              canMoveUp={index > 0}
-                              canMoveDown={index < items.length - 1}
-                              onMoveUp={() =>
-                                void move(status, items, index, index - 1)
-                              }
-                              onMoveDown={() =>
-                                void move(status, items, index, index + 1)
-                              }
-                              status={status}
-                              statuses={statusOptions}
-                              onMoveToStatus={(next) =>
-                                void moveStatus(
-                                  item,
-                                  next as (typeof statuses)[number],
-                                )
-                              }
-                            />
-                          ) : null}
-                        </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="py-8 text-center">
-                      <p className="text-sm font-semibold">
-                        {filtersActive ? "No matches" : "Nothing here yet"}
+                          );
+                        })}
+                      </LibraryGrid>
+                    ) : sortable.dragging ? (
+                      <p
+                        className={cn(
+                          "grid min-h-16 place-items-center rounded-md border border-dashed text-meta transition-colors duration-fast",
+                          dropping
+                            ? "border-fg text-fg"
+                            : "border-line-strong text-fg-muted",
+                        )}
+                      >
+                        Drop here
                       </p>
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        {filtersActive
-                          ? "Try a broader filter."
-                          : "Add a tagged title when you’re ready."}
+                    ) : (
+                      <p className="py-2 text-body text-fg-muted">
+                        {filtersActive ? "No matches" : "No titles yet"}
                       </p>
-                    </div>
-                  )}
-                </section>
-              );
-            })}
-        </div>
-      )}
-      <Button
-        asChild
-        size="icon"
-        className="fixed bottom-[calc(6rem+env(safe-area-inset-bottom))] right-[max(1.25rem,env(safe-area-inset-right))] z-30 size-12 rounded-full lg:bottom-8 lg:right-8"
+                    )}
+                  </section>
+                );
+              })}
+          </div>
+        )}
+      </Page>
+      <Fab
+        aria-label={`Add titles to ${tag}`}
+        className="bottom-[calc(20px+env(safe-area-inset-bottom))]"
+        onClick={openAdd}
       >
-        <Link
-          to="/tags/$tag/add"
-          params={{ tag }}
-          aria-label={`Add titles to ${tag}`}
-        >
-          <Plus className="size-5" />
-        </Link>
-      </Button>
-    </Page>
+        <Plus strokeWidth={2.2} />
+      </Fab>
+      <WatchedConfirmDialog
+        item={confirming}
+        pending={Boolean(moving)}
+        onCancel={() => setConfirming(undefined)}
+        onConfirm={(item, { dontAskAgain }) => {
+          void (async () => {
+            try {
+              const saved = await moveStatus(item, "watched");
+              if (saved && dontAskAgain)
+                await setSettings({ confirmWatchedMove: false }).catch(() =>
+                  toast.show("Couldn’t save that preference"),
+                );
+            } finally {
+              setConfirming(undefined);
+            }
+          })();
+        }}
+      />
+    </>
   );
 }

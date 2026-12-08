@@ -1,23 +1,36 @@
 import { Effect } from "effect";
-import { saveLibrary } from "@marker/shared/clientEffects";
-import { useOperation } from "@/hooks/use-operation";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, Minus, Plus, Trash2 } from "lucide-react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@marker/shared/api";
+import { saveLibrary } from "@marker/shared/clientEffects";
 import type { Id } from "@marker/shared/dataModel";
-import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { IconButton, Button, TextAction } from "@/components/ui/button";
+import { PosterImage, Skeleton } from "@/components/ui/content";
 import {
-  SortableHandle,
-  SortableItemActions,
-} from "@/components/sortable-item-controls";
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+} from "@/components/ui/dialog";
+import { SearchField } from "@/components/ui/input";
+import {
+  ActionMenu,
+  ContextActions,
+  type MenuAction,
+} from "@/components/ui/menu";
+import { useToast } from "@/components/ui/toast";
+import { useOperation } from "@/hooks/use-operation";
 import {
   usePointerSortable,
   type SortableLocation,
 } from "@/hooks/use-pointer-sortable";
-import { posterUrl } from "@/lib/utils";
+import { DEFAULT_DISPLAY, posterGrid } from "@/lib/display-preferences";
+import { cn } from "@/lib/utils";
+
+const favoritesGrid = posterGrid(DEFAULT_DISPLAY.gridColumns);
 
 type MediaType = "movie" | "tv";
 type FavoriteSection = MediaType | "anime";
@@ -31,23 +44,25 @@ export type Favorite = {
   rank: number;
 };
 
-const sections: Array<{
+const sections: {
   section: FavoriteSection;
   title: string;
+  plural: string;
   singular: string;
-}> = [
-  { section: "tv", title: "TV Shows", singular: "TV show" },
-  { section: "anime", title: "Anime", singular: "anime" },
-  { section: "movie", title: "Movies", singular: "movie" },
+}[] = [
+  { section: "tv", title: "TV shows", plural: "TV shows", singular: "TV show" },
+  { section: "anime", title: "Anime", plural: "anime", singular: "anime" },
+  { section: "movie", title: "Movies", plural: "movies", singular: "movie" },
 ];
 
 const favoriteSection = (
   favorite: Pick<Favorite, "isAnime" | "mediaType">,
 ): FavoriteSection => (favorite.isAnime ? "anime" : favorite.mediaType);
 
-const sectionLabel = (section: FavoriteSection) =>
-  section === "tv" ? "TV show" : section === "anime" ? "anime" : "movie";
-
+/**
+ * Favorite TV shows, anime and movies as poster shelves. On your own profile a shelf is
+ * reordered by dragging a poster (or Alt+arrow keys, or its menu) and edited in a dialog.
+ */
 export function ProfileFavorites({
   favorites,
   interactive = true,
@@ -56,20 +71,23 @@ export function ProfileFavorites({
   interactive?: boolean;
 }) {
   const runOperation = useOperation();
+  const toast = useToast();
   const [pickerType, setPickerType] = useState<FavoriteSection>();
+  const [search, setSearch] = useState("");
   const eligible = useQuery(
     api.profileFavorites.eligible,
-    !interactive || !pickerType ? "skip" : { section: pickerType },
+    interactive && pickerType !== undefined
+      ? { search: search.trim() || undefined, section: pickerType }
+      : "skip",
   );
   const addFavorite = useMutation(api.profileFavorites.add);
   const removeFavorite = useMutation(api.profileFavorites.remove);
   const reorderFavorite = useMutation(api.profileFavorites.reorder);
-  const [pending, setPending] = useState<string>();
-  const reorderPending = useRef<"idle" | "pending">("idle");
+  const [pendingId, setPendingId] = useState<string>();
+  const reorderPending = useRef(false);
   const [orders, setOrders] = useState<
     Partial<Record<FavoriteSection, string[]>>
   >({});
-  const [error, setError] = useState("");
   const persisted = useMemo(
     () => favorites.toSorted((left, right) => left.rank - right.rank),
     [favorites],
@@ -84,9 +102,8 @@ export function ProfileFavorites({
       !order ||
       order.length !== group.length ||
       order.some((id) => !group.some((item) => item._id === id))
-    ) {
+    )
       return group;
-    }
     return order
       .map((id) => group.find((favorite) => favorite._id === id))
       .filter((favorite): favorite is Favorite => favorite !== undefined);
@@ -95,8 +112,7 @@ export function ProfileFavorites({
   const move = async (section: FavoriteSection, from: number, to: number) => {
     const displayed = displayedFor(section);
     if (
-      pending ||
-      reorderPending.current === "pending" ||
+      reorderPending.current ||
       from === to ||
       to < 0 ||
       to >= displayed.length
@@ -106,13 +122,11 @@ export function ProfileFavorites({
     const [moved] = next.splice(from, 1);
     if (!moved) return;
     next.splice(to, 0, moved);
+    reorderPending.current = true;
     setOrders((current) => ({
       ...current,
       [section]: next.map((favorite) => favorite._id),
     }));
-    reorderPending.current = "pending";
-    setPending(moved._id);
-    setError("");
     await runOperation.write(
       Effect.gen(function* () {
         yield* saveLibrary(() =>
@@ -124,22 +138,18 @@ export function ProfileFavorites({
         );
       }),
       {
-        failure: () => {
-          setError(`Couldn’t save the ${sectionLabel(section)} order.`);
-        },
+        failure: () => toast.show("Couldn’t save the new order"),
         settled: () => {
           setOrders((current) => ({ ...current, [section]: undefined }));
-          reorderPending.current = "idle";
-          setPending(undefined);
+          reorderPending.current = false;
         },
       },
     );
   };
 
   const remove = async (favorite: Favorite) => {
-    if (pending) return;
-    setPending(favorite._id);
-    setError("");
+    if (pendingId) return;
+    setPendingId(favorite._id);
     await runOperation.write(
       Effect.gen(function* () {
         yield* saveLibrary(() =>
@@ -147,238 +157,368 @@ export function ProfileFavorites({
         );
       }),
       {
-        success: () => {
+        success: () =>
           setOrders((current) => ({
             ...current,
             [favoriteSection(favorite)]: undefined,
-          }));
-        },
-
-        failure: () => {
-          setError("Couldn’t remove this favorite.");
-        },
-        settled: () => {
-          setPending(undefined);
-        },
+          })),
+        failure: () => toast.show("Couldn’t remove this favorite"),
+        settled: () => setPendingId(undefined),
       },
     );
   };
 
   const add = async (itemId: Id<"items">) => {
-    if (pending || !pickerType) return;
-    setPending(String(itemId));
-    setError("");
+    if (pendingId || !pickerType) return;
+    setPendingId(itemId);
     await runOperation.write(
       Effect.gen(function* () {
         yield* saveLibrary(() => addFavorite({ itemId }));
       }),
       {
-        success: () => {
-          setOrders((current) => ({ ...current, [pickerType]: undefined }));
-          setPickerType(undefined);
-        },
-
-        failure: () => {
-          setError("Couldn’t add this favorite.");
-        },
-        settled: () => {
-          setPending(undefined);
-        },
+        success: () =>
+          setOrders((current) => ({ ...current, [pickerType]: undefined })),
+        failure: () => toast.show("Couldn’t add this favorite"),
+        settled: () => setPendingId(undefined),
       },
     );
   };
 
-  const pickerItems = eligible?.filter(
-    (item) => favoriteSection(item) === pickerType,
-  );
   const sortable = usePointerSortable({
     onMove: (source: SortableLocation, target: SortableLocation) => {
       if (source.group !== target.group) return;
       const section = sections.find(
         (entry) => entry.section === source.group,
       )?.section;
-      if (section) void move(section, source.index, target.index);
+      if (section)
+        void move(
+          section,
+          source.index,
+          Math.min(target.index, displayedFor(section).length - 1),
+        );
     },
   });
 
+  const picker = sections.find((entry) => entry.section === pickerType);
+  const current = pickerType ? displayedFor(pickerType) : [];
+  const query = search.trim().toLocaleLowerCase();
+  const currentMatches = query
+    ? current.filter((favorite) =>
+        favorite.title.toLocaleLowerCase().includes(query),
+      )
+    : current;
+  const addable = eligible?.filter(
+    (item) => favoriteSection(item) === pickerType,
+  );
+
   return (
-    <section className="grid gap-10">
-      {sections.map(({ section, title, singular }) => {
+    <section aria-labelledby="favorites-heading" className="grid gap-8">
+      {/* A step above the section headings, as it heads the three groups below it. */}
+      <h2 id="favorites-heading" className="text-section-title-lg text-fg">
+        Favorites
+      </h2>
+      {sections.map(({ section, title, plural, singular }) => {
         const displayed = displayedFor(section);
         return (
           <section
             key={section}
             aria-labelledby={`favorite-${section}-heading`}
+            className="-m-2 grid gap-3 rounded-lg p-2 transition-colors duration-fast"
             {...sortable.groupProps(section)}
           >
-            <div className="flex min-h-9 items-center justify-between gap-4 border-b border-border pb-2">
-              <div className="flex min-w-0 items-baseline gap-2.5">
-                <h2
-                  id={`favorite-${section}-heading`}
-                  className="truncate text-[13px] font-semibold tracking-[.01em]"
-                >
-                  {title}
-                </h2>
-                <span className="text-xs tabular-nums text-muted-foreground">
+            <div className="flex min-h-8 items-center justify-between gap-3">
+              {/* White like every section heading, two steps below "Favorites" so the groups read as its parts. */}
+              <h3
+                id={`favorite-${section}-heading`}
+                className="flex items-baseline gap-2 text-row-title text-fg"
+              >
+                {title}
+                <span className="text-label font-medium tabular-nums text-fg-muted">
                   {displayed.length}
                 </span>
-              </div>
+              </h3>
               {interactive && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label={`Add favorite ${singular}`}
+                <TextAction
+                  className="text-fg-secondary"
+                  aria-label={
+                    displayed.length
+                      ? `Edit favorite ${plural}`
+                      : `Add a favorite ${singular}`
+                  }
                   onClick={() => {
-                    setError("");
+                    setSearch("");
                     setPickerType(section);
                   }}
-                  className="h-11 px-2.5 text-xs sm:h-8"
                 >
-                  <Plus className="size-3.5" /> Add
-                </Button>
+                  {displayed.length ? "Edit" : "Add"}
+                </TextAction>
               )}
             </div>
-
             {displayed.length ? (
-              <div className="mt-4 grid grid-cols-[repeat(auto-fill,minmax(112px,132px))] gap-x-4 gap-y-5">
+              // Same poster size and gaps as the library's default poster grid.
+              <div
+                className={favoritesGrid.className}
+                style={favoritesGrid.style}
+              >
                 {displayed.map((favorite, index) => (
-                  <article
+                  <FavoriteCard
                     key={favorite._id}
-                    {...sortable.itemProps({
-                      group: section,
-                      id: favorite._id,
-                      index,
-                    })}
-                    className="group relative min-w-0 rounded-lg"
-                  >
-                    <div className="relative aspect-[2/3] overflow-hidden rounded-lg bg-card">
-                      <Link
-                        to="/item/$itemId"
-                        params={{ itemId: favorite._id }}
-                        aria-label={`Open ${favorite.title}`}
-                        className="block size-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                      >
-                        {favorite.posterPath && (
-                          <img
-                            src={posterUrl(favorite.posterPath)}
-                            alt=""
-                            className="size-full object-cover"
-                          />
-                        )}
-                      </Link>
-                      {interactive && (
-                        <div className="absolute inset-x-1 top-1 flex justify-between">
-                          <SortableHandle
-                            disabled={Boolean(pending)}
-                            label={`Drag ${favorite.title}`}
-                            pointerProps={sortable.handleProps(
+                    favorite={favorite}
+                    interactive={interactive}
+                    drag={
+                      interactive
+                        ? {
+                            itemProps: sortable.itemProps({
+                              group: section,
+                              id: favorite._id,
+                              index,
+                            }),
+                            dragProps: sortable.dragProps(
                               { group: section, id: favorite._id, index },
-                              Boolean(pending),
-                            )}
-                            onMove={(direction) =>
-                              void move(section, index, index + direction)
-                            }
-                          />
-                          <SortableItemActions
-                            title={favorite.title}
-                            disabled={Boolean(pending)}
-                            canMoveUp={index > 0}
-                            canMoveDown={index < displayed.length - 1}
-                            onMoveUp={() =>
-                              void move(section, index, index - 1)
-                            }
-                            onMoveDown={() =>
-                              void move(section, index, index + 1)
-                            }
-                          >
-                            <Button
-                              variant="destructive"
-                              className="w-full justify-start"
-                              disabled={Boolean(pending)}
-                              onClick={() => void remove(favorite)}
-                            >
-                              <Trash2 className="size-4" /> Remove from
-                              favorites
-                            </Button>
-                          </SortableItemActions>
-                        </div>
-                      )}
-                    </div>
-                    <strong className="mt-2 block truncate text-xs font-semibold">
-                      {favorite.title}
-                    </strong>
-                  </article>
+                              Boolean(pendingId),
+                            ),
+                          }
+                        : undefined
+                    }
+                    onMove={(direction) =>
+                      void move(section, index, index + direction)
+                    }
+                    actions={[
+                      [
+                        ...(index > 0
+                          ? [
+                              {
+                                key: "left",
+                                label: "Move left",
+                                icon: ArrowLeft,
+                                onSelect: () =>
+                                  void move(section, index, index - 1),
+                              },
+                            ]
+                          : []),
+                        ...(index < displayed.length - 1
+                          ? [
+                              {
+                                key: "right",
+                                label: "Move right",
+                                icon: ArrowRight,
+                                onSelect: () =>
+                                  void move(section, index, index + 1),
+                              },
+                            ]
+                          : []),
+                      ],
+                      [
+                        {
+                          key: "remove",
+                          label: "Remove from favorites",
+                          icon: Trash2,
+                          tone: "danger",
+                          onSelect: () => void remove(favorite),
+                        },
+                      ],
+                    ]}
+                  />
                 ))}
               </div>
             ) : (
-              <div className="flex min-h-24 items-center border-b border-border py-5">
-                <p className="text-sm text-muted-foreground">
-                  No favorite {title.toLowerCase()} yet.
-                </p>
-              </div>
+              <p className="text-body text-fg-muted">None yet</p>
             )}
           </section>
         );
       })}
 
-      {error && !pickerType && (
-        <p role="alert" className="text-xs text-destructive">
-          {error}
-        </p>
-      )}
-
       <Dialog
         open={pickerType !== undefined}
-        onOpenChange={(open) => !open && !pending && setPickerType(undefined)}
+        onOpenChange={(open) => {
+          if (!open) setPickerType(undefined);
+        }}
       >
-        <DialogContent>
-          <DialogTitle>
-            Add {pickerType ? sectionLabel(pickerType) : "favorite"}
-          </DialogTitle>
-          {error && (
-            <p role="alert" className="text-xs text-destructive">
-              {error}
-            </p>
-          )}
-          {eligible === undefined ? (
-            <div className="h-40 animate-pulse rounded-lg bg-card" />
-          ) : pickerItems?.length ? (
-            <div className="grid max-h-[60vh] gap-1 overflow-y-auto">
-              {pickerItems.map((item) => (
-                <button
-                  type="button"
-                  key={item._id}
-                  disabled={Boolean(pending)}
-                  onClick={() => void add(item._id)}
-                  className="flex min-h-16 items-center gap-3 rounded-lg p-2 text-left hover:bg-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <div className="h-14 w-10 shrink-0 overflow-hidden rounded bg-card">
-                    {item.posterPath && (
-                      <img
-                        src={posterUrl(item.posterPath)}
-                        alt=""
-                        className="size-full object-cover"
-                      />
-                    )}
+        <DialogContent className="h-[min(680px,calc(100dvh-32px))]">
+          <DialogHeader title={`Favorite ${picker?.title ?? "titles"}`} />
+          <div className="px-6 pb-2 pt-2">
+            <SearchField
+              aria-label="Search titles"
+              placeholder="Search titles"
+              value={search}
+              onValueChange={setSearch}
+            />
+          </div>
+          <DialogBody className="content-start gap-1 px-3">
+            {currentMatches.length > 0 && (
+              <>
+                <PickerGroup>Your favorites</PickerGroup>
+                {currentMatches.map((favorite) => (
+                  <div
+                    key={favorite._id}
+                    className="flex min-h-[72px] items-center gap-3 rounded-md px-3"
+                  >
+                    <PosterImage
+                      path={favorite.posterPath}
+                      title={favorite.title}
+                      rounded="xs"
+                      className="w-10 shrink-0"
+                    />
+                    <span className="min-w-0 flex-1 line-clamp-2 text-body font-medium text-fg">
+                      {favorite.title}
+                    </span>
+                    <IconButton
+                      aria-label={`Remove ${favorite.title} from favorites`}
+                      disabled={pendingId === favorite._id}
+                      onClick={() => void remove(favorite)}
+                    >
+                      <Minus strokeWidth={2} />
+                    </IconButton>
                   </div>
-                  <strong className="min-w-0 flex-1 truncate text-sm">
-                    {item.title}
-                  </strong>
-                  <Plus className="size-4" />
-                </button>
-              ))}
-            </div>
-          ) : (
-            <p className="py-8 text-sm text-muted-foreground">
-              No more watched{" "}
-              {sections
-                .find((entry) => entry.section === pickerType)
-                ?.title.toLowerCase() ?? "titles"}{" "}
-              are available.
-            </p>
-          )}
+                ))}
+              </>
+            )}
+            {addable === undefined ? (
+              <div className="grid gap-1">
+                {Array.from({ length: 5 }, (_, index) => (
+                  <span
+                    key={index}
+                    className="flex min-h-[72px] items-center gap-3 px-3"
+                  >
+                    <Skeleton className="aspect-[2/3] w-10 rounded-xs" />
+                    <Skeleton className="h-3.5 w-2/5 rounded-full" />
+                  </span>
+                ))}
+              </div>
+            ) : addable.length ? (
+              <>
+                <PickerGroup
+                  className={cn(currentMatches.length > 0 && "mt-4")}
+                >
+                  Add from watched
+                </PickerGroup>
+                {addable.map((item) => (
+                  <button
+                    key={item._id}
+                    type="button"
+                    aria-label={`Add ${item.title} to favorites`}
+                    disabled={pendingId === item._id}
+                    onClick={() => void add(item._id)}
+                    className="flex min-h-[72px] items-center gap-3 rounded-md px-3 text-left transition-colors duration-fast hover:bg-elevated disabled:opacity-45"
+                  >
+                    <PosterImage
+                      path={item.posterPath}
+                      title={item.title}
+                      rounded="xs"
+                      className="w-10 shrink-0"
+                    />
+                    <span className="min-w-0 flex-1 line-clamp-2 text-body font-medium text-fg">
+                      {item.title}
+                    </span>
+                    <span className="grid size-icon-md place-items-center text-fg">
+                      <Plus className="size-[19px]" strokeWidth={2} />
+                    </span>
+                  </button>
+                ))}
+              </>
+            ) : query ? (
+              currentMatches.length === 0 && (
+                <p className="px-3 py-10 text-center text-body text-fg-muted">
+                  No matching titles
+                </p>
+              )
+            ) : (
+              <p className="px-3 py-10 text-center text-body text-fg-muted">
+                No more watched {picker?.plural ?? "titles"} to add
+              </p>
+            )}
+          </DialogBody>
+          <DialogFooter>
+            <Button size="lg" onClick={() => setPickerType(undefined)}>
+              Done
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </section>
+  );
+}
+
+function PickerGroup({
+  children,
+  className,
+}: {
+  children: string;
+  className?: string;
+}) {
+  return (
+    <h3 className={cn("px-3 pb-1 pt-2 text-label text-fg-muted", className)}>
+      {children}
+    </h3>
+  );
+}
+
+function FavoriteCard({
+  favorite,
+  interactive,
+  drag,
+  actions,
+  onMove,
+}: {
+  favorite: Favorite;
+  interactive: boolean;
+  drag?: {
+    itemProps: Record<string, string | undefined>;
+    dragProps: Record<string, unknown>;
+  };
+  actions: readonly (readonly MenuAction[])[];
+  onMove: (direction: -1 | 1) => void;
+}) {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
+    if (!interactive || !event.altKey) return;
+    const direction =
+      event.key === "ArrowLeft" || event.key === "ArrowUp"
+        ? -1
+        : event.key === "ArrowRight" || event.key === "ArrowDown"
+          ? 1
+          : 0;
+    if (!direction) return;
+    event.preventDefault();
+    onMove(direction);
+  };
+  const card = (
+    <div
+      {...drag?.itemProps}
+      {...drag?.dragProps}
+      data-view="posters"
+      className="group/card relative min-w-0"
+    >
+      <Link
+        to="/item/$itemId"
+        params={{ itemId: favorite._id }}
+        draggable={false}
+        onKeyDown={onKeyDown}
+        aria-keyshortcuts={
+          interactive ? "Alt+ArrowLeft Alt+ArrowRight" : undefined
+        }
+        className="block rounded-sm"
+      >
+        <PosterImage
+          path={favorite.posterPath}
+          title={favorite.title}
+          className="transition-[filter] duration-base ease-out group-hover/card:brightness-110"
+        />
+        <span className="mt-2 line-clamp-2 text-meta font-semibold text-fg">
+          {favorite.title}
+        </span>
+      </Link>
+      {interactive && (
+        <ActionMenu
+          label={`Actions for ${favorite.title}`}
+          groups={actions}
+          className="absolute right-1.5 top-1.5 bg-bg/70 text-fg opacity-0 backdrop-blur-md transition-opacity duration-fast hover:bg-bg/90 focus-visible:opacity-100 group-hover/card:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:hidden"
+        />
+      )}
+    </div>
+  );
+  return interactive ? (
+    <ContextActions groups={actions}>{card}</ContextActions>
+  ) : (
+    card
   );
 }

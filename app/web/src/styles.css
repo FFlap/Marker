@@ -31,44 +31,91 @@
 @tailwind utilities;
 
 @layer base {
+  /* The same palette as the mobile app (`app/mobile/src/constants/colors.ts`). */
   :root {
     color-scheme: dark;
-    --background: 240 6% 4%;
-    --foreground: 0 0% 96%;
-    --card: 240 5% 7%;
-    --card-foreground: 0 0% 96%;
-    --primary: 0 0% 96%;
-    --primary-foreground: 240 6% 4%;
-    --secondary: 240 4% 12%;
-    --secondary-foreground: 0 0% 96%;
-    --muted: 240 4% 12%;
-    --muted-foreground: 240 4% 58%;
-    --accent: 240 4% 16%;
-    --accent-foreground: 0 0% 96%;
-    --destructive: 0 55% 52%;
-    --destructive-foreground: 0 0% 96%;
-    --border: 240 4% 16%;
-    --input: 240 4% 16%;
-    --ring: 0 0% 72%;
-    --radius: 0.625rem;
+    --bg: 10 10 11;
+    --surface: 20 20 23;
+    --elevated: 30 30 34;
+    --line: 38 38 43;
+    --line-strong: 58 58 65;
+    --control: 102 102 111;
+    --fg: 244 244 245;
+    --fg-secondary: 184 184 191;
+    --fg-muted: 134 134 142;
+    --fg-faint: 85 85 92;
+    --danger: 229 103 95;
+    --chart-soft: 122 122 130;
+    --chart-2: 169 169 177;
+    --chart-3: 82 82 90;
+    /* Fields and segmented tracks: one step above whatever they sit on (see `.raised-surface`). */
+    --field: var(--surface);
+    --field-focus: var(--elevated);
+  }
+  /* Dialogs are already a surface, so their fields step up once more. There they keep that
+     fill while focused (the icon and caret show focus), so an autofocused search field looks
+     like every other field in the dialog. */
+  .raised-surface {
+    --field: var(--elevated);
+    --field-focus: var(--elevated);
   }
   * {
-    @apply border-border;
+    @apply border-line;
   }
   html {
-    @apply bg-background;
+    @apply bg-bg;
+    -webkit-text-size-adjust: 100%;
   }
   body {
-    @apply min-h-screen bg-background font-sans text-foreground antialiased;
+    @apply min-h-screen bg-bg font-sans text-body text-fg antialiased;
 
     min-height: 100dvh;
+    font-feature-settings: "ss01";
   }
   button,
   a {
     -webkit-tap-highlight-color: transparent;
   }
+  :focus-visible {
+    @apply outline-none ring-2 ring-fg/70 ring-offset-2 ring-offset-bg;
+  }
   ::selection {
-    @apply bg-foreground text-background;
+    @apply bg-fg text-bg;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    @apply text-fg-muted;
+  }
+  /* Thin, quiet scrollbars on desktop. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line-strong)) transparent;
+  }
+}
+
+@layer components {
+  /* Skeleton blocks shimmer softly, the way the mobile app's do. */
+  .skeleton {
+    @apply animate-shimmer bg-surface;
+
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgb(var(--elevated) / 0.9) 50%,
+      transparent 100%
+    );
+    background-size: 200% 100%;
+  }
+  /* A preview cut off by its frame: its last rows fade out instead of ending on a hard edge. */
+  .fade-bottom {
+    mask-image: linear-gradient(to bottom, black 72%, transparent 100%);
+  }
+  /* Long text fades out over its last lines while clamped. */
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
   }
 }
 
@@ -79,29 +126,48 @@ html.pointer-sorting * {
 }
 
 [data-pointer-sortable-item] {
+  position: relative;
   transition:
     opacity 140ms ease-out,
-    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
     background-color 140ms ease-out;
 }
 
 [data-sortable-active="true"] {
-  opacity: 0.58;
-  transform: scale(0.985);
+  opacity: 0.4;
+  transform: scale(0.98);
 }
 
-[data-sortable-over="true"]:not([data-sortable-active="true"]) {
-  background-color: hsl(var(--accent) / 0.62);
+/* Where the dragged title will land: a line before the title it is over. */
+[data-sortable-over="true"]:not([data-sortable-active="true"])::before {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  left: 12px;
+  right: 12px;
+  top: -1px;
+  height: 2px;
+  border-radius: 999px;
+  background: rgb(var(--fg));
 }
 
-@layer utilities {
-  .quiet-grid {
-    background-image:
-      linear-gradient(hsl(var(--border) / 0.22) 1px, transparent 1px),
-      linear-gradient(90deg, hsl(var(--border) / 0.22) 1px, transparent 1px);
-    background-size: 44px 44px;
-    mask-image: linear-gradient(to bottom, black, transparent 72%);
-  }
+[data-view="posters"][data-sortable-over="true"]:not(
+    [data-sortable-active="true"]
+  )::before {
+  left: -8px;
+  right: auto;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  height: auto;
+}
+
+[data-pointer-sortable-group] {
+  transition: background-color 140ms ease-out;
+}
+
+[data-sortable-group-over="true"] {
+  background-color: rgb(var(--surface));
 }
 
 @media (prefers-reduced-motion: reduce) {

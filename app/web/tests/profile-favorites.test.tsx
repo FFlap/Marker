@@ -41,88 +41,71 @@ vi.mock("@marker/shared/api", () => ({
   },
 }));
 
-vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, ...props }: React.ComponentProps<"a">) => (
-    <a {...props}>{children}</a>
-  ),
-}));
+vi.mock("@tanstack/react-router", () => import("./router-mock"));
 
-import { ProfileFavorites } from "@/components/profile-favorites";
+import { ProfileFavorites, type Favorite } from "@/components/profile-favorites";
+import { ToastProvider } from "@/components/ui/toast";
+
+const renderFavorites = (favorites: Favorite[]) =>
+  render(
+    <ToastProvider>
+      <ProfileFavorites favorites={favorites} />
+    </ToastProvider>,
+  );
+
+const openMenu = (name: string) =>
+  fireEvent.keyDown(screen.getByRole("button", { name }), { key: "Enter" });
+
+const posterOrder = (region: HTMLElement) =>
+  within(region)
+    .getAllByRole("link")
+    .map((link) => link.lastElementChild?.textContent);
 
 afterEach(cleanup);
 
 describe("profile favorites", () => {
-  beforeEach(() => vi.clearAllMocks());
-  const favorites = [
-    {
-      _id: "favorite-tv",
-      title: "The Office",
-      mediaType: "tv" as const,
-      isAnime: false,
-      rank: 1,
-    },
-    {
-      _id: "favorite-anime",
-      title: "One Piece",
-      mediaType: "tv" as const,
-      isAnime: true,
-      rank: 2,
-    },
-    {
-      _id: "favorite-movie",
-      title: "Heat",
-      mediaType: "movie" as const,
-      isAnime: false,
-      rank: 3,
-    },
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+  const favorites: Favorite[] = [
+    { _id: "favorite-tv", title: "The Office", mediaType: "tv", isAnime: false, rank: 1 },
+    { _id: "favorite-anime", title: "One Piece", mediaType: "tv", isAnime: true, rank: 2 },
+    { _id: "favorite-movie", title: "Heat", mediaType: "movie", isAnime: false, rank: 3 },
+  ];
+  const twoMovies: Favorite[] = [
+    ...favorites,
+    { _id: "favorite-movie-2", title: "Arrival", mediaType: "movie", isAnime: false, rank: 4 },
   ];
 
-  it("shows a failed add inside the picker and allows retry", async () => {
+  it("reports a failed add and leaves the title ready to retry", async () => {
     mocks.add.mockRejectedValueOnce(new Error("offline"));
-    render(<ProfileFavorites favorites={favorites} />);
-    fireEvent.click(screen.getByRole("button", { name: "Add favorite TV show" }));
-    fireEvent.click(screen.getByRole("button", { name: "Severance" }));
+    renderFavorites(favorites);
+    fireEvent.click(screen.getByRole("button", { name: "Edit favorite TV shows" }));
     const dialog = within(screen.getByRole("dialog"));
-    expect(await dialog.findByRole("alert")).toHaveTextContent("Couldn’t add this favorite.");
-    expect(dialog.getByRole("button", { name: "Severance" })).toBeEnabled();
+    fireEvent.click(dialog.getByRole("button", { name: "Add Severance to favorites" }));
+    expect(await screen.findByText("Couldn’t add this favorite")).toBeInTheDocument();
+    expect(dialog.getByRole("button", { name: "Add Severance to favorites" })).toBeEnabled();
   });
 
   it("keeps anime out of the TV picker", () => {
-    render(<ProfileFavorites favorites={favorites} />);
+    renderFavorites(favorites);
+    fireEvent.click(screen.getByRole("button", { name: "Edit favorite TV shows" }));
+    expect(screen.getByRole("heading", { name: "Favorite TV shows" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Severance to favorites" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add Frieren to favorites" })).not.toBeInTheDocument();
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Add favorite TV show" }),
-    );
-    expect(
-      screen.getByRole("heading", { name: "Add TV show" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Severance" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Frieren" }),
-    ).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    fireEvent.click(screen.getByRole("button", { name: "Add favorite anime" }));
-    expect(
-      screen.getByRole("heading", { name: "Add anime" }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Frieren" })).toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: "Severance" }),
-    ).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit favorite anime" }));
+    expect(screen.getByRole("heading", { name: "Favorite Anime" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add Frieren to favorites" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add Severance to favorites" })).not.toBeInTheDocument();
   });
 
   it("persists favorite add, remove, and reorder actions", async () => {
-    const twoMovies = [
-      ...favorites,
-      { _id: "favorite-movie-2", title: "Arrival", mediaType: "movie" as const, isAnime: false, rank: 4 },
-    ];
-    render(<ProfileFavorites favorites={twoMovies} />);
+    renderFavorites(twoMovies);
 
-    fireEvent.click(screen.getByRole("button", { name: "Open actions for Heat" }));
-    fireEvent.click(screen.getByRole("button", { name: "Move down" }));
+    openMenu("Actions for Heat");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Move right" }));
     await waitFor(() =>
       expect(mocks.reorder).toHaveBeenCalledWith({
         itemId: "favorite-movie",
@@ -130,47 +113,41 @@ describe("profile favorites", () => {
       }),
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Open actions for The Office" }));
-    fireEvent.click(screen.getByRole("button", { name: "Remove from favorites" }));
+    openMenu("Actions for The Office");
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Remove from favorites" }));
     await waitFor(() => expect(mocks.remove).toHaveBeenCalledWith({ itemId: "favorite-tv" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Add favorite TV show" }));
-    fireEvent.click(screen.getByRole("button", { name: "Severance" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit favorite TV shows" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add Severance to favorites" }));
     await waitFor(() => expect(mocks.add).toHaveBeenCalledWith({ itemId: "eligible-tv" }));
   });
 
   it("reorders with Alt+Arrow shortcuts and restores the order after a failed save", async () => {
     mocks.reorder.mockRejectedValueOnce(new Error("offline"));
-    render(<ProfileFavorites favorites={[
-      ...favorites,
-      { _id: "favorite-movie-2", title: "Arrival", mediaType: "movie", isAnime: false, rank: 4 },
-    ]} />);
-    const movies = screen.getByRole("region", { name: "Movies" });
-    const heat = within(movies).getByRole("button", { name: "Drag Heat" });
-    fireEvent.keyDown(heat, { key: "ArrowDown" });
-    fireEvent.keyDown(heat, { key: "ArrowRight", altKey: true });
+    renderFavorites(twoMovies);
+    const movies = screen.getByRole("region", { name: /^Movies/ });
+    const heat = within(movies).getByRole("link", { name: "Heat" });
+    fireEvent.keyDown(heat, { key: "ArrowRight" });
     expect(mocks.reorder).not.toHaveBeenCalled();
 
-    fireEvent.keyDown(heat, { key: "ArrowDown", altKey: true });
+    fireEvent.keyDown(heat, { key: "ArrowRight", altKey: true });
     expect(mocks.reorder).toHaveBeenCalledWith({
       itemId: "favorite-movie",
       beforeId: "favorite-movie-2",
     });
-    expect(within(movies).getAllByRole("button", { name: /^Drag / }).map((button) => button.getAttribute("aria-label")))
-      .toEqual(["Drag Arrival", "Drag Heat"]);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn’t save the movie order.");
-    expect(within(movies).getAllByRole("button", { name: /^Drag / }).map((button) => button.getAttribute("aria-label")))
-      .toEqual(["Drag Heat", "Drag Arrival"]);
-    expect(heat).toBeEnabled();
+    expect(posterOrder(movies)).toEqual(["Arrival", "Heat"]);
+    expect(await screen.findByText("Couldn’t save the new order")).toBeInTheDocument();
+    expect(posterOrder(movies)).toEqual(["Heat", "Arrival"]);
 
-    fireEvent.keyDown(within(movies).getByRole("button", { name: "Drag Arrival" }), {
-      key: "ArrowUp",
+    fireEvent.keyDown(within(movies).getByRole("link", { name: "Arrival" }), {
+      key: "ArrowLeft",
       altKey: true,
     });
-    await waitFor(() => expect(mocks.reorder).toHaveBeenLastCalledWith({
-      itemId: "favorite-movie-2",
-      afterId: "favorite-movie",
-    }));
+    await waitFor(() =>
+      expect(mocks.reorder).toHaveBeenLastCalledWith({
+        itemId: "favorite-movie-2",
+        afterId: "favorite-movie",
+      }),
+    );
   });
 });

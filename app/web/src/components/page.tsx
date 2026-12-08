@@ -1,8 +1,20 @@
-import type { ReactNode } from "react";
-import { ChevronLeft } from "lucide-react";
-import { useNavigate, useRouter, type RegisteredRouter } from "@tanstack/react-router";
+import { useEffect, useState, type ReactNode } from "react";
+import { ArrowLeft } from "lucide-react";
+import {
+  useNavigate,
+  useRouter,
+  type RegisteredRouter,
+} from "@tanstack/react-router";
+import { AccountMenu } from "@/components/app-shell";
+import { IconButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
+type RoutePath = keyof RegisteredRouter["routesByPath"] & string;
+
+/** The column every page sits in, so titles and content start at the same place on each one. */
+const PAGE_COLUMN = "mx-auto w-full max-w-content px-5 sm:px-8 lg:px-12";
+
+/** The content column: one gutter and one maximum width for every page. */
 export function Page({
   children,
   className,
@@ -10,34 +22,27 @@ export function Page({
 }: {
   children: ReactNode;
   className?: string;
-  width?: "compact" | "wide";
+  /** `reading` keeps lists and forms to a comfortable line length; `wide` is for grids. */
+  width?: "reading" | "wide";
 }) {
   return (
-    <div
-      className={cn(
-        "mx-auto min-h-[100dvh] w-full px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-8 sm:px-8 lg:px-12 lg:pb-28 lg:pt-12",
-        width === "compact" && "max-w-3xl",
-        width === "wide" && "max-w-6xl",
-        className,
+    <div className={cn(PAGE_COLUMN, "pb-28", className)}>
+      {width === "reading" ? (
+        <div className="max-w-reading">{children}</div>
+      ) : (
+        children
       )}
-    >
-      {children}
     </div>
   );
 }
 
-function BackButton({
-  fallback = "/explore",
-}: {
-  fallback?: keyof RegisteredRouter["routesByPath"] & string;
-}) {
+export function BackButton({ fallback = "/" }: { fallback?: RoutePath }) {
   const navigate = useNavigate();
   const router = useRouter();
   return (
-    <button
-      type="button"
+    <IconButton
       aria-label="Go back"
-      className="grid size-11 shrink-0 place-items-center rounded-full bg-transparent text-foreground transition hover:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:size-10"
+      className="-ml-2.5"
       onClick={() => {
         if (router.history.canGoBack()) {
           router.history.back();
@@ -46,73 +51,116 @@ function BackButton({
         void navigate({ to: fallback });
       }}
     >
-      <ChevronLeft className="size-5" strokeWidth={2.25} />
-    </button>
+      <ArrowLeft strokeWidth={2} />
+    </IconButton>
   );
 }
 
+function useScrolled(threshold: number = 4) {
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const update = () => setScrolled(window.scrollY > threshold);
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    return () => window.removeEventListener("scroll", update);
+  }, [threshold]);
+  return scrolled;
+}
+
+/**
+ * The header at the top of every page. It sticks while scrolling and gains a hairline once
+ * content passes under it.
+ *
+ * - `tab` pages (Library, Episodes, Tags) show the account menu on phones, where there is no
+ *   sidebar, and their title from tablet widths up.
+ * - `back` pages show a back arrow; `backOn="phone"` only where the sidebar is hidden.
+ */
 export function PageHeader({
   title,
+  heading = true,
+  titleHidden = false,
+  revealAfter,
   actions,
+  center,
   back,
   backFallback,
+  tab = false,
   className,
+  width = "wide",
 }: {
-  title: string;
+  title: ReactNode;
+  /**
+   * False when the page has its own main heading and the header names what it belongs to,
+   * like an episode page showing its show beside the back button, as in the app. It keeps
+   * the header's size; only the document outline changes.
+   */
+  heading?: boolean;
+  /** Keep the title for screen readers only (the page shows it larger below). */
+  titleHidden?: boolean;
+  /** The page shows its title large; the header fades it in once scrolled this far. */
+  revealAfter?: number;
   actions?: ReactNode;
-  back?: boolean;
-  backFallback?: keyof RegisteredRouter["routesByPath"] & string;
+  /** A search field or similar that fills the middle. */
+  center?: ReactNode;
+  back?: "always" | "phone";
+  backFallback?: RoutePath;
+  tab?: boolean;
   className?: string;
+  width?: "reading" | "wide";
 }) {
+  const scrolled = useScrolled();
+  const revealed = useScrolled(revealAfter ?? 0);
+  // When the page shows its title as its own heading, the header only echoes it.
+  const Title = revealAfter !== undefined || !heading ? "p" : "h1";
   return (
     <header
       className={cn(
-        "flex min-h-10 items-center justify-between gap-4",
+        "sticky top-0 z-20 border-b bg-bg/[.88] pt-[env(safe-area-inset-top)] backdrop-blur-xl transition-colors duration-base",
+        scrolled ? "border-line" : "border-transparent",
         className,
       )}
     >
-      <div className="flex min-w-0 items-center gap-3">
-        {back && <BackButton fallback={backFallback} />}
-        <h1 className="truncate text-[26px] font-bold leading-none tracking-[-.6px]">
-          {title}
-        </h1>
-      </div>
-      {actions && <div className="shrink-0">{actions}</div>}
-    </header>
-  );
-}
-
-export function SectionHeader({
-  title,
-  count,
-  action,
-  className,
-}: {
-  title: string;
-  count?: number;
-  action?: ReactNode;
-  className?: string;
-}) {
-  return (
-    <div
-      className={cn(
-        "flex min-h-8 items-center justify-between gap-3 border-b border-border pb-2",
-        className,
-      )}
-    >
-      <h2 className="min-w-0 truncate text-[13px] font-semibold tracking-[.2px] text-muted-foreground">
-        {title}
-      </h2>
-      {(count !== undefined || action) && (
-        <div className="flex shrink-0 items-center gap-3">
-          {count !== undefined && (
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {String(count).padStart(2, "0")}
+      <div className={PAGE_COLUMN}>
+        <div
+          className={cn(
+            // Wider screens have no status bar above, so the title gets its own room; its centre
+            // lines up with the sidebar's logo.
+            "flex min-h-header items-center gap-2 md:min-h-header-md md:pt-2.5",
+            width === "reading" && "max-w-reading",
+          )}
+        >
+          {tab && <AccountMenu className="mr-1" />}
+          {back && (
+            <span className={cn(back === "phone" && "md:hidden")}>
+              <BackButton fallback={backFallback} />
             </span>
           )}
-          {action}
+          <Title
+            aria-hidden={revealAfter !== undefined || undefined}
+            className={cn(
+              "min-w-0 truncate text-screen-title text-fg",
+              titleHidden && "sr-only",
+              revealAfter !== undefined &&
+                cn(
+                  "text-section-title transition-[opacity,transform] duration-base ease-out",
+                  revealed ? "opacity-100" : "translate-y-1 opacity-0",
+                ),
+              center && "sr-only md:not-sr-only md:mr-4 md:shrink-0",
+              !center && "flex-1",
+            )}
+          >
+            {title}
+          </Title>
+          {center && (
+            <div className="flex min-w-0 flex-1 items-center md:justify-end">
+              {center}
+            </div>
+          )}
+          {actions && (
+            <div className="flex shrink-0 items-center gap-1">{actions}</div>
+          )}
         </div>
-      )}
-    </div>
+      </div>
+    </header>
   );
 }
