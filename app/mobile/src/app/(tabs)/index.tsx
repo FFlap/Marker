@@ -314,7 +314,6 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
       >
         <LibraryToolbar
           filters={{
-            active,
             allTags,
             minimumRating: min,
             search,

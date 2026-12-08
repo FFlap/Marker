@@ -4,7 +4,6 @@ import { TabHeader } from '@/components/TabHeader';
 import type { LibrarySort, MediaTypeFilter, StatusFilter } from '@/lib/libraryFilters';
 
 type LibraryFilters = {
-  active: boolean;
   allTags: string[];
   minimumRating: number;
   search: string;
@@ -15,7 +14,6 @@ type LibraryFilters = {
 };
 
 type FilterActions = {
-  clear: () => void;
   setMinimumRating: (rating: number) => void;
   setSearch: (search: string) => void;
   setSelectedTags: (tags: string[]) => void;

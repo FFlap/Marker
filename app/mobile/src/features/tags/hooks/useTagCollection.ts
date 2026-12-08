@@ -98,11 +98,5 @@ export function useTagCollection({
     type,
     visibleStatuses:
       status === 'all' ? LIBRARY_STATUSES : LIBRARY_STATUSES.filter(([key]) => key === status),
-    clear: () => {
-      setSearch('');
-      setType('all');
-      setStatus('all');
-      setMinimumRating(0);
-    },
   };
 }
