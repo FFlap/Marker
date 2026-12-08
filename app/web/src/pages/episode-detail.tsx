@@ -22,6 +22,8 @@ import { EmptyState } from "@/components/ui/content";
 import {
   episodeTagSuggestions,
   useEpisodeEditor,
+  type EpisodeEditor,
+  type SavedEpisode,
 } from "@/hooks/use-episode-editor";
 import { useLocalToday } from "@/hooks/use-local-today";
 import { useOperation } from "@/hooks/use-operation";
@@ -129,7 +131,8 @@ function EpisodeDetail({
       ? loadedCast.members
       : undefined;
   // A rated episode stays in Favorites after a catalog refresh drops it. Its saved card
-  // still opens here, so it can be edited or unwatched as before.
+  // still opens here, so it can be edited or unwatched as before. The page keeps the card
+  // once found, as clearing the rating or unwatching takes it out of Favorites.
   const hub = useQuery(
     api.episodeHub.overview,
     view === null && show ? { today } : "skip",
@@ -140,17 +143,43 @@ function EpisodeDetail({
       entry.season === season &&
       entry.episode === number,
   );
-  const editor = useEpisodeEditor(itemId);
+  const [kept, setKept] = useState<{
+    card: NonNullable<typeof savedCard>;
+    saved: SavedEpisode;
+  }>();
+  if (savedCard && kept?.card !== savedCard)
+    setKept({
+      card: savedCard,
+      saved: { watched: true, rating: savedCard.rating, tags: savedCard.tags },
+    });
+  const fallback = view ? undefined : kept;
+  const remember = (change: Partial<SavedEpisode>) =>
+    setKept(
+      (current) =>
+        current && { ...current, saved: { ...current.saved, ...change } },
+    );
+  const catalogEditor = useEpisodeEditor(itemId);
+  // Without the catalog row nothing reloads the saved state, so the page records its own edits.
+  const editor: EpisodeEditor = view
+    ? catalogEditor
+    : {
+        ...catalogEditor,
+        patch: (patchSeason, patchEpisode, field, value) => {
+          remember({ [field]: value });
+          catalogEditor.patch(patchSeason, patchEpisode, field, value);
+        },
+        toggle: (facts, current, name, onSaved) =>
+          catalogEditor.toggle(facts, current, name, () => {
+            remember({ watched: !current?.watched });
+            onSaved?.();
+          }),
+      };
   const [editing, setEditing] = useState(false);
   const saved = view
     ? savedEpisodes?.find(
         (entry) => entry.season === season && entry.episode === number,
       )
-    : savedCard && {
-        watched: true,
-        rating: savedCard.rating,
-        tags: savedCard.tags,
-      };
+    : fallback?.saved;
   const seasonPending =
     !touched ||
     seasonRequest === undefined ||
@@ -159,7 +188,7 @@ function EpisodeDetail({
   if (
     view === undefined ||
     show === undefined ||
-    (!view && show && (seasonPending || hub === undefined))
+    (!view && show && !kept && (seasonPending || hub === undefined))
   )
     return (
       <>
@@ -175,7 +204,7 @@ function EpisodeDetail({
     touchFailed ||
     (seasonRequest?.state === "failed" &&
       seasonRequest.errorCode !== "season_not_found");
-  if (!view && !savedCard && show && loadFailed)
+  if (!view && !fallback && show && loadFailed)
     return (
       <>
         <PageHeader title="Episode" back="always" />
@@ -199,7 +228,7 @@ function EpisodeDetail({
         </Page>
       </>
     );
-  const ep = view?.episode ?? savedCard;
+  const ep = view?.episode ?? fallback?.card;
   if (!ep || !show)
     return (
       <>
