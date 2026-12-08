@@ -181,17 +181,15 @@ export function LibraryPageSkeleton({
 
 export function PosterGridSkeleton({
   accessibilityLabel = 'Loading titles',
-  count = 6,
 }: {
   accessibilityLabel?: string;
-  count?: number;
 }) {
   const { width } = useWindowDimensions();
   return (
     <SkeletonShimmerGroup>
       <View accessibilityRole="progressbar" accessibilityLabel={accessibilityLabel}>
         <SectionHeadingBlock />
-        <PosterCards count={count} columns={3} width={Math.min(width, 880) - 40} />
+        <PosterCards count={6} columns={3} width={Math.min(width, 880) - 40} />
       </View>
     </SkeletonShimmerGroup>
   );
@@ -235,11 +233,11 @@ export function ProfilePageSkeleton() {
 }
 
 /** The Episodes tab as it loads: rows of still, show line, title and check. */
-export function EpisodePageSkeleton({ count = 4 }: { count?: number }) {
+export function EpisodePageSkeleton() {
   return (
     <SkeletonShimmerGroup>
       <View accessibilityRole="progressbar" accessibilityLabel="Loading episodes">
-        {Array.from({ length: count }, (_, index) => (
+        {Array.from({ length: 4 }, (_, index) => (
           <View key={index} style={styles.episode}>
             <Block style={styles.episodeArtwork} />
             <View style={styles.episodeCopy}>
@@ -254,21 +252,15 @@ export function EpisodePageSkeleton({ count = 4 }: { count?: number }) {
   );
 }
 
-export function LibraryPickerSkeleton({
-  count = 6,
-  embedded = false,
-}: {
-  count?: number;
-  embedded?: boolean;
-}) {
+export function LibraryPickerSkeleton() {
   return (
     <SkeletonShimmerGroup>
       <View
         accessibilityRole="progressbar"
         accessibilityLabel="Loading library titles"
-        style={!embedded && styles.picker}
+        style={styles.picker}
       >
-        {Array.from({ length: count }, (_, index) => (
+        {Array.from({ length: 6 }, (_, index) => (
           <View key={index} style={styles.pickerRow}>
             <Block style={styles.pickerPoster} />
             <View style={styles.pickerCopy}>
