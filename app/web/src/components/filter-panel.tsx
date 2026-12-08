@@ -16,7 +16,6 @@ import {
   PopoverTrigger,
 } from "@/components/ui/menu";
 import type { LibraryFilters } from "@/lib/library-filters";
-import { useMediaQuery } from "@/hooks/use-media-query";
 import { libraryStatusLabels, libraryStatuses } from "@/lib/library-status";
 import { cn } from "@/lib/utils";
 
@@ -259,8 +258,6 @@ export function FilterPanel({
 }) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<string>();
-  // Wider than a phone, the panel is a popover rather than a dialog.
-  const popover = useMediaQuery("(min-width: 640px)");
   const current = sections.find((section) => section.key === page);
   const active = sections.some((section) => !isDefault(section));
   const canReset = current ? !isDefault(current) : active;
@@ -388,14 +385,10 @@ export function FilterPanel({
           )}
         </div>
         <div className="p-3">
-          {/* Choices apply as they're made, so Done only closes. In the phone dialog it is the
-              main action; in a popover, which a click outside also closes, it stays quiet. */}
+          {/* Choices apply as they're made, so Done only closes. It is the panel's main action
+              at every size, as in the app. */}
           <PopoverClose asChild>
-            <Button
-              size="md"
-              variant={popover ? "outline" : "primary"}
-              className="w-full"
-            >
+            <Button size="md" className="w-full">
               Done
             </Button>
           </PopoverClose>

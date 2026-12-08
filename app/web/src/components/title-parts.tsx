@@ -47,7 +47,8 @@ export function EntrySummary({
   status?: string;
   statusNote?: string;
   rating?: number;
-  timesWatched: number;
+  /** Left out when it isn't known, as for an episode the catalog no longer lists. */
+  timesWatched?: number;
   tags: string[];
   /** A title's tags open their tag pages; an episode's don't, since those list titles. */
   tagLinks?: boolean;
@@ -74,11 +75,13 @@ export function EntrySummary({
         value={rating === undefined ? undefined : `★ ${rating.toFixed(1)}`}
       />
       {/* A count of 0 is quiet, like the empty values beside it. */}
-      <Fact
-        label="Times watched"
-        value={String(timesWatched)}
-        empty={!timesWatched}
-      />
+      {timesWatched !== undefined && (
+        <Fact
+          label="Times watched"
+          value={String(timesWatched)}
+          empty={!timesWatched}
+        />
+      )}
       <div
         className={cn(
           "grid min-w-0 content-start gap-1",

@@ -588,7 +588,9 @@ function TagDetail({ tag }: { tag: string }) {
                       </p>
                     ) : (
                       <p className="py-2 text-body text-fg-muted">
-                        {filtersActive ? "No matches" : "No titles yet"}
+                        {filtersActive
+                          ? "No matches"
+                          : "Drag a title here to move it"}
                       </p>
                     )}
                   </section>

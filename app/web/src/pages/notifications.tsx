@@ -44,6 +44,9 @@ function detail(entry: Activity) {
 export function NotificationsPage() {
   const activity = useQuery(api.notifications.feed, {});
   const requests = useQuery(api.profiles.followRequests, {});
+  // Rows keep to a reading width; with nothing to read, the empty state centres on the whole
+  // page beneath the full-width header.
+  const empty = activity?.length === 0 && !requests?.length;
   return (
     <>
       <PageHeader
@@ -57,7 +60,7 @@ export function NotificationsPage() {
           </IconButton>
         }
       />
-      <Page width="reading">
+      <Page width={empty ? "wide" : "reading"}>
         <FollowRequestList className="mb-8" />
         {!!requests?.length && (
           <SectionHeading title="Activity" className="mb-2" />

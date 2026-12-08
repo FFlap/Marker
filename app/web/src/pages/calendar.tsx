@@ -270,12 +270,11 @@ export function CalendarPage() {
                 </p>
               </div>
               {/* Both arrows sit together on the right. On the earliest month the back arrow is
-                  hidden, as in the app, and its place is kept so "next" doesn't move. */}
+                  dimmed, like the heatmap's and the cast row's. */}
               <div className="-mr-2.5 flex shrink-0 gap-1">
                 <IconButton
                   aria-label="Previous month"
                   disabled={!canGoBack}
-                  className={cn(!canGoBack && "invisible")}
                   onClick={() =>
                     changeMonth(
                       new Date(

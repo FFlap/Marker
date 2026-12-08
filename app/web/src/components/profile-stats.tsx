@@ -502,7 +502,7 @@ export function ProfileMetrics({
           <StatTile
             label="Per active day"
             value={oneDecimal(activity.perActiveDay)}
-            detail="episodes"
+            detail="on days you watched"
           />
         )}
         {activity.activeDays > 1 && activity.bestDay && (
@@ -514,7 +514,8 @@ export function ProfileMetrics({
         )}
       </div>
 
-      <Card>
+      {/* The past year doesn't follow Week, Month or Year, so it stands apart from them. */}
+      <Card className="mt-6">
         <WatchHeatmap days={stats.watchActivity} today={today} />
       </Card>
 

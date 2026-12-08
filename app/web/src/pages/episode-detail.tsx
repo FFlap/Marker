@@ -128,11 +128,29 @@ function EpisodeDetail({
     castFor !== undefined && loadedCast?.key === castFor
       ? loadedCast.members
       : undefined;
+  // A rated episode stays in Favorites after a catalog refresh drops it. Its saved card
+  // still opens here, so it can be edited or unwatched as before.
+  const hub = useQuery(
+    api.episodeHub.overview,
+    view === null && show ? { today } : "skip",
+  );
+  const savedCard = hub?.favorites.find(
+    (entry) =>
+      entry.itemId === itemId &&
+      entry.season === season &&
+      entry.episode === number,
+  );
   const editor = useEpisodeEditor(itemId);
   const [editing, setEditing] = useState(false);
-  const saved = savedEpisodes?.find(
-    (entry) => entry.season === season && entry.episode === number,
-  );
+  const saved = view
+    ? savedEpisodes?.find(
+        (entry) => entry.season === season && entry.episode === number,
+      )
+    : savedCard && {
+        watched: true,
+        rating: savedCard.rating,
+        tags: savedCard.tags,
+      };
   const seasonPending =
     !touched ||
     seasonRequest === undefined ||
@@ -141,7 +159,7 @@ function EpisodeDetail({
   if (
     view === undefined ||
     show === undefined ||
-    (!view && show && seasonPending)
+    (!view && show && (seasonPending || hub === undefined))
   )
     return (
       <>
@@ -157,7 +175,7 @@ function EpisodeDetail({
     touchFailed ||
     (seasonRequest?.state === "failed" &&
       seasonRequest.errorCode !== "season_not_found");
-  if (!view && show && loadFailed)
+  if (!view && !savedCard && show && loadFailed)
     return (
       <>
         <PageHeader title="Episode" back="always" />
@@ -181,7 +199,8 @@ function EpisodeDetail({
         </Page>
       </>
     );
-  if (!view || !show)
+  const ep = view?.episode ?? savedCard;
+  if (!ep || !show)
     return (
       <>
         <PageHeader title="Episode" back="always" />
@@ -191,7 +210,6 @@ function EpisodeDetail({
       </>
     );
 
-  const ep = view.episode;
   const name = ep.name ? displayEpisodeName(ep.name) : `Episode ${ep.episode}`;
   const watched = Boolean(saved?.watched);
   const draft = editor.draftFor(season, number, saved);
@@ -206,7 +224,7 @@ function EpisodeDetail({
       ISO_DATE.test(ep.airDate) ? formatActivityDate(ep.airDate) : ep.airDate
     }`;
   const overview = ep.overview?.trim();
-  const ready = savedEpisodes !== undefined;
+  const ready = !view || savedEpisodes !== undefined;
   const episodeFacts = {
     season,
     episode: number,
@@ -252,7 +270,7 @@ function EpisodeDetail({
         className={ready ? "animate-fade-in" : "opacity-0"}
         status={watched ? "Watched" : undefined}
         rating={draft.rating}
-        timesWatched={watched ? draft.timesWatched : 0}
+        timesWatched={!view ? undefined : watched ? draft.timesWatched : 0}
         tags={draft.tags}
         tagLinks={false}
       />
@@ -329,10 +347,12 @@ function EpisodeDetail({
               />
             )}
             {!wide && entry}
-            <CastSection
-              members={castForDisplay(cast ?? [], genres)}
-              loading={cast === undefined}
-            />
+            {view && (
+              <CastSection
+                members={castForDisplay(cast ?? [], genres)}
+                loading={cast === undefined}
+              />
+            )}
           </div>
         </div>
       </Page>
@@ -358,6 +378,7 @@ function EpisodeDetail({
         seasonName={seasonName}
         showTitle={show.item.title}
         tagSuggestions={episodeTagSuggestions(savedEpisodes)}
+        countKnown={Boolean(view)}
       />
     </>
   );

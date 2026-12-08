@@ -195,7 +195,7 @@ function Sidebar({
             collapsed={collapsed}
           />
         ))}
-        <span aria-hidden="true" className="mx-3 my-2.5 h-px bg-line" />
+        <span aria-hidden="true" className="my-2.5 h-px bg-line" />
         {more.map((destination) => (
           <SidebarLink
             key={destination.to}

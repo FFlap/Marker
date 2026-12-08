@@ -72,7 +72,7 @@ export function StepSlider({
           // Radix gives the focusable thumb the slider role, so it carries the name.
           aria-label={label}
           aria-valuetext={stops[shown]}
-          className="block h-7 w-2.5 cursor-grab rounded-full border-3 border-bg bg-fg shadow-sm transition-transform duration-fast hover:scale-110 active:cursor-grabbing"
+          className="block h-7 w-2.5 cursor-grab rounded-full border-3 border-bg bg-fg transition-transform duration-fast hover:scale-110 active:cursor-grabbing"
         />
       </SliderPrimitive.Root>
       <div

@@ -49,6 +49,7 @@ export function EpisodeEntryDialog({
   seasonName,
   showTitle,
   tagSuggestions,
+  countKnown = true,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -59,6 +60,8 @@ export function EpisodeEntryDialog({
   /** Named when the dialog opens away from the show's page. */
   showTitle?: string;
   tagSuggestions?: string[];
+  /** False when the saved watch count isn't loaded, so the count can't be edited from a guess. */
+  countKnown?: boolean;
 }) {
   const { season, episode: number } = episode;
   const watched = Boolean(saved?.watched);
@@ -119,7 +122,7 @@ export function EpisodeEntryDialog({
                 void editor.toggle(episode, saved, seasonName)
               }
             />
-            {watched && (
+            {watched && countKnown && (
               <div className="flex min-h-14 animate-fade-in items-center justify-between gap-3 px-4">
                 <span className="text-row-title font-medium text-fg">
                   Times watched
