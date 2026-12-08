@@ -76,6 +76,8 @@ export function WatchedConfirmDialog<T extends ConfirmItem>({
                   detail="You can turn this back on in Settings"
                   checked={dontAskAgain}
                   onCheckedChange={setDontAskAgain}
+                  // The choice was sent with "Mark watched"; changing it now wouldn't save.
+                  disabled={pending}
                 />
               </div>
             </DialogBody>

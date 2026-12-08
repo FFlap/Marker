@@ -60,10 +60,15 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           timers.current
             .get(toast.id)
             ?.forEach((timer) => window.clearTimeout(timer));
-        return [
-          ...current.filter((toast) => !replaced.includes(toast)).slice(-2),
-          { ...options, id, message, leaving: false },
-        ];
+        const kept = current.filter((toast) => !replaced.includes(toast));
+        // At most three show; the oldest is gone for good, so it finishes like a timed-out one.
+        for (const toast of kept.slice(0, -2)) {
+          timers.current
+            .get(toast.id)
+            ?.forEach((timer) => window.clearTimeout(timer));
+          toast.onHide?.();
+        }
+        return [...kept.slice(-2), { ...options, id, message, leaving: false }];
       });
       timers.current.set(id, [
         window.setTimeout(

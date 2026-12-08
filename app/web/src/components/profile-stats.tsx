@@ -62,10 +62,12 @@ const plural = (count: number, word: string) =>
   `${count.toLocaleString()} ${word}${count === 1 ? "" : "s"}`;
 
 /** "45m", "5h 12m" or "4d 5h". */
-function formatWatchTime(minutes: number) {
+function formatWatchTime(value: number) {
+  // Whole minutes first, so 119.75 reads "2h", not "1h 60m".
+  const minutes = Math.round(value);
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
-  const rest = Math.round(minutes % 60);
+  const rest = minutes % 60;
   if (days) return hours ? `${days}d ${hours}h` : `${days}d`;
   if (hours) return rest ? `${hours}h ${rest}m` : `${hours}h`;
   return `${rest}m`;
@@ -123,14 +125,18 @@ function ActivityChart({
   buckets.forEach((bucket, index) => {
     if (max && bucket.episodes === max) peakIndex = index;
   });
-  const [selection, setSelection] = useState<{
-    period: string;
-    index: number;
-  }>();
-  const [hover, setHover] = useState<{ period: string; index: number }>();
-  const selected =
-    selection?.period === periodKey ? selection.index : undefined;
-  const hovered = hover?.period === periodKey ? hover.index : undefined;
+  // Held by the bucket's date, so when the window moves on (a new day) the same date stays
+  // picked, and a date that has left the window is no longer picked.
+  type Pick = { period: string; key: string };
+  const [selection, setSelection] = useState<Pick>();
+  const [hover, setHover] = useState<Pick>();
+  const indexOf = (pick?: Pick) => {
+    if (pick?.period !== periodKey) return undefined;
+    const index = buckets.findIndex((bucket) => bucket.key === pick.key);
+    return index < 0 ? undefined : index;
+  };
+  const selected = indexOf(selection);
+  const hovered = indexOf(hover);
   const labelled = hovered ?? selected ?? peakIndex;
   const focusIndex = selected ?? buckets.length - 1;
   const bars = useRef<(HTMLButtonElement | null)[]>([]);
@@ -186,13 +192,15 @@ function ActivityChart({
               aria-pressed={index === selected}
               onPointerEnter={(event) =>
                 event.pointerType === "mouse" &&
-                setHover({ period: periodKey, index })
+                setHover({ period: periodKey, key: bucket.key })
               }
-              onFocus={() => setHover({ period: periodKey, index })}
+              onFocus={() => setHover({ period: periodKey, key: bucket.key })}
               onBlur={() => setHover(undefined)}
               onClick={() =>
                 setSelection(
-                  index === selected ? undefined : { period: periodKey, index },
+                  index === selected
+                    ? undefined
+                    : { period: periodKey, key: bucket.key },
                 )
               }
               onKeyDown={(event) => {
@@ -208,7 +216,7 @@ function ActivityChart({
                   0,
                   Math.min(buckets.length - 1, index + step),
                 );
-                setSelection({ period: periodKey, index: next });
+                setSelection({ period: periodKey, key: buckets[next]!.key });
                 bars.current[next]?.focus();
               }}
               className="group relative flex h-full min-w-0 flex-1 flex-col items-center justify-end rounded-xs focus-visible:outline-none"
@@ -615,7 +623,7 @@ export function ProfileMetrics({
               {rated > 0 && (
                 <p className="text-meta text-fg-muted">
                   {plural(rated, "rated title")} · Average ★{" "}
-                  {stats.avgRating ? stats.avgRating.toFixed(1) : "None"}
+                  {library.averageRating?.toFixed(1) ?? "None"}
                 </p>
               )}
             </Card>
@@ -672,8 +680,12 @@ export function ProfileCollection({
   interactive?: boolean;
 }) {
   const ownTags = useMemo(
-    () => (items ? topTitleTags(items) : undefined),
-    [items],
+    // A truncated library list would miss tags, so only a complete one replaces the server's ranking.
+    () =>
+      items && items.length >= stats.totalItems
+        ? topTitleTags(items)
+        : undefined,
+    [items, stats.totalItems],
   );
   const tags = ownTags ?? stats.topTags.map((entry) => entry.tag);
   return (

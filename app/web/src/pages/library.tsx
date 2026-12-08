@@ -581,19 +581,18 @@ export function LibraryPage() {
         onCancel={() => setConfirming(undefined)}
         onConfirm={(item, { dontAskAgain }) => {
           void (async () => {
+            let saved = false;
             try {
-              const saved = await moveStatus(
-                item,
-                "watched",
-                confirming?.index,
-              );
-              if (saved && dontAskAgain)
-                await setSettings({ confirmWatchedMove: false }).catch(() =>
-                  toast.show("Couldn’t save that preference"),
-                );
+              saved = await moveStatus(item, "watched", confirming?.index);
             } finally {
+              // Closed as soon as the move settles, so it can't be confirmed twice while the
+              // preference saves.
               setConfirming(undefined);
             }
+            if (saved && dontAskAgain)
+              await setSettings({ confirmWatchedMove: false }).catch(() =>
+                toast.show("Couldn’t save that preference"),
+              );
           })();
         }}
       />

@@ -19,7 +19,7 @@ export function ExpandableOverview({
   const [overflows, setOverflows] = useState(false);
   // Becoming expandable moves the text into a button, which mounts a new paragraph; tracking the
   // element itself (not a ref) re-measures that one instead of the detached old one.
-  const [element, setElement] = useState<HTMLParagraphElement | null>(null);
+  const [element, setElement] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!element) return undefined;
@@ -40,11 +40,14 @@ export function ExpandableOverview({
     };
   }, [element, text, expanded]);
 
+  // Inside the expand button the text is phrasing content, so a block span rather than a <p>.
+  const interactive = overflows || expanded;
+  const Text = interactive ? "span" : "p";
   const body = (
-    <p
+    <Text
       ref={setElement}
       className={cn(
-        "whitespace-pre-line text-body text-fg-secondary",
+        "block whitespace-pre-line text-body text-fg-secondary",
         !expanded && "overflow-hidden",
       )}
       style={
@@ -58,16 +61,15 @@ export function ExpandableOverview({
       }
     >
       {text}
-    </p>
+    </Text>
   );
-  if (!overflows && !expanded) return <div className={className}>{body}</div>;
+  if (!interactive) return <div className={className}>{body}</div>;
+  // No aria-label: the button is named by its own text, the synopsis and "Read more", so a
+  // screen reader still reads the synopsis.
   return (
     <button
       type="button"
       aria-expanded={expanded}
-      aria-label={
-        expanded ? "Show less of the synopsis" : "Show the full synopsis"
-      }
       onClick={() => setExpanded(!expanded)}
       className={cn(
         "-mx-2 block w-[calc(100%+16px)] rounded-md px-2 py-1 text-left transition-colors duration-fast hover:bg-surface",

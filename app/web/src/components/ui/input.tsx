@@ -86,6 +86,7 @@ export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(
       containerClassName,
       value,
       onValueChange,
+      onKeyDown,
       icon: Icon = Search,
       ...props
     },
@@ -113,7 +114,7 @@ export const SearchField = React.forwardRef<HTMLInputElement, SearchFieldProps>(
             event.preventDefault();
             onValueChange("");
           }
-          props.onKeyDown?.(event);
+          onKeyDown?.(event);
         }}
         className={cn(
           "h-full min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-muted focus-visible:ring-0 focus-visible:ring-offset-0 [&::-webkit-search-cancel-button]:hidden",

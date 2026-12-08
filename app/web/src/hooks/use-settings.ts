@@ -59,7 +59,11 @@ export function useSettings() {
         yield* saveProfile(() => setSettings({ [key]: value, ...context }));
       }),
       {
-        failure: () => toast.show("Couldn’t update settings"),
+        // A newer change to the same setting has replaced this one; only its result counts.
+        failure: () => {
+          if (versions.current[key] === version)
+            toast.show("Couldn’t update settings");
+        },
         settled: () => {
           if (versions.current[key] !== version) return;
           setOptimistic((existing) => {

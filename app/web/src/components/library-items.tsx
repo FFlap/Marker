@@ -136,7 +136,10 @@ export function LibraryCard({
         onKeyboardMove(direction);
       }
     : undefined;
-  const label = `${rank !== undefined ? `${rank}. ` : ""}${item.title}`;
+  // The link's name replaces its text, so a visible rating is named too.
+  const label = `${rank !== undefined ? `${rank}. ` : ""}${item.title}${
+    item.rating !== undefined ? `, rated ${item.rating} out of 5` : ""
+  }`;
   const menu = (
     <ActionMenu
       label={`Actions for ${item.title}`}

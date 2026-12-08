@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { Link, useParams } from "@tanstack/react-router";
 import { Pencil, Plus } from "lucide-react";
@@ -83,15 +83,24 @@ function EpisodeDetail({
   // would, and the episode appears once it loads.
   const touchItem = useMutation(api.resolvedMetadata.touch.touchItemView);
   const [touched, setTouched] = useState(false);
+  const [touchFailed, setTouchFailed] = useState(false);
+  const touch = useCallback(
+    (force: boolean) =>
+      runOperation(
+        touchMetadata(() =>
+          touchItem({ itemId, season, ...(force && { force: true }) }),
+        ),
+        {
+          success: () => setTouchFailed(false),
+          failure: () => setTouchFailed(true),
+          settled: () => setTouched(true),
+        },
+      ),
+    [itemId, runOperation, season, touchItem],
+  );
   useEffect(() => {
-    void runOperation(
-      touchMetadata(() => touchItem({ itemId, season })),
-      {
-        failure: () => undefined,
-        settled: () => setTouched(true),
-      },
-    );
-  }, [itemId, runOperation, season, touchItem]);
+    void touch(false);
+  }, [touch]);
   const castFor = view
     ? [
         view.metadataProvider,
@@ -139,6 +148,36 @@ function EpisodeDetail({
         <PageHeader title="Episode" titleHidden back="always" />
         <Page>
           <DetailSkeleton landscape />
+        </Page>
+      </>
+    );
+  // The season couldn't be fetched (as opposed to the provider having no such season):
+  // offer another try rather than claiming the episode doesn't exist.
+  const loadFailed =
+    touchFailed ||
+    (seasonRequest?.state === "failed" &&
+      seasonRequest.errorCode !== "season_not_found");
+  if (!view && show && loadFailed)
+    return (
+      <>
+        <PageHeader title="Episode" back="always" />
+        <Page>
+          <EmptyState
+            title="Couldn’t load this episode"
+            fill
+            action={
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setTouched(false);
+                  setTouchFailed(false);
+                  void touch(true);
+                }}
+              >
+                Try again
+              </Button>
+            }
+          />
         </Page>
       </>
     );

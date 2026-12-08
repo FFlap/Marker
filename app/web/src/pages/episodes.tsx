@@ -104,7 +104,11 @@ export function EpisodesPage() {
     const needle = filters.search.trim().toLocaleLowerCase();
     return (overview?.[tab] ?? []).filter(
       (episode) =>
+        // The show, the episode, or both together ("Marker Pilot").
         (!needle ||
+          `${episode.title} ${episode.name}`
+            .toLocaleLowerCase()
+            .includes(needle) ||
           episode.title.toLocaleLowerCase().includes(needle) ||
           episode.name.toLocaleLowerCase().includes(needle)) &&
         (filters.shows === "all" ||
@@ -307,6 +311,7 @@ export function EpisodesPage() {
                     name={displayEpisodeName(episode.name)}
                     imageUrl={episode.imageUrl}
                     overview={episode.overview}
+                    showName={`${episode.title} season ${episode.season}`}
                     kicker={
                       <>
                         <span className="font-semibold text-fg-secondary">

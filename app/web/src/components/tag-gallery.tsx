@@ -12,8 +12,8 @@ export type TagGalleryEntry = {
 /** Back posters fan out behind the first; hovering spreads them a little further. */
 const FAN = [
   "z-[3] group-hover/tag:-translate-y-1.5",
-  "z-[2] translate-x-[22%] rotate-[6deg] brightness-[0.65] group-hover/tag:translate-x-[28%] group-hover/tag:rotate-[8deg]",
-  "z-[1] -translate-x-[22%] -rotate-[6deg] brightness-[0.65] group-hover/tag:-translate-x-[28%] group-hover/tag:-rotate-[8deg]",
+  "z-[2] translate-x-[20%] rotate-[6deg] brightness-[0.65] group-hover/tag:translate-x-[25%] group-hover/tag:rotate-[7deg]",
+  "z-[1] -translate-x-[20%] -rotate-[6deg] brightness-[0.65] group-hover/tag:-translate-x-[25%] group-hover/tag:-rotate-[7deg]",
 ] as const;
 
 /**
@@ -45,15 +45,15 @@ export function TagGallery({
             aria-label={`Open ${entry.label} tag`}
             className="group/tag grid min-w-0 gap-3 rounded-lg"
           >
-            {/* The front poster is two thirds of the tile, so the fanned ones behind it reach
-                the tile's edges and the stacks line up with the page's content edge. */}
+            {/* The front poster is just under two thirds of the tile, so the fanned ones behind
+                it, corners and all, end at the tile's edges and line up with the content edge. */}
             <span className="relative flex aspect-[6/7] items-end justify-center">
               {posters.length ? (
                 posters.map((poster, index) => (
                   <span
                     key={poster.key}
                     className={cn(
-                      "absolute bottom-1 w-[68%] transition-transform duration-slow ease-out",
+                      "absolute bottom-1 w-[62%] transition-transform duration-slow ease-out",
                       FAN[index],
                     )}
                   >
@@ -90,7 +90,7 @@ export function TagGallerySkeleton({ count = 8 }: { count?: number }) {
       {Array.from({ length: count }, (_, index) => (
         <div key={index} className="grid justify-items-center gap-3">
           <span className="flex aspect-[6/7] w-full items-end justify-center">
-            <Skeleton className="mb-1 aspect-[2/3] w-[68%] rounded-sm" />
+            <Skeleton className="mb-1 aspect-[2/3] w-[62%] rounded-sm" />
           </span>
           <Skeleton className="h-4 w-20 rounded-full" />
         </div>

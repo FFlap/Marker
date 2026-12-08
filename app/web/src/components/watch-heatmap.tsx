@@ -21,8 +21,10 @@ const GAP = 3;
 const WEEKS = 53;
 /** Narrower than this, a year of 14px days scrolls sideways instead of shrinking. */
 const FIT_WIDTH = WEEKS * (11 + GAP) - GAP;
+// Empty days take the hairline shade, a clear step above the card, so the year's grid and the
+// legend's "Less" swatch stay visible.
 const LEVEL_CLASSES = [
-  "bg-elevated",
+  "bg-line",
   "bg-fg/25",
   "bg-fg/45",
   "bg-fg/70",

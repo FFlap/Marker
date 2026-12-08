@@ -156,7 +156,16 @@ export function AddTitleDialog({
     loading,
     error: searchError,
     retry,
-  } = useTitleSearch(debouncedQuery, open && !selected);
+    hasMore,
+    loadingMore,
+    loadMoreFailed,
+    loadMore,
+  } = useTitleSearch(
+    debouncedQuery,
+    open && !selected,
+    // Movies and TV shows search their own category, past the mixed first page.
+    filter === "all" ? undefined : filter,
+  );
   const searching =
     loading || (query.trim().length >= 2 && query.trim() !== debouncedQuery);
   const library = useQuery(api.library.items.listItems, open ? {} : "skip");
@@ -416,6 +425,21 @@ export function AddTitleDialog({
                       />
                     );
                   })}
+                  {hasMore && (
+                    <Button
+                      variant="outline"
+                      size="md"
+                      className="mt-3 justify-self-center"
+                      disabled={loadingMore}
+                      onClick={loadMore}
+                    >
+                      {loadingMore
+                        ? "Loading…"
+                        : loadMoreFailed
+                          ? "Couldn’t load more · Try again"
+                          : "Load more"}
+                    </Button>
+                  )}
                 </div>
               )}
             </div>

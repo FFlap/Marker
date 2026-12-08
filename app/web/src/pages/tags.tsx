@@ -52,7 +52,7 @@ export function TagsPage() {
         ) : visible.length ? (
           <TagGallery
             entries={visible.map((group) => ({
-              key: group.tag.toLocaleLowerCase(),
+              key: group.tag,
               label: group.tag,
               posters: group.posters.map((poster) => ({
                 key: poster.itemId ?? `${group.tag}:${poster.title}`,

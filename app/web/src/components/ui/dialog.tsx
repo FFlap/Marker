@@ -23,36 +23,69 @@ export const DialogContent = React.forwardRef<
     /** Hide the corner close button (confirmations close with their own buttons). */
     hideClose?: boolean;
   }
->(({ className, children, size = "md", hideClose = false, ...props }, ref) => (
-  <DialogPrimitive.Portal>
-    <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in" />
-    <DialogPrimitive.Content
-      ref={ref}
-      className={cn(
-        "fixed left-1/2 top-1/2 z-50 flex max-h-[min(760px,calc(100dvh-32px))] w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden raised-surface rounded-xl border border-line bg-surface shadow-lg focus:outline-none data-[state=closed]:animate-dialog-out data-[state=open]:animate-dialog-in",
-        size === "sm" && "max-w-[400px]",
-        size === "md" && "max-w-dialog",
-        size === "lg" && "max-w-dialog-wide",
-        // Forms hang from near the top, so they grow downward as results load and a search
-        // field stays put when a phone keyboard opens; confirmations stay centred.
-        size !== "sm" &&
-          "top-[max(64px,10dvh)] max-h-[calc(100dvh_-_max(64px,10dvh)_-_16px)] translate-y-0 data-[state=closed]:animate-dialog-top-out data-[state=open]:animate-dialog-top-in max-sm:top-16 max-sm:max-h-[calc(100dvh-80px)]",
-        className,
-      )}
-      {...props}
-    >
-      {children}
-      {!hideClose && (
-        <DialogPrimitive.Close
-          aria-label="Close"
-          className="absolute right-3 top-3 grid size-icon-md place-items-center rounded-full text-fg-muted transition-colors duration-fast hover:bg-elevated hover:text-fg"
+>(
+  (
+    {
+      className,
+      children,
+      size = "md",
+      hideClose = false,
+      onOpenAutoFocus,
+      onCloseAutoFocus,
+      ...props
+    },
+    ref,
+  ) => {
+    // Radix returns focus only to a DialogTrigger. Dialogs a page opens itself (confirmations,
+    // forms opened from a page's own button) hand focus back to whatever had it.
+    const opener = React.useRef<HTMLElement | null>(null);
+    return (
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-scrim backdrop-blur-[2px] data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in" />
+        <DialogPrimitive.Content
+          ref={ref}
+          className={cn(
+            "fixed left-1/2 top-1/2 z-50 flex max-h-[min(760px,calc(100dvh-32px))] w-[calc(100vw-32px)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden raised-surface rounded-xl border border-line bg-surface shadow-lg focus:outline-none data-[state=closed]:animate-dialog-out data-[state=open]:animate-dialog-in",
+            size === "sm" && "max-w-[400px]",
+            size === "md" && "max-w-dialog",
+            size === "lg" && "max-w-dialog-wide",
+            // Forms hang from near the top, so they grow downward as results load and a search
+            // field stays put when a phone keyboard opens; confirmations stay centred.
+            size !== "sm" &&
+              "top-[max(64px,10dvh)] max-h-[calc(100dvh_-_max(64px,10dvh)_-_16px)] translate-y-0 data-[state=closed]:animate-dialog-top-out data-[state=open]:animate-dialog-top-in max-sm:top-16 max-sm:max-h-[calc(100dvh-80px)]",
+            className,
+          )}
+          onOpenAutoFocus={(event) => {
+            opener.current =
+              document.activeElement instanceof HTMLElement
+                ? document.activeElement
+                : null;
+            onOpenAutoFocus?.(event);
+          }}
+          onCloseAutoFocus={(event) => {
+            onCloseAutoFocus?.(event);
+            const target = opener.current;
+            if (event.defaultPrevented || !target?.isConnected) return;
+            if (target === document.body) return;
+            event.preventDefault();
+            target.focus();
+          }}
+          {...props}
         >
-          <X className="size-[18px]" strokeWidth={1.9} />
-        </DialogPrimitive.Close>
-      )}
-    </DialogPrimitive.Content>
-  </DialogPrimitive.Portal>
-));
+          {children}
+          {!hideClose && (
+            <DialogPrimitive.Close
+              aria-label="Close"
+              className="absolute right-3 top-3 grid size-icon-md place-items-center rounded-full text-fg-muted transition-colors duration-fast hover:bg-elevated hover:text-fg"
+            >
+              <X className="size-[18px]" strokeWidth={1.9} />
+            </DialogPrimitive.Close>
+          )}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    );
+  },
+);
 DialogContent.displayName = "DialogContent";
 
 /** Title (and an optional line under it) at the top of a dialog. */

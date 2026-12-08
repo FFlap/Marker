@@ -145,14 +145,16 @@ export function PageHeader({
                   "text-section-title transition-[opacity,transform] duration-base ease-out",
                   revealed ? "opacity-100" : "translate-y-1 opacity-0",
                 ),
-              center && "sr-only md:not-sr-only md:mr-4 md:shrink-0",
+              // Beside a search field a long title (a 40-character tag) truncates, so the
+              // field and the actions keep their room.
+              center && "sr-only md:not-sr-only md:mr-4 md:max-w-[45%]",
               !center && "flex-1",
             )}
           >
             {title}
           </Title>
           {center && (
-            <div className="flex min-w-0 flex-1 items-center md:justify-end">
+            <div className="flex min-w-0 flex-1 items-center md:min-w-48 md:justify-end">
               {center}
             </div>
           )}

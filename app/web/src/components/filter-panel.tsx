@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
@@ -16,6 +16,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/menu";
 import type { LibraryFilters } from "@/lib/library-filters";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { libraryStatusLabels, libraryStatuses } from "@/lib/library-status";
 import { cn } from "@/lib/utils";
 
@@ -258,9 +259,30 @@ export function FilterPanel({
 }) {
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState<string>();
+  // Wider than a phone, the panel is a popover rather than a dialog.
+  const popover = useMediaQuery("(min-width: 640px)");
   const current = sections.find((section) => section.key === page);
   const active = sections.some((section) => !isDefault(section));
   const canReset = current ? !isDefault(current) : active;
+  const views = useRef<HTMLDivElement>(null);
+  // Opening a section or going back removes the focused button, so focus moves with the view:
+  // into the section's first option, or back to the row it was opened from.
+  const goTo = (next: string | undefined) => {
+    const from = page;
+    setPage(next);
+    window.requestAnimationFrame(() => {
+      const root = views.current;
+      const target =
+        next === undefined
+          ? from !== undefined
+            ? root?.querySelector<HTMLElement>(
+                `[data-filter-section="${CSS.escape(from)}"]`,
+              )
+            : undefined
+          : root?.querySelector<HTMLElement>("input, button");
+      target?.focus();
+    });
+  };
   return (
     <Popover
       open={open}
@@ -292,7 +314,7 @@ export function FilterPanel({
             <IconButton
               size="sm"
               aria-label="Back to all filters"
-              onClick={() => setPage(undefined)}
+              onClick={() => goTo(undefined)}
             >
               <ArrowLeft strokeWidth={2} />
             </IconButton>
@@ -316,7 +338,10 @@ export function FilterPanel({
             </TextAction>
           )}
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5">
+        <div
+          ref={views}
+          className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5"
+        >
           {current ? (
             <div key={current.key} className="animate-slide-in-right">
               <OptionPage section={current} />
@@ -333,7 +358,8 @@ export function FilterPanel({
                 <button
                   key={section.key}
                   type="button"
-                  onClick={() => setPage(section.key)}
+                  data-filter-section={section.key}
+                  onClick={() => goTo(section.key)}
                   className="group flex min-h-14 w-full items-center gap-3 rounded-md px-3 text-left transition-colors duration-fast hover:bg-line"
                 >
                   <span className="grid min-w-0 flex-1 gap-0.5">
@@ -362,8 +388,14 @@ export function FilterPanel({
           )}
         </div>
         <div className="p-3">
+          {/* Choices apply as they're made, so Done only closes. In the phone dialog it is the
+              main action; in a popover, which a click outside also closes, it stays quiet. */}
           <PopoverClose asChild>
-            <Button size="md" className="w-full">
+            <Button
+              size="md"
+              variant={popover ? "outline" : "primary"}
+              className="w-full"
+            >
               Done
             </Button>
           </PopoverClose>

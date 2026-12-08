@@ -75,7 +75,7 @@ export const posterMinWidth: Record<GridColumns, number> = {
 export function posterGrid(columns: GridColumns) {
   return {
     className:
-      "grid grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-x-3 gap-y-5 sm:grid-cols-[repeat(auto-fill,minmax(var(--poster-min),1fr))] sm:gap-x-5 sm:gap-y-7 md:max-lg:grid-cols-[repeat(var(--tablet-cols),minmax(0,1fr))]",
+      "grid grid-cols-[repeat(var(--cols),minmax(0,1fr))] gap-x-3 gap-y-5 sm:gap-x-5 sm:gap-y-7 md:grid-cols-[repeat(var(--tablet-cols),minmax(0,1fr))] lg:grid-cols-[repeat(auto-fill,minmax(var(--poster-min),1fr))]",
     style: {
       "--cols": columns,
       "--tablet-cols": columns + 1,

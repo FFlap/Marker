@@ -1,4 +1,11 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useClerk } from "@clerk/react";
 import { useQuery } from "convex/react";
 import { Link, useParams } from "@tanstack/react-router";
@@ -64,8 +71,18 @@ const TITLES: Record<Section, string> = {
   about: "About",
 };
 
+// One settings state for the page: the list's summaries match the open pane, and a save
+// still pending when another category opens keeps its result and failure message.
+const PageSettings = createContext<ReturnType<typeof useSettings> | null>(null);
+function usePageSettings() {
+  const settings = useContext(PageSettings);
+  if (!settings) throw new Error("Settings panes render inside SettingsPage");
+  return settings;
+}
+
 /** Settings: a list of rows that open sub-pages; on wide screens the open one sits beside it. */
 export function SettingsPage() {
+  const settings = useSettings();
   const params = useParams({ strict: false }) as { section?: string };
   const requested = SECTIONS.find((section) => section === params.section);
   const wide = useMediaQuery("(min-width: 1024px)");
@@ -73,7 +90,7 @@ export function SettingsPage() {
   const section = requested ?? (wide ? "appearance" : undefined);
   const phonePage = requested && !wide;
   return (
-    <>
+    <PageSettings.Provider value={settings}>
       <PageHeader
         title={phonePage ? TITLES[requested] : "Settings"}
         back={phonePage ? "always" : "phone"}
@@ -115,7 +132,7 @@ export function SettingsPage() {
           )}
         </div>
       </Page>
-    </>
+    </PageSettings.Provider>
   );
 }
 
@@ -130,7 +147,7 @@ function SettingsList({ active }: { active?: Section }) {
   const toast = useToast();
   const { signOut } = useClerk();
   const profile = useQuery(api.profiles.me, {});
-  const { current, loaded } = useSettings();
+  const { current, loaded } = usePageSettings();
   const [signingOut, setSigningOut] = useState(false);
   const notificationsOn = [
     current.activityRatings,
@@ -275,7 +292,12 @@ const POSTER_LABELS: { value: PosterLabels; label: string }[] = [
 ];
 
 function AppearanceSettings() {
-  const { current, loaded: settingsLoaded, pending, update } = useSettings();
+  const {
+    current,
+    loaded: settingsLoaded,
+    pending,
+    update,
+  } = usePageSettings();
   const items = useQuery(api.library.items.listItems, {});
   const loaded = settingsLoaded && items !== undefined;
   // Slider drags change the preview at once and save once on release.
@@ -337,12 +359,15 @@ function AppearanceSettings() {
     return () => observer.disconnect();
   });
   return (
-    <div className={cn("grid gap-10", !loaded && "opacity-0")}>
+    // Hidden and out of reach until the library loads, so nothing can be changed unseen.
+    <div className={cn("grid gap-10", !loaded && "opacity-0")} inert={!loaded}>
       <div>
         {/* A fixed box, about six rows: enough to judge the look, and the controls below
             never move as the preview changes. */}
         <div
           aria-hidden="true"
+          // A picture of the settings, not a list to use: its links can't be focused.
+          inert
           className="pointer-events-none h-[252px] overflow-hidden"
         >
           <div ref={frame} className="fade-bottom max-h-full overflow-hidden">
@@ -501,7 +526,7 @@ function AppearanceSettings() {
 }
 
 function PreferenceSettings() {
-  const { current, loaded, pending, update } = useSettings();
+  const { current, loaded, pending, update } = usePageSettings();
   const today = useLocalToday();
   return (
     <ListGroup>
@@ -545,7 +570,7 @@ function PreferenceSettings() {
 }
 
 function NotificationSettings() {
-  const { current, loaded, pending, update } = useSettings();
+  const { current, loaded, pending, update } = usePageSettings();
   return (
     <div className="grid gap-4">
       <p className="text-body text-fg-secondary">

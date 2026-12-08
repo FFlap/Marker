@@ -170,26 +170,37 @@ export function analyzeLibrary(items: readonly AnalyticsItem[]) {
   const kinds = { anime: 0, tv: 0, movie: 0 };
   // Index 0 holds ½–1½★, then 2–2½★, 3–3½★, 4–4½★ and 5★.
   const ratings = [0, 0, 0, 0, 0];
-  const genres = new Map<string, number>();
+  // The ratings the chart counts, so its average describes the same titles.
+  let ratingTotal = 0;
+  // By a case-insensitive key ("Horror" and "horror" are one row), named as first seen.
+  const genres = new Map<string, { genre: string; count: number }>();
   for (const item of items) {
     status[item.status] += 1;
     kinds[item.isAnime ? "anime" : item.mediaType] += 1;
-    if (item.rating !== undefined && item.rating > 0)
+    if (item.rating !== undefined && item.rating > 0) {
       ratings[Math.min(4, Math.max(0, Math.floor(item.rating) - 1))]! += 1;
+      ratingTotal += item.rating;
+    }
     // Each genre counts once per title; Anime and Animation have their own chart.
-    for (const genre of displayGenres(item.genres))
-      if (!HIDDEN_GENRES.has(genre.toLocaleLowerCase()))
-        genres.set(genre, (genres.get(genre) ?? 0) + 1);
+    for (const genre of displayGenres(item.genres)) {
+      const key = genre.toLocaleLowerCase();
+      if (HIDDEN_GENRES.has(key)) continue;
+      const entry = genres.get(key);
+      if (entry) entry.count += 1;
+      else genres.set(key, { genre, count: 1 });
+    }
   }
+  const rated = ratings.reduce((sum, count) => sum + count, 0);
   return {
     status,
     kinds,
     ratings,
-    genres: [...genres.entries()]
+    averageRating: rated ? ratingTotal / rated : undefined,
+    genres: [...genres.values()]
       .toSorted(
-        (left, right) => right[1] - left[1] || left[0].localeCompare(right[0]),
+        (left, right) =>
+          right.count - left.count || left.genre.localeCompare(right.genre),
       )
-      .slice(0, 5)
-      .map(([genre, count]) => ({ genre, count })),
+      .slice(0, 5),
   };
 }

@@ -91,18 +91,11 @@ export function EntryDialog({
       item.mediaType === "tv" &&
       draft.status === "watched" &&
       item.status !== "watched";
-    let markedWatched = false;
+    // The fields save first, so a rejected edit never leaves the show half moved; marking
+    // the episodes watched comes after, and is safe to retry with the same fields.
+    let fieldsSaved = false;
     await runOperation.write(
       Effect.gen(function* () {
-        if (becameWatchedShow) {
-          yield* saveLibrary(() =>
-            moveItemToWatched({
-              itemId: item._id,
-              activityDate: localDateKey(),
-            }),
-          );
-          markedWatched = true;
-        }
         yield* saveLibrary(() =>
           update({
             itemId: item._id,
@@ -112,12 +105,27 @@ export function EntryDialog({
               : { rating: draft.rating }),
             timesWatched: draft.timesWatched,
             ...(draft.status === "watched" &&
-              item.mediaType === "tv" && {
+              item.mediaType === "tv" &&
+              !becameWatchedShow && {
                 alsoWatching: Boolean(draft.alsoWatching),
               }),
             tags: draft.tags,
           }),
         );
+        fieldsSaved = true;
+        if (becameWatchedShow) {
+          yield* saveLibrary(() =>
+            moveItemToWatched({
+              itemId: item._id,
+              activityDate: localDateKey(),
+            }),
+          );
+          // "Also in Watching" only applies once the show is Watched.
+          if (draft.alsoWatching)
+            yield* saveLibrary(() =>
+              update({ itemId: item._id, alsoWatching: true }),
+            );
+        }
       }),
       {
         success: () => {
@@ -126,8 +134,8 @@ export function EntryDialog({
         },
         failure: () =>
           setError(
-            markedWatched
-              ? "Marked as watched, but your rating, tags and count didn’t save. Try again."
+            fieldsSaved
+              ? "Your changes saved, but marking it watched didn’t. Try again."
               : "Couldn’t save your changes. Try again.",
           ),
         settled: () => setSaving(false),

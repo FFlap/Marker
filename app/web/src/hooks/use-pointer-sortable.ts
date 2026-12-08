@@ -94,6 +94,7 @@ export function usePointerSortable({
   const [overId, setOverId] = useState<string>();
   const [overGroup, setOverGroup] = useState<string>();
   const [sourceGroup, setSourceGroup] = useState<string>();
+  const [sourceIndex, setSourceIndex] = useState<number>();
   useLayoutEffect(() => {
     onMoveRef.current = onMove;
   }, [onMove]);
@@ -124,6 +125,7 @@ export function usePointerSortable({
     setOverId(undefined);
     setOverGroup(undefined);
     setSourceGroup(undefined);
+    setSourceIndex(undefined);
     if (!current) return;
     suppressClick.current = true;
     window.setTimeout(() => {
@@ -183,6 +185,7 @@ export function usePointerSortable({
     window.getSelection()?.removeAllRanges();
     setActiveId(pending.source.id);
     setSourceGroup(pending.source.group);
+    setSourceIndex(pending.source.index);
     track(pending.source);
   };
 
@@ -245,25 +248,28 @@ export function usePointerSortable({
           autoScrollFrame.current = window.requestAnimationFrame(autoScroll);
         }
       };
-      const end = (pointerEvent: PointerEvent) => {
+      // Only the pointer that started the press can end or cancel it; Escape always can.
+      const ownPointer = (pointerEvent: PointerEvent) =>
+        pointerEvent.pointerId ===
+        (drag.current.state === "pending"
+          ? drag.current.session.pointerId
+          : currentDrag()?.pointerId);
+      const stop = (cancelled: boolean) => {
         if (drag.current.state === "pending") {
           drag.current = { state: "idle" };
           listeners.abort();
           return;
         }
-        if (pointerEvent.pointerId !== currentDrag()?.pointerId) return;
-        finish(false);
+        finish(cancelled);
       };
-      const cancel = () => {
-        if (drag.current.state === "pending") {
-          drag.current = { state: "idle" };
-          listeners.abort();
-          return;
-        }
-        finish(true);
+      const end = (pointerEvent: PointerEvent) => {
+        if (ownPointer(pointerEvent)) stop(false);
+      };
+      const cancel = (pointerEvent: PointerEvent) => {
+        if (ownPointer(pointerEvent)) stop(true);
       };
       const key = (keyEvent: KeyboardEvent) => {
-        if (keyEvent.key === "Escape") cancel();
+        if (keyEvent.key === "Escape") stop(true);
       };
       window.addEventListener("pointermove", move, {
         passive: false,
@@ -293,6 +299,14 @@ export function usePointerSortable({
     "data-sortable-index": String(location.index),
     "data-sortable-over":
       overId === location.id && activeId !== location.id ? "true" : undefined,
+    // Moving forward within a section lands after the title it is over, so the line goes there.
+    "data-sortable-after":
+      overId === location.id &&
+      sourceGroup === location.group &&
+      sourceIndex !== undefined &&
+      sourceIndex < location.index
+        ? "true"
+        : undefined,
   });
 
   return {

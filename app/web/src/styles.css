@@ -138,7 +138,8 @@ html.pointer-sorting * {
   transform: scale(0.98);
 }
 
-/* Where the dragged title will land: a line before the title it is over. */
+/* Where the dragged title will land: a line before the title it is over, or after it when
+   the title moves forward within its section. */
 [data-sortable-over="true"]:not([data-sortable-active="true"])::before {
   content: "";
   position: absolute;
@@ -151,6 +152,11 @@ html.pointer-sorting * {
   background: rgb(var(--fg));
 }
 
+[data-sortable-after="true"]:not([data-sortable-active="true"])::before {
+  top: auto;
+  bottom: -1px;
+}
+
 [data-view="posters"][data-sortable-over="true"]:not(
     [data-sortable-active="true"]
   )::before {
@@ -160,6 +166,13 @@ html.pointer-sorting * {
   bottom: 0;
   width: 2px;
   height: auto;
+}
+
+[data-view="posters"][data-sortable-after="true"]:not(
+    [data-sortable-active="true"]
+  )::before {
+  left: auto;
+  right: -8px;
 }
 
 [data-pointer-sortable-group] {

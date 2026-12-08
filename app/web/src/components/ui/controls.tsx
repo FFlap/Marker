@@ -446,15 +446,17 @@ export function Stepper({
   min = 0,
   max = 999,
   label,
+  disabled,
 }: {
   value: number;
   onChange: (value: number) => void;
   min?: number;
   max?: number;
   label: string;
+  disabled?: boolean;
 }) {
   return (
-    <fieldset className="flex items-center gap-1">
+    <fieldset disabled={disabled} className="flex items-center gap-1">
       <legend className="sr-only">{label}</legend>
       <button
         type="button"

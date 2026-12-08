@@ -22,7 +22,8 @@ const VISIBILITY = [
   {
     value: false,
     title: "Private",
-    detail: "Only you and approved followers can see your activity.",
+    detail:
+      "Only you and approved followers can see your activity. Public tags stay visible to everyone.",
     Icon: LockKeyhole,
   },
 ] as const;
@@ -48,11 +49,13 @@ export function ProfileForm({
     setPending: setSaving,
     setError,
   } = useTaskState();
+  // Photo problems show by the photo, so they never mark a valid username as wrong.
+  const [photoError, setPhotoError] = useState("");
   const {
     pending: photoPending,
     upload,
     clear: clearAvatar,
-  } = useAvatarUpload(setError);
+  } = useAvatarUpload(setPhotoError);
   const username = usernameDraft ?? (setup ? "" : (profile?.username ?? ""));
   const isPublic = isPublicDraft ?? profile?.isPublic ?? false;
 
@@ -128,10 +131,16 @@ export function ProfileForm({
           <span className="text-row-title text-fg">
             {profile?.avatarUrl ? "Your photo" : "Add a photo"}
           </span>
-          <span className="text-meta text-fg-muted">
+          <span
+            role={photoError ? "alert" : undefined}
+            className={cn(
+              "text-meta",
+              photoError && !photoPending ? "text-danger" : "text-fg-muted",
+            )}
+          >
             {photoPending
               ? "Uploading…"
-              : "Square images work best. Up to 5 MB."}
+              : photoError || "Square images work best. Up to 5 MB."}
           </span>
           {profile?.avatarUrl && (
             <Button

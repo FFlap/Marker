@@ -232,8 +232,10 @@ export function PosterImage({
   rounded?: "xs" | "sm" | "md";
   eager?: boolean;
 }) {
-  const [failed, setFailed] = React.useState(false);
   const src = posterUrl(path);
+  // Only the address that failed shows the placeholder; a new one for the same title loads.
+  const [failedSrc, setFailedSrc] = React.useState<string>();
+  const failed = failedSrc !== undefined && failedSrc === src;
   const thumbnail = rounded === "xs";
   return (
     <span
@@ -262,7 +264,7 @@ export function PosterImage({
           alt=""
           loading={eager ? "eager" : "lazy"}
           decoding="async"
-          onError={() => setFailed(true)}
+          onError={() => setFailedSrc(src)}
           className="absolute inset-0 size-full object-cover"
         />
       )}

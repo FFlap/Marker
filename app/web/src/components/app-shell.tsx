@@ -230,27 +230,15 @@ function Sidebar({
             // The sidebar adds the name beside the avatar; the rail shows the avatar alone.
             "h-control-md justify-center lg:h-14 lg:justify-start lg:p-1.5 lg:pr-4",
             collapsed && "lg:h-control-md lg:justify-center lg:p-0",
-            // Selected like every other destination: the soft pill. On the rail the photo
-            // would cover that pill, so a ring around the photo marks it instead.
-            profileActive
-              ? cn("lg:bg-elevated", collapsed && "lg:bg-transparent")
-              : "lg:hover:bg-surface",
-            collapsed && "lg:hover:bg-transparent",
+            // Selected like every other destination, on the rail too: the soft pill.
+            profileActive ? "bg-elevated" : "hover:bg-surface",
           )}
         >
           <Avatar
             username={profile?.username}
             url={profile?.avatarUrl}
             size={40}
-            className={cn(
-              "max-lg:!size-8",
-              collapsed && "lg:!size-8",
-              profileActive &&
-                "max-lg:ring-2 max-lg:ring-fg-secondary max-lg:ring-offset-2 max-lg:ring-offset-bg",
-              profileActive &&
-                collapsed &&
-                "lg:ring-2 lg:ring-fg-secondary lg:ring-offset-2 lg:ring-offset-bg",
-            )}
+            className={cn("max-lg:!size-8", collapsed && "lg:!size-8")}
           />
           <span
             className={cn("hidden min-w-0 lg:grid", collapsed && "lg:hidden")}

@@ -241,8 +241,10 @@ type CastMember = {
 };
 
 function CastPortrait({ member }: { member: CastMember }) {
-  const [failed, setFailed] = useState(false);
   const src = member.characterImageUrl || posterUrl(member.profilePath);
+  // Only the address that failed falls back; new artwork for the same credit loads.
+  const [failedSrc, setFailedSrc] = useState<string>();
+  const failed = failedSrc !== undefined && failedSrc === src;
   return (
     <span className="relative block aspect-[3/4] overflow-hidden rounded-md bg-surface">
       {src && !failed ? (
@@ -250,7 +252,7 @@ function CastPortrait({ member }: { member: CastMember }) {
           src={src}
           alt=""
           loading="lazy"
-          onError={() => setFailed(true)}
+          onError={() => setFailedSrc(src)}
           className="size-full object-cover"
         />
       ) : (
@@ -331,7 +333,9 @@ export function EpisodeStill({
   className?: string;
   size?: "sm" | "md" | "lg";
 }) {
-  const [failed, setFailed] = useState(false);
+  // Only the address that failed falls back; a refreshed still for the episode loads.
+  const [failedUrl, setFailedUrl] = useState<string>();
+  const failed = failedUrl !== undefined && failedUrl === url;
   return (
     <span
       className={cn(
@@ -349,7 +353,7 @@ export function EpisodeStill({
           src={url}
           alt=""
           loading="lazy"
-          onError={() => setFailed(true)}
+          onError={() => setFailedUrl(url)}
           className="absolute inset-0 size-full object-cover"
         />
       ) : (
@@ -429,6 +433,7 @@ export function EpisodeRow({
   timesWatched,
   trailing,
   kicker,
+  showName,
 }: {
   /** The episode's page; titles not in the library have none. */
   to?: { itemId: string; season: number; episode: number };
@@ -441,6 +446,8 @@ export function EpisodeRow({
   trailing?: ReactNode;
   /** Replaces the "E3 · 24 min" line (the Episodes tab names the show there). */
   kicker?: ReactNode;
+  /** The show and season, named in the link where the page isn't already that show's. */
+  showName?: string;
 }) {
   const body = (
     <>
@@ -489,7 +496,7 @@ export function EpisodeRow({
             season: String(to.season),
             episode: String(to.episode),
           }}
-          aria-label={`Episode ${episode}, ${name}`}
+          aria-label={`${showName ? `${showName}, ` : ""}Episode ${episode}, ${name}`}
           className={bodyClass}
         >
           {body}

@@ -74,6 +74,17 @@ export function ProfileFavorites({
   const toast = useToast();
   const [pickerType, setPickerType] = useState<FavoriteSection>();
   const [search, setSearch] = useState("");
+  // While the picker covers the page, a failure shows inside it instead of a toast behind it.
+  const [pickerError, setPickerError] = useState<string>();
+  const openPicker = (section: FavoriteSection | undefined) => {
+    setPickerError(undefined);
+    setSearch("");
+    setPickerType(section);
+  };
+  const reportFailure = (message: string) => {
+    if (pickerType) setPickerError(message);
+    else toast.show(message);
+  };
   const eligible = useQuery(
     api.profileFavorites.eligible,
     interactive && pickerType !== undefined
@@ -150,6 +161,7 @@ export function ProfileFavorites({
   const remove = async (favorite: Favorite) => {
     if (pendingId) return;
     setPendingId(favorite._id);
+    setPickerError(undefined);
     await runOperation.write(
       Effect.gen(function* () {
         yield* saveLibrary(() =>
@@ -162,7 +174,7 @@ export function ProfileFavorites({
             ...current,
             [favoriteSection(favorite)]: undefined,
           })),
-        failure: () => toast.show("Couldn’t remove this favorite"),
+        failure: () => reportFailure("Couldn’t remove this favorite"),
         settled: () => setPendingId(undefined),
       },
     );
@@ -171,6 +183,7 @@ export function ProfileFavorites({
   const add = async (itemId: Id<"items">) => {
     if (pendingId || !pickerType) return;
     setPendingId(itemId);
+    setPickerError(undefined);
     await runOperation.write(
       Effect.gen(function* () {
         yield* saveLibrary(() => addFavorite({ itemId }));
@@ -178,7 +191,7 @@ export function ProfileFavorites({
       {
         success: () =>
           setOrders((current) => ({ ...current, [pickerType]: undefined })),
-        failure: () => toast.show("Couldn’t add this favorite"),
+        failure: () => reportFailure("Couldn’t add this favorite"),
         settled: () => setPendingId(undefined),
       },
     );
@@ -190,12 +203,14 @@ export function ProfileFavorites({
       const section = sections.find(
         (entry) => entry.section === source.group,
       )?.section;
-      if (section)
-        void move(
-          section,
-          source.index,
-          Math.min(target.index, displayedFor(section).length - 1),
-        );
+      if (!section) return;
+      // Resolve the dragged poster by id, as the shelf can change during the drag.
+      const displayed = displayedFor(section);
+      const from = displayed.findIndex(
+        (favorite) => favorite._id === source.id,
+      );
+      if (from >= 0)
+        void move(section, from, Math.min(target.index, displayed.length - 1));
     },
   });
 
@@ -245,10 +260,7 @@ export function ProfileFavorites({
                       ? `Edit favorite ${plural}`
                       : `Add a favorite ${singular}`
                   }
-                  onClick={() => {
-                    setSearch("");
-                    setPickerType(section);
-                  }}
+                  onClick={() => openPicker(section)}
                 >
                   {displayed.length ? "Edit" : "Add"}
                 </TextAction>
@@ -331,7 +343,7 @@ export function ProfileFavorites({
       <Dialog
         open={pickerType !== undefined}
         onOpenChange={(open) => {
-          if (!open) setPickerType(undefined);
+          if (!open) openPicker(undefined);
         }}
       >
         <DialogContent className="h-[min(680px,calc(100dvh-32px))]">
@@ -345,6 +357,11 @@ export function ProfileFavorites({
             />
           </div>
           <DialogBody className="content-start gap-1 px-3">
+            {pickerError && (
+              <p role="alert" className="px-3 pb-2 text-meta text-danger">
+                {pickerError}
+              </p>
+            )}
             {currentMatches.length > 0 && (
               <>
                 <PickerGroup>Your favorites</PickerGroup>
@@ -429,7 +446,7 @@ export function ProfileFavorites({
             )}
           </DialogBody>
           <DialogFooter>
-            <Button size="lg" onClick={() => setPickerType(undefined)}>
+            <Button size="lg" onClick={() => openPicker(undefined)}>
               Done
             </Button>
           </DialogFooter>

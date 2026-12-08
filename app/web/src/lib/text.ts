@@ -64,7 +64,11 @@ export function displayGenres(genres: readonly string[] = []) {
   for (const genre of genres)
     for (const part of genre.split(/\s*&\s*/u)) {
       const trimmed = part.trim();
-      const name = GENRE_ALIASES[trimmed.toLocaleLowerCase()] ?? trimmed;
+      const key = trimmed.toLocaleLowerCase();
+      // Own keys only, so a genre such as "constructor" can't match Object's.
+      const name = Object.hasOwn(GENRE_ALIASES, key)
+        ? GENRE_ALIASES[key]!
+        : trimmed;
       if (name && !seen.has(name.toLocaleLowerCase()))
         seen.set(name.toLocaleLowerCase(), name);
     }

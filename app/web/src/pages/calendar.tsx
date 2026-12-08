@@ -229,7 +229,10 @@ export function CalendarPage() {
   const selectedEvents = byDate.get(visibleDate) ?? [];
 
   const canGoBack = monthKey > currentCalendarMonth();
-  const quietMonth = !loading && events !== undefined && events.length === 0;
+  // "Nothing" is only said after a complete answer: not while the request failed or some
+  // titles couldn't be checked.
+  const complete = !loading && !error && !partialFailure;
+  const quietMonth = complete && events !== undefined && events.length === 0;
   const weeks = Math.ceil(
     (start.getDay() +
       new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate()) /
@@ -266,11 +269,13 @@ export function CalendarPage() {
                       : ""}
                 </p>
               </div>
-              {/* Both arrows sit together on the right; the earliest month just can't go back. */}
+              {/* Both arrows sit together on the right. On the earliest month the back arrow is
+                  hidden, as in the app, and its place is kept so "next" doesn't move. */}
               <div className="-mr-2.5 flex shrink-0 gap-1">
                 <IconButton
                   aria-label="Previous month"
                   disabled={!canGoBack}
+                  className={cn(!canGoBack && "invisible")}
                   onClick={() =>
                     changeMonth(
                       new Date(
@@ -416,9 +421,9 @@ export function CalendarPage() {
                   );
                 })}
               </ul>
-            ) : (
+            ) : complete ? (
               <p className="mt-3 text-body text-fg-muted">No releases</p>
-            )}
+            ) : null}
           </aside>
         </div>
       </Page>

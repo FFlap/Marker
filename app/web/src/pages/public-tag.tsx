@@ -71,8 +71,9 @@ export function PublicTagPage() {
               />
               {collection && (
                 <p className="text-meta text-fg-muted">
-                  {collection.titles.length.toLocaleString()}{" "}
-                  {collection.titles.length === 1 ? "title" : "titles"} from{" "}
+                  {/* The titles shown (after search) on this page of the tag. */}
+                  {titles.length.toLocaleString()}{" "}
+                  {titles.length === 1 ? "title" : "titles"} on this page from{" "}
                   {collection.contributorCount.toLocaleString()}{" "}
                   {collection.contributorCount === 1 ? "person" : "people"}
                 </p>

@@ -129,6 +129,8 @@ export function EpisodeEntryDialog({
                   value={draft.timesWatched}
                   min={1}
                   max={999}
+                  // While Watched is switching, a count could land on an unwatched episode.
+                  disabled={editor.isPending(season, number)}
                   onChange={(value) =>
                     editor.patch(season, number, "timesWatched", value)
                   }

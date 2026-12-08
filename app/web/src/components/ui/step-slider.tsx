@@ -38,7 +38,6 @@ export function StepSlider({
         max={stops.length - 1}
         step={1}
         value={[shown]}
-        aria-label={label}
         onPointerDown={() => {
           pointerDown.current = true;
         }}
@@ -70,6 +69,8 @@ export function StepSlider({
           )}
         </SliderPrimitive.Track>
         <SliderPrimitive.Thumb
+          // Radix gives the focusable thumb the slider role, so it carries the name.
+          aria-label={label}
           aria-valuetext={stops[shown]}
           className="block h-7 w-2.5 cursor-grab rounded-full border-3 border-bg bg-fg shadow-sm transition-transform duration-fast hover:scale-110 active:cursor-grabbing"
         />

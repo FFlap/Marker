@@ -110,7 +110,8 @@ export function TagEditor({
           maxLength={40}
           onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Enter" || event.key === ",") {
+            // Enter adds the tag; a comma is part of it, as the server allows.
+            if (event.key === "Enter") {
               event.preventDefault();
               addTag();
             }

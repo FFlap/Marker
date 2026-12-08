@@ -46,6 +46,8 @@ export function FollowRequestList({ className }: { className?: string }) {
     );
   };
 
+  // Nothing is shown while loading as well: requests are rare, so reserving room for them
+  // would leave a gap on almost every visit.
   if (!requests?.length) return null;
   return (
     <section className={cn("grid gap-2", className)}>

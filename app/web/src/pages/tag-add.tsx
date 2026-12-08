@@ -20,6 +20,7 @@ import { CheckOption } from "@/components/ui/controls";
 import { SearchField } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import { useOperation } from "@/hooks/use-operation";
+import { normalizeTag } from "@/lib/library-filters";
 import { libraryStatusLabels } from "@/lib/library-status";
 import { cn } from "@/lib/utils";
 import type { WebLibraryItem } from "@/types";
@@ -45,9 +46,10 @@ export function TagAddPage() {
   // live library, so a title can't be in both.
   const [desired, setDesired] = useState<Map<string, boolean>>(new Map());
   const [saving, setSaving] = useState(false);
-  const tagKey = tag.trim().toLocaleLowerCase();
+  // The server's locale-independent match, so this agrees with what a save changes.
+  const tagKey = normalizeTag(tag);
   const isMember = (item: WebLibraryItem) =>
-    item.tags.some((entry) => entry.trim().toLocaleLowerCase() === tagKey);
+    item.tags.some((entry) => normalizeTag(entry) === tagKey);
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     return (items ?? [])
@@ -92,6 +94,17 @@ export function TagAddPage() {
     const addIds = [...added] as Id<"items">[];
     const removeIds = [...removed] as Id<"items">[];
     const full: string[] = [];
+    // Counted from what the server changed, which another tab may have done already.
+    let addedCount = 0;
+    let removedCount = 0;
+    const skippedNote = () => {
+      if (!full.length) return undefined;
+      const names =
+        full.length > 2
+          ? `${full.slice(0, 2).join(", ")} and ${full.length - 2} more`
+          : full.join(" and ");
+      return `${names} already ${full.length === 1 ? "has" : "have"} ${MAX_TAGS} tags`;
+    };
     const landed = (ids: Id<"items">[]) =>
       setDesired((current) => {
         const next = new Map(current);
@@ -106,34 +119,37 @@ export function TagAddPage() {
             addTagToItems({ tag, itemIds: batch }),
           );
           full.push(...result.full);
+          addedCount += result.updated;
           landed(batch);
         }
         for (let start = 0; start < removeIds.length; start += BATCH_SIZE) {
           const batch = removeIds.slice(start, start + BATCH_SIZE);
-          yield* saveLibrary(() => removeTagFromItems({ tag, itemIds: batch }));
+          const result = yield* saveLibrary(() =>
+            removeTagFromItems({ tag, itemIds: batch }),
+          );
+          removedCount += result.updated;
           landed(batch);
         }
       }),
       {
         success: () => {
-          const addedCount = addIds.length - full.length;
           const saved = [
             addedCount ? `Added ${plural(addedCount)} to ${tag}` : undefined,
-            removeIds.length
-              ? `removed ${plural(removeIds.length)}${addedCount ? "" : ` from ${tag}`}`
+            removedCount
+              ? `removed ${plural(removedCount)}${addedCount ? "" : ` from ${tag}`}`
               : undefined,
           ]
             .filter(Boolean)
             .join(", ");
-          const names =
-            full.length > 2
-              ? `${full.slice(0, 2).join(", ")} and ${full.length - 2} more`
-              : full.join(" and ");
-          const skipped = full.length
-            ? `${names} already ${full.length === 1 ? "has" : "have"} ${MAX_TAGS} tags`
-            : undefined;
           toast.show(
-            [saved && saved[0]!.toUpperCase() + saved.slice(1), skipped]
+            [
+              saved
+                ? saved[0]!.toUpperCase() + saved.slice(1)
+                : full.length
+                  ? undefined
+                  : `${tag} was already up to date`,
+              skippedNote(),
+            ]
               .filter(Boolean)
               .map((sentence) => `${sentence}.`)
               .join(" "),
@@ -142,7 +158,13 @@ export function TagAddPage() {
           leave();
         },
         failure: () => {
-          toast.show(`Some changes to ${tag} didn’t save. Try again.`);
+          // Titles skipped at the limit are already cleared, so say so now.
+          toast.show(
+            [`Some changes to ${tag} didn’t save. Try again`, skippedNote()]
+              .filter(Boolean)
+              .map((sentence) => `${sentence}.`)
+              .join(" "),
+          );
           setSaving(false);
         },
       },
@@ -208,9 +230,14 @@ export function TagAddPage() {
                         ? toast.show(
                             `${item.title} already has ${MAX_TAGS} tags`,
                           )
-                        : setDesired((current) =>
-                            new Map(current).set(String(item._id), !checked),
-                          )
+                        : setDesired((current) => {
+                            const next = new Map(current);
+                            // Back to how it is saved: nothing left to change.
+                            if (!checked === isMember(item))
+                              next.delete(String(item._id));
+                            else next.set(String(item._id), !checked);
+                            return next;
+                          })
                     }
                     className="flex min-h-[76px] w-full items-center gap-4 rounded-md px-3 py-2.5 text-left transition-colors duration-fast hover:bg-surface"
                   >

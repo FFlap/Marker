@@ -52,6 +52,7 @@ import { DEFAULT_DISPLAY, gridColumnsOf } from "@/lib/display-preferences";
 import {
   filterLibraryItems,
   isAlsoWatching,
+  normalizeTag,
   type LibraryFilters,
 } from "@/lib/library-filters";
 import { libraryStatusLabels, libraryStatuses } from "@/lib/library-status";
@@ -180,10 +181,10 @@ function TagDetail({ tag }: { tag: string }) {
     const rankById = new Map(
       (rankQuery ?? []).map((entry) => [String(entry.itemId), entry.rank]),
     );
-    const key = tag.trim().toLocaleLowerCase();
+    const key = normalizeTag(tag);
     return (library ?? [])
       .filter((item) =>
-        item.tags.some((entry) => entry.trim().toLocaleLowerCase() === key),
+        item.tags.some((entry) => normalizeTag(entry) === key),
       )
       .map((item) =>
         Object.assign({}, item, { tagRank: rankById.get(String(item._id)) }),
@@ -608,19 +609,18 @@ function TagDetail({ tag }: { tag: string }) {
         onCancel={() => setConfirming(undefined)}
         onConfirm={(item, { dontAskAgain }) => {
           void (async () => {
+            let saved = false;
             try {
-              const saved = await moveStatus(
-                item,
-                "watched",
-                confirming?.index,
-              );
-              if (saved && dontAskAgain)
-                await setSettings({ confirmWatchedMove: false }).catch(() =>
-                  toast.show("Couldn’t save that preference"),
-                );
+              saved = await moveStatus(item, "watched", confirming?.index);
             } finally {
+              // Closed as soon as the move settles, so it can't be confirmed twice while the
+              // preference saves.
               setConfirming(undefined);
             }
+            if (saved && dontAskAgain)
+              await setSettings({ confirmWatchedMove: false }).catch(() =>
+                toast.show("Couldn’t save that preference"),
+              );
           })();
         }}
       />
