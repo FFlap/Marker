@@ -72,11 +72,13 @@ export function useEpisodeEditor(itemId: Id<"items">) {
     };
   };
 
+  /** Saves one field of an episode. `onSaved` runs once the change is saved. */
   const patch = (
     season: number,
     episode: number,
     field: keyof EpisodeDraft,
     value: number | undefined | string[],
+    onSaved?: () => void,
   ) => {
     const key = keyOf(season, episode);
     const version = ++nextVersion.current;
@@ -106,7 +108,10 @@ export function useEpisodeEditor(itemId: Id<"items">) {
     void runOperation.write(
       saveLibrary(() => setEpisode({ itemId, season, episode, ...args })),
       {
-        success: release,
+        success: () => {
+          release();
+          onSaved?.();
+        },
         failure: () => {
           release();
           toast.show("Couldn’t update this episode");

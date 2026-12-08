@@ -164,10 +164,11 @@ function EpisodeDetail({
     ? catalogEditor
     : {
         ...catalogEditor,
-        patch: (patchSeason, patchEpisode, field, value) => {
-          remember({ [field]: value });
-          catalogEditor.patch(patchSeason, patchEpisode, field, value);
-        },
+        patch: (patchSeason, patchEpisode, field, value, onSaved) =>
+          catalogEditor.patch(patchSeason, patchEpisode, field, value, () => {
+            remember({ [field]: value });
+            onSaved?.();
+          }),
         toggle: (facts, current, name, onSaved) =>
           catalogEditor.toggle(facts, current, name, () => {
             remember({ watched: !current?.watched });
