@@ -364,7 +364,8 @@ const s = createAppStyles(
       fontWeight: '700',
       fontVariant: ['tabular-nums'],
     },
-    posterRankTextCompact: { fontSize: 10, lineHeight: 12 },
+    // Restates the weight: a size-only override would otherwise pick the regular face.
+    posterRankTextCompact: { fontSize: 10, lineHeight: 12, fontWeight: '700' },
     row: {
       width: '100%',
       minWidth: 0,

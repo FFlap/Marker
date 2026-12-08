@@ -520,7 +520,8 @@ const styles = createAppStyles(
       flexShrink: 1,
       textAlign: 'center',
     },
-    buttonTextSmall: { fontSize: 13 },
+    // Restates the weight: a size-only override would otherwise pick the regular face.
+    buttonTextSmall: { fontSize: 13, fontWeight: '600' },
     primaryButtonText: { color: colors.bg },
     dangerButtonText: { color: colors.danger },
     iconButton: {
