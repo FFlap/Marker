@@ -43,48 +43,38 @@ export function Stepper({
   onChange,
   min = 0,
   max = 99,
-  step = 1,
   label,
-  icon,
 }: {
   value: number;
   onChange: (value: number) => void;
   min?: number;
   max?: number;
-  step?: number;
   label?: string;
-  /** Leading icon, so the row lines up with icon rows above or below it. */
-  icon?: ReactNode;
 }) {
   const accessibleLabel = label ? label.toLocaleLowerCase() : 'value';
   const changeBy = (delta: number) => onChange(Math.max(min, Math.min(max, value + delta)));
   return (
     <View style={styles.stepperRow}>
-      {label ? (
-        <View style={styles.stepperLead}>
-          {icon}
-          <Text style={styles.stepperLabel}>{label}</Text>
-        </View>
-      ) : null}
+      {label ? <Text style={styles.stepperLabel}>{label}</Text> : null}
       <View style={styles.stepper}>
         <NativePressable
           accessibilityRole="button"
           accessibilityLabel={`Decrease ${accessibleLabel}`}
           accessibilityState={{ disabled: value <= min }}
           disabled={value <= min}
-          onPress={() => changeBy(-step)}
+          onPress={() => changeBy(-1)}
           style={[styles.stepButton, value <= min && styles.disabled]}
           pressedStyle={styles.stepButtonPressed}
         >
           <Minus size={16} color={colors.text} strokeWidth={2} />
         </NativePressable>
-        <Text style={styles.stepValue}>{Number.isInteger(value) ? value : value.toFixed(1)}</Text>
+        <Text style={styles.stepValue}>{value}</Text>
         <NativePressable
           accessibilityRole="button"
           accessibilityLabel={`Increase ${accessibleLabel}`}
           accessibilityState={{ disabled: value >= max }}
           disabled={value >= max}
-          onPress={() => changeBy(step)}
+          onPress={() => changeBy(1)}
           style={[styles.stepButton, value >= max && styles.disabled]}
           pressedStyle={styles.stepButtonPressed}
         >
@@ -168,44 +158,6 @@ export function RatingControl({
               style={styles.ratingButton}
             >
               <StarGlyph fill={Math.max(0, Math.min(1, starValue - index))} />
-            </Pressable>
-          );
-        })}
-      </View>
-    </ControlSection>
-  );
-}
-
-export function MinimumRatingControl({
-  value,
-  onChange,
-}: {
-  value: number;
-  onChange: (value: number) => void;
-}) {
-  return (
-    <ControlSection
-      label="Minimum rating"
-      accessory={
-        <View style={styles.accessory}>
-          <Text style={styles.accessoryValue}>{value ? `${value}★ and up` : 'Any rating'}</Text>
-          {value ? <ClearAction label="Any rating" onPress={() => onChange(0)} /> : null}
-        </View>
-      }
-    >
-      <View accessibilityRole="radiogroup" style={styles.ratingRow}>
-        {Array.from({ length: 5 }, (_, index) => {
-          const rating = index + 1;
-          return (
-            <Pressable
-              key={rating}
-              accessibilityRole="radio"
-              accessibilityLabel={`${rating} ${rating === 1 ? 'star' : 'stars'} and up`}
-              accessibilityState={{ selected: value === rating }}
-              onPress={() => onChange(value === rating ? 0 : rating)}
-              style={styles.ratingButton}
-            >
-              <StarGlyph fill={rating <= value ? 1 : 0} />
             </Pressable>
           );
         })}
@@ -314,20 +266,6 @@ export function TagEditor({
           maxLength={MAX_TAG_LENGTH}
           editable={!full}
           placeholder={full ? `Up to ${MAX_TAGS} tags` : 'Add a tag'}
-          trailing={
-            query.length > 0 ? (
-              <NativePressable
-                accessibilityRole="button"
-                accessibilityLabel="Clear tag search"
-                hitSlop={10}
-                onPress={() => setQuery('')}
-                style={styles.tagFieldClear}
-                pressedStyle={styles.tagPressed}
-              >
-                <X size={15} color={colors.muted} strokeWidth={2} />
-              </NativePressable>
-            ) : undefined
-          }
         />
         {optionCount > 0 && (
           <View accessibilityLabel="Tag suggestions" style={styles.options}>
@@ -422,10 +360,8 @@ const styles = createAppStyles(
       gap: 12,
     },
     sectionLabel: { ...typeRamp.sectionTitle, fontSize: 15 },
-    stepperLabel: { ...typeRamp.rowTitle, fontWeight: '500' },
-    stepperLead: { flexDirection: 'row', alignItems: 'center', gap: 14, flexShrink: 1 },
+    stepperLabel: { ...typeRamp.rowTitle, fontWeight: '500', flexShrink: 1 },
     accessory: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-    accessoryValue: { color: colors.muted, fontSize: 12, fontVariant: ['tabular-nums'] },
     clear: { color: colors.text, fontSize: 13, fontWeight: '600' },
     disabled: { opacity: 0.4 },
     stepperRow: {
@@ -465,7 +401,6 @@ const styles = createAppStyles(
     },
 
     tagField: { flex: 0 },
-    tagFieldClear: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
     options: {
       marginTop: TAG_OPTIONS_GAP,
       overflow: 'hidden',
@@ -508,7 +443,6 @@ const styles = createAppStyles(
   [
     'sectionLabel',
     'stepperLabel',
-    'accessoryValue',
     'clear',
     'stepValue',
     'optionText',

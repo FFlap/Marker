@@ -162,15 +162,12 @@ export function SearchField({
   style,
   containerStyle,
   icon: Icon = Search,
-  trailing,
   onFocus,
   onBlur,
   ...props
 }: TextInputProps & {
   containerStyle?: StyleProp<ViewStyle>;
   icon?: ComponentType<LucideProps>;
-  /** A small control at the end, such as a clear button. */
-  trailing?: ReactNode;
 }) {
   // Filled like `Input`, with no outline; the icon brightens while typing.
   const [focused, setFocused] = useState(false);
@@ -195,20 +192,19 @@ export function SearchField({
         style={[styles.searchInput, style]}
         {...props}
       />
-      {trailing ??
-        // Any typed query can be cleared in one tap.
-        (!!props.value && props.onChangeText && (
-          <NativePressable
-            accessibilityRole="button"
-            accessibilityLabel="Clear search"
-            hitSlop={8}
-            onPress={() => props.onChangeText?.('')}
-            style={styles.searchClear}
-            pressedStyle={styles.searchClearPressed}
-          >
-            <X size={15} color={colors.muted} strokeWidth={2.2} />
-          </NativePressable>
-        ))}
+      {/* Any typed query can be cleared in one tap. */}
+      {!!props.value && props.onChangeText && (
+        <NativePressable
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
+          hitSlop={8}
+          onPress={() => props.onChangeText?.('')}
+          style={styles.searchClear}
+          pressedStyle={styles.searchClearPressed}
+        >
+          <X size={15} color={colors.muted} strokeWidth={2.2} />
+        </NativePressable>
+      )}
     </View>
   );
 }
