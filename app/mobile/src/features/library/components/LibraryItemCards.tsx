@@ -340,7 +340,6 @@ const s = createAppStyles(
     // Two caption lines are always reserved, so each row of posters stays even.
     captionBox: { minHeight: 6 + 16 * 2 },
     captionBoxCompact: { minHeight: 5 + 13 * 2 },
-    rank: { color: colors.muted },
     cardRank: { color: colors.muted, fontWeight: '500' },
     row: {
       width: '100%',
@@ -402,7 +401,6 @@ const s = createAppStyles(
   },
   [
     'cardTitle',
-    'rank',
     'rowRank',
     'rowTitle',
     'rating',
