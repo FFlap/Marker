@@ -370,9 +370,8 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
         ) : (
           <PinchDensity
             columns={gridColumns}
-            onChange={(next) => {
-              if (view === 'posters') updateGridColumns(next);
-            }}
+            enabled={view === 'posters'}
+            onChange={updateGridColumns}
           >
             {visibleStatuses.map(([status, label]) => {
               const own = orderedForStatus(status).filter((item) => visibleItemIds.has(item._id));
