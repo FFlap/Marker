@@ -701,6 +701,8 @@ export default function TagDetailScreen() {
               textSize={listTextSize}
               spacing={listSpacing}
               contained={listColumns === 2}
+              // Two columns: keep the height it shared with the title beside it.
+              pairHeight={listColumns === 2 ? nativeDragPreview.layout.height : undefined}
               onCategoryMove={() => undefined}
             />
           )}

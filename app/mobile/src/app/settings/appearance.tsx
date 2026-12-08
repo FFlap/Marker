@@ -79,7 +79,6 @@ export default function AppearanceSettings() {
   const watched = items
     ?.filter((item) => item.status === 'watched')
     .sort((left, right) => left.rank - right.rank);
-  const previewItems = watched?.slice(0, 10);
   // Slider drags update the preview immediately and save once on release.
   const [preview, setPreview] = useState<{
     text?: ListTextSize;
@@ -125,7 +124,7 @@ export default function AppearanceSettings() {
           listColumns={current.listColumns}
           gridColumns={gridColumns}
           labels={current.posterLabels}
-          items={previewItems}
+          items={watched}
           total={watched?.length}
         />
         <Text style={s.caption}>Your library and tags use this layout.</Text>

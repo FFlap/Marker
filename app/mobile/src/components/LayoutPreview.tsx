@@ -12,7 +12,6 @@ import {
 } from '@/features/library/components/LibraryItemCards';
 import {
   gridMetrics,
-  listTypography,
   type GridColumns,
   type ListColumns,
   type ListSpacing,
@@ -75,8 +74,7 @@ export function LayoutPreview({
   // A fixed-height window into the library: settings change what fills it, never its
   // height, so the controls below stay put while a slider is dragged.
   // Enough list rows to fill the window at the smallest text and spacing.
-  const shown = source.slice(0, view === 'posters' ? gridColumns * 2 : 10);
-  const typography = listTypography(textSize, spacing);
+  const shown = source.slice(0, view === 'posters' ? gridColumns * 2 : listColumns * 10);
   // Fixed for the screen width and layout (never moved by a slider), and tall enough that the
   // first row of the biggest posters (three per row) shows with its captions above the fade.
   const largestRow = width > 0 ? gridMetrics(width, 3, PixelRatio.get()).itemWidth * 1.5 + 38 : 0;
@@ -103,13 +101,8 @@ export function LayoutPreview({
         >
           {width > 0 &&
             shown.map((item, index) => (
-              <View
-                key={item._id}
-                style={[
-                  { width: itemWidth },
-                  view === 'list' && listColumns === 1 && { height: typography.minHeight },
-                ]}
-              >
+              // Rows take their own height, so enlarged system text grows them as in the library.
+              <View key={item._id} style={{ width: itemWidth }}>
                 {view === 'posters' ? (
                   <LibraryPosterCard
                     item={item}

@@ -588,6 +588,8 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
               textSize={listTextSize}
               spacing={listSpacing}
               contained={listColumns === 2}
+              // Two columns: keep the height it shared with the title beside it.
+              pairHeight={listColumns === 2 ? nativeDragPreviewLayout.height : undefined}
               onMove={() => undefined}
             />
           )}

@@ -66,6 +66,9 @@ function ListRows({
 }) {
   const typography = listTypography(textSize, spacing);
   const lineHeight = Math.round(typography.fontSize * 0.75);
+  // Two columns: each placeholder sits centred in a real line of text, so a placeholder row
+  // is as tall as the row that replaces it.
+  const lineInset = (typography.lineHeight - lineHeight) / 2;
   return (
     <View style={columns === 2 && styles.listTwo}>
       {Array.from({ length: count }, (_, index) => (
@@ -74,13 +77,23 @@ function ListRows({
           style={[
             styles.listRow,
             { minHeight: typography.minHeight },
-            columns === 2 && styles.listRowHalf,
+            columns === 2 && [styles.listRowHalf, { paddingVertical: typography.padding }],
           ]}
         >
-          {ranked && <Block style={[styles.listRank, { height: lineHeight }]} />}
+          {ranked && (
+            <Block
+              style={[
+                styles.listRank,
+                { height: lineHeight },
+                columns === 2 && { marginTop: lineInset },
+              ]}
+            />
+          )}
           {columns === 2 ? (
             // Two columns: the rating sits under the title, like the real rows.
-            <View style={styles.listStack}>
+            <View
+              style={[styles.listStack, { paddingVertical: lineInset, gap: lineInset * 2 + 2 }]}
+            >
               <Block
                 style={[
                   styles.listTitle,
@@ -392,11 +405,11 @@ const styles = StyleSheet.create({
   poster: { width: '100%', aspectRatio: 2 / 3, borderRadius: radius.sm },
   posterTitle: { height: 11, borderRadius: 5 },
   posterCaption: { minHeight: 32, gap: 6 },
-  listStack: { flex: 1, gap: 8, paddingVertical: 8 },
+  listStack: { flex: 1 },
   posterTitleShort: { width: '52%' },
   listTwo: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12 },
   listRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 },
-  listRowHalf: { width: '47%', alignItems: 'flex-start', paddingVertical: 8 },
+  listRowHalf: { width: '47%', alignItems: 'flex-start' },
   listRank: { width: 20, borderRadius: 5, marginRight: 8 },
   listTitle: { borderRadius: 6, flexShrink: 1 },
   // Under the title in two columns; at the row's end in one.
