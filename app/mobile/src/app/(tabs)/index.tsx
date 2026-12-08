@@ -8,17 +8,20 @@ import {
   ScrollView,
   Text,
   useWindowDimensions,
+  PixelRatio,
   View,
 } from 'react-native';
-import { useStartupQuery as useQuery } from '@/hooks/useStartupQuery';
+import { useStartupData, useStartupQuery as useQuery } from '@/hooks/useStartupQuery';
+import { getFunctionName, type FunctionReturnType } from 'convex/server';
 import { StartupSyncStatus } from '@/components/StartupSyncStatus';
 import Reanimated from 'react-native-reanimated';
 import { useAccountLoading } from '@/hooks/useAccountLoading';
+import { useWatchingRefresh } from '@/hooks/use-watching-refresh';
 import { api } from '@marker/shared/api';
-import { router } from 'expo-router';
-import { Button, EmptyState } from '@/components/ui/primitives';
+import { SectionHeading } from '@/components/ui/primitives';
+import { WatchedConfirmSheet } from '@/components/WatchedConfirmSheet';
+import { useToast } from '@/components/ui/Toast';
 import { NativePressable } from '@/components/ui/NativePressable';
-import { colors } from '@/constants/colors';
 import type { LibraryItem } from '@/types';
 import { ScreenErrorBoundary } from '@/components/ScreenErrorBoundary';
 import { PinchDensity } from '@/components/PinchDensity';
@@ -28,13 +31,27 @@ import type { AppDrawerHandle } from '@/components/AppDrawer';
 import { MobileNav } from '@/components/MobileNav';
 import { NativePosterDragPreview } from '@/components/NativePosterDragPreview';
 import { NativeDraggableGrid } from '@/components/NativeDraggableGrid';
-import { Drawer, DrawerContent, DrawerHeader, DrawerTitle } from '@/components/ui/drawer';
-import Plus from 'lucide-react-native/icons/plus';
-import { DEFAULT_DISPLAY_PREFERENCES, listTypography } from '@/lib/displayPreferences';
-import { LIBRARY_STATUSES, matchesMediaType } from '@/lib/libraryFilters';
+import { DEFAULT_DISPLAY_PREFERENCES, gridMetrics, listTypography } from '@/lib/displayPreferences';
+import {
+  LIBRARY_SORTS,
+  LIBRARY_STATUSES,
+  matchesMediaType,
+  isAlsoWatching,
+  matchesStatus,
+  sortLibraryItems,
+} from '@/lib/libraryFilters';
+import { useMutation } from 'convex/react';
 
-import { LibraryPosterCard, LibraryRow } from '@/features/library/components/LibraryItemCards';
+import {
+  LibraryPosterCard,
+  LibraryRow,
+  AlsoWatchingCard,
+  twoColumnPairHeight,
+  useTitleLines,
+} from '@/features/library/components/LibraryItemCards';
 import { LibraryToolbar } from '@/features/library/components/LibraryToolbar';
+import { AddFab } from '@/components/ui/AddFab';
+import { router } from 'expo-router';
 import { useLibraryReordering } from '@/features/library/hooks/useLibraryReordering';
 import {
   useLibraryFilters,
@@ -46,6 +63,7 @@ import {
   MOBILE_NAV_HEIGHT,
   TOOLBAR_HEIGHT,
 } from '@/features/library/screens/LibraryScreen.styles';
+import { useLocalToday } from '@/hooks/use-local-today';
 const EMPTY_ITEMS: LibraryItem[] = [];
 export default function LibraryScreen() {
   return (
@@ -66,6 +84,9 @@ function LibraryContent() {
 /** Render the existing library shell without initializing item drag/reorder machinery. */
 function LibraryLoadingScreen({ controls }: { controls: LibraryFilterControls }) {
   const [drawer, setDrawer] = useState<AppDrawerHandle | null>(null);
+  // Saved settings from the last session shape the skeleton before live data arrives.
+  const cachedSettings = useStartupData()?.values[getFunctionName(api.settings.getSettings)] as
+    FunctionReturnType<typeof api.settings.getSettings> | undefined;
   const edgeSwipe = useMemo(() => createDrawerEdgeSwipe(drawer, () => false), [drawer]);
   return (
     <ScreenView style={s.root} {...edgeSwipe.panHandlers}>
@@ -77,61 +98,91 @@ function LibraryLoadingScreen({ controls }: { controls: LibraryFilterControls })
         />
       </View>
       <ScrollView testID="library-scroll" contentContainerStyle={s.content}>
-        {controls.filters.active && (
-          <Text accessibilityLiveRegion="polite" style={s.hint}>
-            Clear filters to reorder
-          </Text>
-        )}
-        <LibraryPageSkeleton list />
+        <LibraryPageSkeleton
+          list={(cachedSettings?.defaultView ?? 'list') === 'list'}
+          columns={cachedSettings?.gridColumns}
+          listColumns={cachedSettings?.listColumns}
+          textSize={cachedSettings?.listTextSize}
+          spacing={cachedSettings?.listSpacing}
+        />
       </ScrollView>
-      <View testID="library-add-motion" style={s.addButtonShell}>
-        <NativePressable
-          accessibilityRole="button"
-          accessibilityLabel="Add title"
-          accessibilityHint="Opens title search"
-          accessibilityState={{ disabled: true }}
-          disabled
-          style={s.addButton}
-        >
-          <Plus size={23} color={colors.bg} strokeWidth={1.9} />
-        </NativePressable>
-      </View>
+      <AddFab
+        accessibilityLabel="Add title"
+        accessibilityHint="Opens title search"
+        bottom={MOBILE_NAV_HEIGHT + 16}
+        disabled
+        onPress={() => undefined}
+      />
       <MobileNav current="library" />
     </ScreenView>
   );
 }
 
+/** The library itself, shown once the account's library is ready. */
 function Library({ controls }: { controls: LibraryFilterControls }) {
-  const { libraryReady } = useAccountLoading();
-  const itemQuery = useQuery(api.library.items.listItems, libraryReady ? {} : 'skip');
+  const itemQuery = useQuery(api.library.items.listItems);
   const items = itemQuery ?? EMPTY_ITEMS;
-  const settings = useQuery(api.settings.getSettings, libraryReady ? {} : 'skip');
+  const settings = useQuery(api.settings.getSettings);
+  useWatchingRefresh();
+  const titleLines = useTitleLines();
+  const setSettings = useMutation(api.settings.setSettings);
+  const toast = useToast();
   const view = settings?.defaultView ?? 'list';
   const { gridColumns, updateGridColumns } = useGridColumns(settings?.gridColumns);
   const listColumns = settings?.listColumns ?? DEFAULT_DISPLAY_PREFERENCES.listColumns;
   const listTextSize = settings?.listTextSize ?? DEFAULT_DISPLAY_PREFERENCES.listTextSize;
-  const { fontScale } = useWindowDimensions();
-  const typography = listTypography(listTextSize);
-  // Window only unscaled rows. Accessibility scaling can wrap the fixed-width
-  // rating, so those rows must retain their natural measured height.
-  const rowHeight = Math.max(
-    typography.minHeight,
-    Math.ceil((Math.max(22, typography.lineHeight) + typography.fontSize / 2) * fontScale),
+  const listSpacing = settings?.listSpacing ?? DEFAULT_DISPLAY_PREFERENCES.listSpacing;
+  const posterLabels = settings?.posterLabels ?? DEFAULT_DISPLAY_PREFERENCES.posterLabels;
+  const today = useLocalToday();
+  const automaticAiring = settings?.airingInWatching !== false;
+  // Watched shows also listed under Watching (a new episode is out, or set by hand).
+  const alsoWatchingIds = useMemo(
+    () =>
+      new Set(
+        items
+          .filter((item) => isAlsoWatching(item, automaticAiring, today))
+          .map((item) => item._id),
+      ),
+    [automaticAiring, items, today],
   );
+  const { fontScale, width: windowWidth } = useWindowDimensions();
+  const listCellWidth = gridMetrics(Math.min(windowWidth, 880) - 40, 2, PixelRatio.get()).itemWidth;
+  const typography = listTypography(listTextSize, listSpacing);
+  // Window only unscaled rows: each is its minimum height, its line of text fitting inside.
+  // Accessibility scaling can wrap the fixed-width rating, so those rows keep their natural
+  // measured height instead.
+  const rowHeight = Math.max(typography.minHeight, Math.ceil(typography.lineHeight * fontScale));
   const {
     search,
     type,
     status: statusFilter,
     minimumRating: min,
     selectedTags: tags,
+    sort,
     active,
   } = controls.filters;
+  const sorted = sort !== 'custom';
+  const reorderLocked = active || sorted;
   const motionReduced = useReducedMotion();
-  const [addButtonHidden, setAddButtonHidden] = useState(false);
-  if (motionReduced && addButtonHidden) setAddButtonHidden(false);
+  const [toolbarHidden, setToolbarHidden] = useState(false);
+  if (motionReduced && toolbarHidden) setToolbarHidden(false);
   const [scrollY] = useState(() => new Animated.Value(0));
   const toolbarY = useMemo(
-    () => Animated.multiply(Animated.diffClamp(scrollY, 0, TOOLBAR_HEIGHT), -1),
+    () =>
+      Animated.multiply(
+        Animated.diffClamp(
+          // iOS bounces past the top: coming back from there isn't a scroll down, so the
+          // toolbar and Add button stay shown, as their touch handling assumes.
+          scrollY.interpolate({
+            inputRange: [0, 1],
+            outputRange: [0, 1],
+            extrapolateLeft: 'clamp',
+          }),
+          0,
+          TOOLBAR_HEIGHT,
+        ),
+        -1,
+      ),
     [scrollY],
   );
   const [drawerHandle, setDrawerHandle] = useState<AppDrawerHandle | null>(null);
@@ -160,21 +211,23 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
       items.filter(
         (i) =>
           matchesMediaType(i, type) &&
-          (statusFilter === 'all' || i.status === statusFilter) &&
+          matchesStatus(i, statusFilter, alsoWatchingIds.has(i._id)) &&
           (!min || (i.rating ?? -1) >= min) &&
           tags.every((tag) =>
             i.tags.some((itemTag) => itemTag.toLocaleLowerCase() === tag.toLocaleLowerCase()),
           ) &&
           i.title.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()),
       ),
-    [items, type, statusFilter, min, tags, search],
+    [items, type, statusFilter, min, tags, search, alsoWatchingIds],
   );
   const visibleItemIds = useMemo(() => new Set(filtered.map((item) => item._id)), [filtered]);
   const visibleStatuses =
     statusFilter === 'all'
       ? LIBRARY_STATUSES
       : LIBRARY_STATUSES.filter(([status]) => status === statusFilter);
-  const reordering = useLibraryReordering(items, active);
+  const reordering = useLibraryReordering(items, reorderLocked, {
+    confirmWatched: settings?.confirmWatchedMove !== false,
+  });
   const {
     moveToStatus: performCategoryMove,
     orderedForStatus,
@@ -207,7 +260,6 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
     targetStatus: nativeTargetStatus,
     updateTarget: updateNativeDragTarget,
   } = reordering.drag;
-  const drop = (data: LibraryItem[], _from: number, to: number) => saveOrder(data, to);
   const updateToolbarFromScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const y = Math.max(0, event.nativeEvent.contentOffset.y);
@@ -217,7 +269,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
       const next =
         y === 0 ? 0 : Math.max(-TOOLBAR_HEIGHT, Math.min(0, toolbarPosition.current - delta));
       toolbarPosition.current = next;
-      setAddButtonHidden(next <= -TOOLBAR_HEIGHT + 1);
+      setToolbarHidden(next <= -TOOLBAR_HEIGHT + 1);
     },
     [lastScrollY, motionReduced],
   );
@@ -243,6 +295,9 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
       {...(view === 'posters' ? {} : edgeSwipe.panHandlers)}
     >
       <Animated.View
+        testID="library-toolbar-motion"
+        // Off-screen toolbar controls shouldn't take touches.
+        pointerEvents={!motionReduced && toolbarHidden ? 'none' : 'auto'}
         style={[
           s.toolbar,
           {
@@ -259,11 +314,11 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
       >
         <LibraryToolbar
           filters={{
-            active,
             allTags,
             minimumRating: min,
             search,
             selectedTags: tags,
+            sort,
             status: statusFilter,
             type,
           }}
@@ -285,23 +340,59 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
         scrollEnabled={!nativeDrag}
         scrollEventThrottle={16}
       >
-        {active && (
-          <Text accessibilityLiveRegion="polite" style={s.hint}>
-            {filtered.length} {filtered.length === 1 ? 'result' : 'results'} · Clear filters to
-            reorder
-          </Text>
+        {reorderLocked && (
+          <View style={s.hintRow}>
+            <Text accessibilityLiveRegion="polite" numberOfLines={1} style={s.hint}>
+              {filtered.length} {filtered.length === 1 ? 'title' : 'titles'}
+              {sorted ? ` · ${LIBRARY_SORTS.find((option) => option.value === sort)?.label}` : ''}
+            </Text>
+            <NativePressable
+              accessibilityRole="button"
+              accessibilityLabel="Reset sort and filters"
+              hitSlop={8}
+              onPress={controls.actions.clear}
+              style={s.hintAction}
+              pressedStyle={s.hintActionPressed}
+            >
+              <Text style={s.hintActionText}>Reset</Text>
+            </NativePressable>
+          </View>
         )}
         {itemQuery === undefined ? (
-          <LibraryPageSkeleton list={view === 'list'} />
+          <LibraryPageSkeleton
+            list={view === 'list'}
+            columns={gridColumns}
+            listColumns={listColumns}
+            textSize={listTextSize}
+            spacing={listSpacing}
+          />
         ) : (
           <PinchDensity
             columns={gridColumns}
-            onChange={(next) => {
-              if (view === 'posters') updateGridColumns(next);
-            }}
+            enabled={view === 'posters'}
+            onChange={updateGridColumns}
           >
             {visibleStatuses.map(([status, label]) => {
-              const data = orderedForStatus(status).filter((item) => visibleItemIds.has(item._id));
+              const own = orderedForStatus(status).filter((item) => visibleItemIds.has(item._id));
+              const also =
+                status === 'watching'
+                  ? orderedForStatus('watched').filter(
+                      (item) => alsoWatchingIds.has(item._id) && visibleItemIds.has(item._id),
+                    )
+                  : [];
+              // In your order, shows also in Watched lead the grid in their Watched order. Any
+              // other sort orders the whole section together (it is read-only then).
+              const alsoWatching = sorted ? [] : also;
+              const data = sortLibraryItems(sorted ? [...also, ...own] : own, sort);
+              // Ranks are the saved Watched positions, also when filters hide some titles.
+              const savedRank =
+                status === 'watched'
+                  ? new Map(orderedForStatus('watched').map((item, index) => [item._id, index + 1]))
+                  : undefined;
+              // Shows ranked under Watched lead the Watching grid, so pairs span both.
+              const sectionCards = [...alsoWatching, ...data];
+              const dropTarget =
+                !!nativeDrag && nativeTargetStatus === status && nativeDrag.status !== status;
               return (
                 <View
                   key={status}
@@ -315,24 +406,22 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
                       },
                     }));
                   }}
-                  style={[
-                    s.section,
-                    nativeDrag &&
-                      nativeTargetStatus === status &&
-                      nativeDrag.status !== status &&
-                      s.categoryDropActive,
-                  ]}
+                  style={[s.section, dropTarget && s.categoryDropActive]}
                 >
-                  <View style={s.sectionHead}>
-                    <Text style={s.sectionTitle}>{label}</Text>
-                    <Text style={s.count}>{data.length.toString().padStart(2, '0')}</Text>
-                  </View>
-                  {!data.length &&
-                  !(nativeDrag && nativeTargetStatus === status && nativeDrag.status !== status) ? (
-                    <EmptyState
-                      title={active ? 'No matches' : 'Nothing here yet'}
-                      detail={active ? 'Try a broader filter.' : 'Add a title when you’re ready.'}
-                    />
+                  <SectionHeading
+                    title={label}
+                    count={sectionCards.length}
+                    style={s.sectionHead}
+                    large={view === 'list' && listTextSize === 'large'}
+                  />
+                  {!sectionCards.length && !dropTarget ? (
+                    nativeDrag ? (
+                      <View style={s.emptySection}>
+                        <Text style={s.emptySectionText}>Drop here</Text>
+                      </View>
+                    ) : (
+                      <Text style={s.emptyLine}>{active ? 'No matches' : 'No titles yet'}</Text>
+                    )
                   ) : (
                     <NativeDraggableGrid
                       key={`${view}-${view === 'posters' ? gridColumns : listColumns}`}
@@ -343,15 +432,43 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
                         insertion.targets.current[status] = target;
                       }}
                       externalPlaceholder={
-                        nativeDrag && nativeTargetStatus === status && nativeDrag.status !== status
+                        dropTarget
                           ? {
                               index: insertion.index ?? 0,
                               height: nativeDragPreviewLayout?.height ?? rowHeight,
                             }
                           : undefined
                       }
+                      leading={alsoWatching.map((item, index) => ({
+                        key: item._id,
+                        element: (
+                          <AlsoWatchingCard
+                            item={item}
+                            view={view}
+                            textSize={listTextSize}
+                            spacing={listSpacing}
+                            compact={gridColumns === 5}
+                            labels={posterLabels}
+                            contained={listColumns === 2}
+                            pairHeight={
+                              view === 'list' && listColumns === 2
+                                ? twoColumnPairHeight(
+                                    sectionCards,
+                                    index,
+                                    listCellWidth,
+                                    listTextSize,
+                                    titleLines.measured,
+                                    false,
+                                    listSpacing,
+                                  )
+                                : undefined
+                            }
+                            onTitleLines={titleLines.report}
+                          />
+                        ),
+                      }))}
                       data={data}
-                      disabled={active || statusMovePending}
+                      disabled={reorderLocked || statusMovePending}
                       columns={view === 'posters' ? gridColumns : listColumns}
                       rowHeight={
                         view === 'list' && listColumns === 1 && fontScale <= 1
@@ -387,11 +504,28 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
                         return (
                           <Card
                             textSize={listTextSize}
+                            spacing={listSpacing}
                             contained={listColumns === 2}
+                            pairHeight={
+                              view === 'list' && listColumns === 2
+                                ? twoColumnPairHeight(
+                                    sectionCards,
+                                    alsoWatching.length + index,
+                                    listCellWidth,
+                                    listTextSize,
+                                    titleLines.measured,
+                                    status === 'watched',
+                                    listSpacing,
+                                  )
+                                : undefined
+                            }
+                            onTitleLines={titleLines.report}
+                            compact={gridColumns === 5}
+                            labels={posterLabels}
                             item={item}
-                            rank={index + 1}
+                            rank={savedRank?.get(item._id) ?? index + 1}
                             ranked={status === 'watched'}
-                            disabled={active || statusMovePending}
+                            disabled={reorderLocked || statusMovePending}
                             onCategoryMove={(target) => requestCategoryMove(item._id, target)}
                             onMove={(direction) => {
                               const to = index + direction;
@@ -399,7 +533,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
                               const next = [...data];
                               const [moved] = next.splice(index, 1);
                               next.splice(to, 0, moved);
-                              void drop(next, index, to);
+                              void saveOrder(next, to);
                             }}
                           />
                         );
@@ -413,36 +547,21 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
         )}
       </Reanimated.ScrollView>
       <StartupSyncStatus bottom={72} />
-      <Drawer
-        open={!!pendingWatchedMove}
-        onOpenChange={(nextOpen) => {
-          if (!nextOpen && !statusMovePending) reordering.confirmation.close();
-        }}
-      >
-        {!!pendingWatchedMove && (
-          <DrawerContent className="max-w-md gap-6 rounded-2xl border-border bg-background p-6">
-            <DrawerHeader>
-              <DrawerTitle>Mark as watched?</DrawerTitle>
-            </DrawerHeader>
-            <Text style={s.confirmMessage}>
-              {pendingWatchedMove.mediaType === 'tv'
-                ? `${pendingWatchedMove.title} will move to Watched and every episode will be marked watched. Times Watched will be set to at least 1.`
-                : `${pendingWatchedMove.title} will move to Watched. Times Watched will be set to at least 1.`}
-            </Text>
-            <Button
-              title={statusMovePending ? 'Marking watched…' : 'Mark watched'}
-              disabled={statusMovePending}
-              onPress={() => {
-                if (!pendingWatchedMove || statusMovePending) return;
-                const item = pendingWatchedMove;
-                void performCategoryMove(item, 'watched', reordering.confirmation.index).finally(
-                  reordering.confirmation.close,
+      <WatchedConfirmSheet
+        item={pendingWatchedMove}
+        pending={statusMovePending}
+        onClose={reordering.confirmation.close}
+        onConfirm={(item, { dontAskAgain }) => {
+          void performCategoryMove(item, 'watched', reordering.confirmation.index)
+            .then((saved) => {
+              if (saved && dontAskAgain)
+                return setSettings({ confirmWatchedMove: false }).catch(() =>
+                  toast.show('Couldn’t save that preference'),
                 );
-              }}
-            />
-          </DrawerContent>
-        )}
-      </Drawer>
+            })
+            .finally(reordering.confirmation.close);
+        }}
+      />
       {!!nativeDrag && !!nativeDragPreviewLayout && !!nativePosterMotion[nativeDrag.status] && (
         <NativePosterDragPreview
           bounds={{ top: TOOLBAR_HEIGHT, bottom: rootHeight - MOBILE_NAV_HEIGHT }}
@@ -458,60 +577,43 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
               ranked={nativeDrag.status === 'watched'}
               disabled
               textSize={listTextSize}
+              spacing={listSpacing}
               contained={listColumns === 2}
-              onMove={() => undefined}
+              // Two columns: keep the height it shared with the title beside it.
+              pairHeight={listColumns === 2 ? nativeDragPreviewLayout.height : undefined}
             />
           )}
         </NativePosterDragPreview>
       )}
-      <Animated.View
-        testID="library-add-motion"
-        pointerEvents={!motionReduced && addButtonHidden ? 'none' : 'auto'}
-        style={[
-          s.addButtonShell,
-          {
-            opacity: motionReduced
-              ? 1
-              : toolbarY.interpolate({
+      {/* Hides with the toolbar while scrolling down, so it never sits over titles for long. */}
+      <AddFab
+        testID="library-add"
+        accessibilityLabel="Add title"
+        accessibilityHint="Opens title search"
+        bottom={MOBILE_NAV_HEIGHT + 16}
+        hidden={!motionReduced && toolbarHidden}
+        onPress={() => router.push('/add')}
+        style={
+          motionReduced
+            ? undefined
+            : {
+                opacity: toolbarY.interpolate({
                   inputRange: [-TOOLBAR_HEIGHT, 0],
                   outputRange: [0, 1],
                   extrapolate: 'clamp',
                 }),
-            transform: [
-              {
-                scale: motionReduced
-                  ? 1
-                  : toolbarY.interpolate({
+                transform: [
+                  {
+                    scale: toolbarY.interpolate({
                       inputRange: [-TOOLBAR_HEIGHT, 0],
                       outputRange: [0.35, 1],
                       extrapolate: 'clamp',
                     }),
-              },
-              {
-                translateY: motionReduced
-                  ? 0
-                  : toolbarY.interpolate({
-                      inputRange: [-TOOLBAR_HEIGHT, 0],
-                      outputRange: [24, 0],
-                      extrapolate: 'clamp',
-                    }),
-              },
-            ],
-          },
-        ]}
-      >
-        <NativePressable
-          accessibilityRole="button"
-          accessibilityLabel="Add title"
-          disabled={!libraryReady}
-          accessibilityHint="Opens title search"
-          onPress={() => router.push('/add')}
-          style={s.addButton}
-          pressedStyle={s.addButtonPressed}
-        >
-          <Plus size={23} color={colors.bg} strokeWidth={1.9} />
-        </NativePressable>
-      </Animated.View>
+                  },
+                ],
+              }
+        }
+      />
       <MobileNav current="library" />
     </ScreenView>
   );

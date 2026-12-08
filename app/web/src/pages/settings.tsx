@@ -10,7 +10,7 @@ import { api } from "@marker/shared/api";
 import { Page, PageHeader, SectionHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
 
-type Preferences = Required<FunctionArgs<typeof api.settings.setSettings>>;
+type Preferences = Required<Omit<FunctionArgs<typeof api.settings.setSettings>, "today">>;
 type FailedPreference = {
   [K in keyof Preferences]: { key: K; value: Preferences[K] };
 }[keyof Preferences];
@@ -20,9 +20,14 @@ const defaults: Preferences = {
   gridColumns: 3,
   listTextSize: "medium",
   listColumns: 1,
+  listSpacing: "standard",
+  posterLabels: "beside",
   activityRatings: true,
   activityWatching: true,
   activityWatched: true,
+  confirmWatchedMove: true,
+  airingInWatching: true,
+  rateOnWatch: true,
 };
 const densityPreviewKeys = ["one", "two", "three", "four", "five"];
 

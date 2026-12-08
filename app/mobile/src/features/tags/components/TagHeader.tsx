@@ -1,7 +1,8 @@
 import EllipsisVertical from 'lucide-react-native/icons/ellipsis-vertical';
 import Globe2 from 'lucide-react-native/icons/earth';
 import LockKeyhole from 'lucide-react-native/icons/lock-keyhole';
-import { Pressable, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Text, View } from 'react-native';
 import { SecondaryHeader } from '@/components/BackButton';
 import { LibraryFiltersDrawer } from '@/components/LibraryFiltersDrawer';
 import {
@@ -11,11 +12,11 @@ import {
   DrawerTitle,
   DrawerTrigger,
 } from '@/components/ui/drawer';
-import { Input } from '@/components/ui/primitives';
+import { NativePressable } from '@/components/ui/NativePressable';
+import { IconButton, Radio, SearchField } from '@/components/ui/primitives';
 import { colors } from '@/constants/colors';
 import type { MediaTypeFilter, StatusFilter } from '@/lib/libraryFilters';
 import { tagDetailStyles as s } from '../screens/TagDetailScreen.styles';
-import { VisibilityOption } from './TagScreenParts';
 
 export function TagHeader({
   filters,
@@ -26,7 +27,6 @@ export function TagHeader({
   visibilityPending,
 }: {
   filters: {
-    active: boolean;
     mediaType: MediaTypeFilter;
     minimumRating: number;
     search: string;
@@ -35,7 +35,6 @@ export function TagHeader({
   isPublic: boolean;
   onVisibilityChange: (isPublic: boolean) => void;
   setFilters: {
-    clear: () => void;
     minimumRating: (rating: number) => void;
     search: (search: string) => void;
     status: (status: StatusFilter) => void;
@@ -52,69 +51,101 @@ export function TagHeader({
         fallback="/tags"
         maxWidth={880}
         right={
-          <Drawer>
-            <DrawerTrigger asChild>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Tag visibility"
-                hitSlop={4}
-                style={s.headerAction}
-              >
-                <EllipsisVertical size={20} color={colors.text} strokeWidth={1.8} />
-              </Pressable>
-            </DrawerTrigger>
-            <DrawerContent className="max-w-md gap-6 rounded-2xl border-border bg-background p-6">
-              <DrawerHeader>
-                <DrawerTitle>Tag visibility</DrawerTitle>
-              </DrawerHeader>
-              <View
-                accessibilityRole="radiogroup"
-                accessibilityLabel="Choose tag visibility"
-                style={s.visibilityOptions}
-              >
-                <VisibilityOption
-                  label="Public"
-                  detail="Show this collection on your profile and in global tags."
-                  selected={isPublic}
-                  disabled={visibilityPending}
-                  icon={<Globe2 size={19} color={colors.text} strokeWidth={1.7} />}
-                  onPress={() => onVisibilityChange(true)}
+          <View style={s.headerActions}>
+            <Drawer>
+              <DrawerTrigger asChild>
+                <IconButton
+                  icon={EllipsisVertical}
+                  accessibilityLabel="Tag visibility"
+                  accessibilityHint={
+                    isPublic ? 'Public. Change who can see it' : 'Private. Change who can see it'
+                  }
                 />
-                <VisibilityOption
-                  label="Private"
-                  detail="Keep this collection visible only to you."
-                  selected={!isPublic}
-                  disabled={visibilityPending}
-                  icon={<LockKeyhole size={19} color={colors.text} strokeWidth={1.7} />}
-                  onPress={() => onVisibilityChange(false)}
-                />
-              </View>
-            </DrawerContent>
-          </Drawer>
+              </DrawerTrigger>
+              <DrawerContent className="max-w-md">
+                <DrawerHeader>
+                  <DrawerTitle numberOfLines={1}>{`Who can see ${tag}`}</DrawerTitle>
+                </DrawerHeader>
+                <View
+                  accessibilityRole="radiogroup"
+                  accessibilityLabel="Choose tag visibility"
+                  style={s.visibilityOptions}
+                >
+                  <VisibilityOption
+                    label="Public"
+                    detail="On your profile and in Explore"
+                    selected={isPublic}
+                    disabled={visibilityPending}
+                    icon={<Globe2 size={19} color={colors.text} strokeWidth={1.7} />}
+                    onPress={() => onVisibilityChange(true)}
+                  />
+                  <VisibilityOption
+                    label="Private"
+                    detail="Only you"
+                    selected={!isPublic}
+                    disabled={visibilityPending}
+                    icon={<LockKeyhole size={19} color={colors.text} strokeWidth={1.7} />}
+                    onPress={() => onVisibilityChange(false)}
+                  />
+                </View>
+              </DrawerContent>
+            </Drawer>
+          </View>
         }
       />
       <View style={s.toolbar}>
-        <Input
+        <SearchField
           accessibilityLabel={`Search titles in ${tag}`}
           testID="tag-title-search"
           value={filters.search}
           onChangeText={setFilters.search}
           placeholder={`Search ${tag}`}
-          returnKeyType="search"
-          compact
-          style={s.searchInput}
         />
         <LibraryFiltersDrawer
-          active={filters.active}
           mediaType={filters.mediaType}
           status={filters.status}
           minimumRating={filters.minimumRating}
           onMediaTypeChange={setFilters.type}
           onStatusChange={setFilters.status}
           onMinimumRatingChange={setFilters.minimumRating}
-          onClear={setFilters.clear}
         />
       </View>
     </>
+  );
+}
+
+function VisibilityOption({
+  label,
+  detail,
+  selected,
+  disabled,
+  icon,
+  onPress,
+}: {
+  label: string;
+  detail: string;
+  selected: boolean;
+  disabled: boolean;
+  icon: ReactNode;
+  onPress: () => void;
+}) {
+  return (
+    <NativePressable
+      accessibilityRole="radio"
+      accessibilityLabel={`${label} tag`}
+      accessibilityState={{ checked: selected, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={s.visibilityOption}
+      pressedStyle={s.pressed}
+    >
+      <View style={s.visibilityIcon}>{icon}</View>
+      <View style={s.visibilityCopy}>
+        {/* Like other single-choice lists: the pick is semibold, the rest regular. */}
+        <Text style={[s.visibilityLabel, !selected && s.visibilityLabelPlain]}>{label}</Text>
+        <Text style={s.visibilityDetail}>{detail}</Text>
+      </View>
+      <Radio selected={selected} />
+    </NativePressable>
   );
 }

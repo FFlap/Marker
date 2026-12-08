@@ -219,6 +219,70 @@ export const getSeasonView = query({
   },
 });
 
+/** One episode of a library show, from its stored season, for the episode page. */
+export const getEpisodeView = query({
+  args: { itemId: v.id('items'), season: v.number(), episode: v.number() },
+  returns: v.union(
+    v.null(),
+    v.object({
+      tmdbId: v.number(),
+      metadataProvider,
+      /** Which page of the season holds it, for loading its saved state. */
+      chunkIndex: v.number(),
+      episode: publicResolvedEpisodeValidator,
+    }),
+  ),
+  handler: async (ctx, args) => {
+    const userId = await requireUser(ctx);
+    if (
+      !Number.isInteger(args.season) ||
+      args.season < 0 ||
+      !Number.isInteger(args.episode) ||
+      args.episode < 0
+    )
+      return null;
+    const item = await ctx.db.get(args.itemId);
+    if (!item || item.userId !== userId || item.deletingAt !== undefined || item.mediaType !== 'tv')
+      return null;
+    const [mapping, parent] = await Promise.all([
+      ctx.db
+        .query('titleMappings')
+        .withIndex('by_tmdb', (q) => q.eq('mediaType', 'tv').eq('tmdbId', item.tmdbId))
+        .unique(),
+      ctx.db
+        .query('resolvedSeasons')
+        .withIndex('by_tmdb_season', (q) => q.eq('tmdbId', item.tmdbId).eq('season', args.season))
+        .unique(),
+    ]);
+    if (
+      !mapping ||
+      !parent ||
+      parent.orderEpoch !== mapping.orderEpoch ||
+      parent.chunksComplete !== true ||
+      parent.seasonVersion === undefined
+    )
+      return null;
+    const seasonVersion = parent.seasonVersion;
+    // Chunks hold episodes in order, so the search stops at the first chunk past it.
+    for await (const chunk of ctx.db
+      .query('resolvedSeasonChunks')
+      .withIndex('by_tmdb_season_version_chunk', (q) =>
+        q.eq('tmdbId', item.tmdbId).eq('season', args.season).eq('seasonVersion', seasonVersion),
+      )) {
+      const episode = chunk.episodes.find((entry) => entry.episode === args.episode);
+      if (episode)
+        return {
+          tmdbId: item.tmdbId,
+          metadataProvider: parent.metadataProvider,
+          chunkIndex: chunk.chunkIndex,
+          episode,
+        };
+      if ((chunk.episodes.at(-1)?.episode ?? -1) > args.episode) break;
+    }
+    return null;
+  },
+});
+
 export const getSeasonRequestState = query({
   args: { tmdbId: v.number(), season: v.number() },
   returns: requestStateValidator,

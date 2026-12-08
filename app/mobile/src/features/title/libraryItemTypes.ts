@@ -6,12 +6,7 @@ type SeasonPage = FunctionReturnType<
 >['page'][number];
 export type Episode = SeasonPage['episodes'][number];
 export type SeasonRow = Omit<SeasonPage, 'episodes' | 'chunkIndex'>;
-export type EpisodeDraft = { rating?: number; tags: string[] };
-
-export const sameValue = (left: unknown, right: unknown) =>
-  Array.isArray(left) && Array.isArray(right)
-    ? left.length === right.length && left.every((value, index) => value === right[index])
-    : left === right;
+export type EpisodeDraft = { rating?: number; tags: string[]; timesWatched: number };
 
 export function isStaleSeasonError(error: unknown) {
   const data =

@@ -10,9 +10,10 @@ const mockSetEpisodeState = jest.fn().mockResolvedValue(undefined);
 const mockSetSeasonWatched = jest.fn().mockResolvedValue(undefined);
 const mockMoveItemToWatched = jest.fn().mockResolvedValue(undefined);
 const mockLoadMore = jest.fn();
+const mockPush = jest.fn();
 let itemView: any;
 let mockSeasonView: any;
-let savedEpisodes: any[] = [];
+let savedEpisodes: any[] | undefined = [];
 let episodeProgressOverride: any[] | undefined;
 let queryShouldThrow = false;
 let mockLoadedSeasonPages: Record<number, number> = {};
@@ -60,17 +61,22 @@ const seasonTwo = {
   episodes: [{ season: 2, episode: 1, name: 'Cut Man' }],
 };
 
+let mockSettings: { airingInWatching: boolean; rateOnWatch?: boolean } | undefined;
+let mockSavedLoading = false;
+let mockSeasonUpcoming: { upcoming: number; watchedUpcoming: number } | null | undefined;
 const mockUseQuery = jest.fn((ref: string, args?: any) => {
   if (queryShouldThrow) throw new Error('query failed');
   if (ref === 'getItemView') return itemView;
   if (ref === 'getTitleRequestState') return itemView?.requestState?.title;
   if (ref === 'getSeasonRequestState') return mockSeasonView?.[args?.season]?.requestState;
-  if (ref === 'listEpisodes') return savedEpisodes;
+  // A longer page count loads like a new query: nothing until its result arrives.
+  if (ref === 'listEpisodes')
+    return mockSavedLoading && args?.pageCount > 1 ? undefined : savedEpisodes;
   if (ref === 'listEpisodeProgress')
     return (
       episodeProgressOverride ??
       Object.values(
-        savedEpisodes.reduce<
+        (savedEpisodes ?? []).reduce<
           Record<number, { season: number; watchedCount: number; total: number }>
         >((summaries, episode) => {
           const summary = summaries[episode.season] ?? {
@@ -91,6 +97,8 @@ const mockUseQuery = jest.fn((ref: string, args?: any) => {
       }))
     );
   if (ref === 'listItems') return [itemView?.item ?? item];
+  if (ref === 'getSettings') return mockSettings;
+  if (ref === 'getSeasonUpcoming') return mockSeasonUpcoming;
   return undefined;
 });
 
@@ -142,6 +150,7 @@ jest.mock('convex/react', () => ({
 }));
 jest.mock('@marker/shared/api', () => ({
   api: {
+    settings: { getSettings: 'getSettings' },
     library: {
       items: {
         listItems: 'listItems',
@@ -152,6 +161,7 @@ jest.mock('@marker/shared/api', () => ({
       episodes: {
         listEpisodes: 'listEpisodes',
         listEpisodeProgress: 'listEpisodeProgress',
+        getSeasonUpcoming: 'getSeasonUpcoming',
         setEpisodeState: 'setEpisodeState',
       },
       seasonWatched: {
@@ -175,7 +185,12 @@ jest.mock('@marker/shared/api', () => ({
   },
 }));
 jest.mock('expo-router', () => ({
-  router: { replace: jest.fn(), back: jest.fn(), canGoBack: () => true },
+  router: {
+    replace: jest.fn(),
+    back: jest.fn(),
+    canGoBack: () => true,
+    push: (href: unknown) => mockPush(href),
+  },
   useLocalSearchParams: () => mockParams,
 }));
 jest.mock('expo-image', () => ({ Image: require('react-native').Image }));
@@ -222,6 +237,7 @@ jest.mock('../../src/components/ui/drawer', () => {
     DrawerHeader: container,
     DrawerTitle: label,
     DrawerTrigger: Trigger,
+    DrawerScrollView: require('react-native').ScrollView,
   };
 });
 
@@ -239,7 +255,11 @@ describe('item detail metadata subscriptions', () => {
     queryShouldThrow = false;
     mockLoadedSeasonPages = {};
     mockLoadMore.mockClear();
+    mockPush.mockClear();
     mockUseQuery.mockClear();
+    mockSettings = undefined;
+    mockSeasonUpcoming = { upcoming: 0, watchedUpcoming: 0 };
+    mockSavedLoading = false;
     mockTouchItemView.mockClear();
     mockTouchTitle.mockClear();
     mockUpdateItem.mockClear();
@@ -259,13 +279,14 @@ describe('item detail metadata subscriptions', () => {
   it('cancels removal without changing the entry', async () => {
     const user = userEvent.setup();
     const view = await renderScreen();
-    await user.press(view.getByRole('button', { name: 'Update Entry' }));
+    await user.press(view.getByRole('button', { name: 'Edit entry' }));
     await user.press(view.getByRole('button', { name: 'Remove from library' }));
     expect(view.getByText('Remove title?')).toBeTruthy();
     expect(mockRemoveItem).not.toHaveBeenCalled();
     await user.press(view.getByRole('button', { name: 'Cancel' }));
     expect(view.queryByText('Remove title?')).toBeNull();
-    expect(view.getByText('Edit entry')).toBeTruthy();
+    // The sheet title is still showing alongside the docked button.
+    expect(view.getAllByText('Edit entry')).toHaveLength(2);
     expect(mockRemoveItem).not.toHaveBeenCalled();
     expect(mockUpdateItem).not.toHaveBeenCalled();
   });
@@ -281,7 +302,7 @@ describe('item detail metadata subscriptions', () => {
     );
     const user = userEvent.setup();
     const view = await renderScreen();
-    await user.press(view.getByRole('button', { name: 'Update Entry' }));
+    await user.press(view.getByRole('button', { name: 'Edit entry' }));
     await user.press(view.getByRole('button', { name: 'Remove from library' }));
     await user.press(view.getByRole('button', { name: 'Remove' }));
     await waitFor(() =>
@@ -340,13 +361,13 @@ describe('item detail metadata subscriptions', () => {
   it('uses the server-side whole-show action when the entry status becomes Watched', async () => {
     const view = await renderScreen();
     const user = userEvent.setup();
-    await user.press(view.getByText('Update Entry'));
+    await user.press(view.getByText('Edit entry'));
     expect(view.queryByLabelText('Increase times watched')).toBeNull();
     const watchedLabels = view.getAllByText('Watched', { exact: true });
-    expect(watchedLabels.length).toBeGreaterThan(1);
+    expect(watchedLabels.length).toBeGreaterThan(0);
     await user.press(watchedLabels[watchedLabels.length - 1]);
     expect(
-      view.getByText('Marking this show as Watched will mark every episode as watched.'),
+      view.getByText('Marking this show as Watched will mark all released episodes as watched.'),
     ).toBeTruthy();
     await user.press(view.getByLabelText('Increase times watched'));
     await user.press(view.getByRole('button', { name: 'Dismiss drawer' }));
@@ -364,10 +385,50 @@ describe('item detail metadata subscriptions', () => {
     expect(mockUpdateItem).toHaveBeenCalledWith(
       expect.objectContaining({ itemId: 'item', timesWatched: 2 }),
     );
-    await user.press(view.getByText('Update Entry'));
+    await user.press(view.getByText('Edit entry'));
     expect(view.queryByLabelText('Increase times watched')).toBeNull();
     await user.press(view.getByRole('button', { name: 'Dismiss drawer' }));
     expect(mockUpdateItem).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps an already-watched show in place when only its details change', async () => {
+    itemView = {
+      item: { ...item, status: 'watched', timesWatched: 1 },
+      title,
+      requestState: { title: { state: 'succeeded' } },
+    };
+    // With the automatic setting off, a watched show can be kept in Watching by hand.
+    mockSettings = { airingInWatching: false };
+    const view = await renderScreen();
+    const user = userEvent.setup();
+    await user.press(view.getByText('Edit entry'));
+    await user.press(view.getByRole('switch', { name: 'Also in Watching' }));
+    await user.press(view.getByLabelText('Rate 4 stars'));
+    await user.press(view.getByRole('button', { name: 'Dismiss drawer' }));
+
+    await waitFor(() =>
+      expect(mockUpdateItem).toHaveBeenCalledWith(
+        expect.objectContaining({
+          itemId: 'item',
+          status: 'watched',
+          rating: 4,
+          alsoWatching: true,
+        }),
+      ),
+    );
+    expect(mockMoveItemToWatched).not.toHaveBeenCalled();
+  });
+
+  it('hides "Also in Watching" while new episodes decide it automatically', async () => {
+    itemView = {
+      item: { ...item, status: 'watched', timesWatched: 1 },
+      title,
+      requestState: { title: { state: 'succeeded' } },
+    };
+    const view = await renderScreen();
+    const user = userEvent.setup();
+    await user.press(view.getByText('Edit entry'));
+    expect(view.queryByRole('switch', { name: 'Also in Watching' })).toBeNull();
   });
 
   it('touches the selected season and forces refresh from pull-to-refresh', async () => {
@@ -425,7 +486,7 @@ describe('item detail metadata subscriptions', () => {
     };
     mockSeasonView = { 1: { season: seasonOne, requestState: { state: 'failed' } } };
     const view = await renderScreen();
-    expect(view.getAllByText('couldn’t update — pull to retry')).toHaveLength(2);
+    expect(view.getAllByText('Couldn’t update. Pull to retry.')).toHaveLength(2);
     expect(view.queryByText('Title details couldn’t be loaded.')).toBeNull();
   });
 
@@ -478,6 +539,96 @@ describe('item detail metadata subscriptions', () => {
     expect(view.getByLabelText('Loading')).toBeTruthy();
   });
 
+  it('asks before marking a whole season unwatched', async () => {
+    episodeProgressOverride = [
+      {
+        season: 1,
+        watchedCount: 1,
+        total: 1,
+        currentWatchedCount: 1,
+        currentTotal: 1,
+        identityStale: false,
+      },
+    ];
+    const view = await renderScreen();
+    const user = userEvent.setup();
+    await user.press(view.getByText('Mark season unwatched'));
+    expect(view.getByText('Mark season unwatched?')).toBeTruthy();
+    expect(mockSetSeasonWatched).not.toHaveBeenCalled();
+    await user.press(view.getByRole('button', { name: 'Mark unwatched' }));
+    await waitFor(() =>
+      expect(mockSetSeasonWatched).toHaveBeenCalledWith(
+        expect.objectContaining({ season: 1, watched: false }),
+      ),
+    );
+  });
+
+  it('judges an airing season by its whole-season aired count, not the loaded episodes', async () => {
+    // Two listed episodes; the server reports one still to air and the aired one is watched.
+    mockSeasonView = {
+      1: {
+        season: {
+          ...seasonOne,
+          episodes: [...seasonOne.episodes, { season: 1, episode: 2, name: 'Next week' }],
+        },
+        requestState: { state: 'succeeded' },
+      },
+    };
+    mockSeasonUpcoming = { upcoming: 1, watchedUpcoming: 0 };
+    episodeProgressOverride = [
+      {
+        season: 1,
+        watchedCount: 1,
+        total: 1,
+        currentWatchedCount: 1,
+        currentTotal: 2,
+        identityStale: false,
+      },
+    ];
+    const view = await renderScreen();
+    const user = userEvent.setup();
+    await user.press(view.getByText('Mark season unwatched'));
+    expect(
+      view.getByText('The watched episode in Season 1 will be marked unwatched.'),
+    ).toBeTruthy();
+  });
+
+  it('reads None for an entry with no rating or tags', async () => {
+    const view = await renderScreen();
+    expect(view.getAllByText('None')).toHaveLength(2);
+    expect(view.queryByText('Not rated')).toBeNull();
+    expect(view.queryByText('No tags')).toBeNull();
+  });
+
+  it('shows an episode’s circle only once its saved state has loaded', async () => {
+    savedEpisodes = undefined;
+    const view = await renderScreen();
+    // Its circle can't tell watched from unwatched yet, so screen readers skip it for now.
+    expect(view.queryByRole('checkbox', { name: /^Mark episode 1 / })).toBeNull();
+    savedEpisodes = [];
+    await act(async () =>
+      view.rerender(
+        <ToastProvider>
+          <ItemDetail />
+        </ToastProvider>,
+      ),
+    );
+    expect(view.getByRole('checkbox', { name: 'Mark episode 1 watched' })).toBeTruthy();
+  });
+
+  it('holds back the season action until its counts arrive', async () => {
+    mockSeasonUpcoming = undefined;
+    const view = await renderScreen();
+    expect(view.queryByRole('button', { name: 'Mark season watched' })).toBeNull();
+  });
+
+  it('has nothing to mark while none of an airing season has aired', async () => {
+    mockSeasonUpcoming = { upcoming: 1, watchedUpcoming: 0 };
+    const view = await renderScreen();
+    expect(view.getByText('No episodes aired yet')).toBeTruthy();
+    expect(view.queryByRole('button', { name: 'No episodes aired yet' })).toBeNull();
+  });
+
   it('derives season progress and mark-watched state from current identity counts', async () => {
     episodeProgressOverride = [
       {
@@ -492,7 +643,7 @@ describe('item detail metadata subscriptions', () => {
     const view = await renderScreen();
     expect(view.getByText('0 / 1 watched')).toBeTruthy();
     const user = userEvent.setup();
-    await user.press(view.getByText('Mark watched'));
+    await user.press(view.getByText('Mark season watched'));
     await waitFor(() =>
       expect(mockSetSeasonWatched).toHaveBeenCalledWith({
         activityDate: localDateKey(),
@@ -511,7 +662,7 @@ describe('item detail metadata subscriptions', () => {
     );
     const view = await renderScreen();
     const user = userEvent.setup();
-    await user.press(view.getByText('Mark watched'));
+    await user.press(view.getByText('Mark season watched'));
     await waitFor(() => expect(view.getByText('Season data changed — refreshing')).toBeTruthy());
     expect(mockTouchItemView).toHaveBeenLastCalledWith({
       itemId: 'item',
@@ -538,7 +689,24 @@ describe('item detail metadata subscriptions', () => {
     });
   });
 
-  it('changes an unwatched episode checkbox into an options button after watching', async () => {
+  it('shows the start of a synopsis on the row and opens the episode page from it', async () => {
+    mockSeasonView[1] = {
+      ...mockSeasonView[1],
+      season: {
+        ...seasonOne,
+        episodes: [{ ...seasonOne.episodes[0], overview: 'Twilight takes on a new mission.' }],
+      },
+    };
+    const view = await renderScreen();
+    expect(view.getByText('Twilight takes on a new mission.')).toBeTruthy();
+    await userEvent.setup().press(view.getByLabelText(/^Episode 1, /));
+    expect(mockPush).toHaveBeenCalledWith('/episode/item/1/1');
+    // The row only opens the page: it neither ticks nor edits the episode.
+    expect(mockSetEpisodeState).not.toHaveBeenCalled();
+    expect(view.queryByRole('switch', { name: 'Watched' })).toBeNull();
+  });
+
+  it('opens the sheet to rate an episode once ticking it watched saves', async () => {
     mockSeasonView[1] = {
       ...mockSeasonView[1],
       season: {
@@ -548,11 +716,11 @@ describe('item detail metadata subscriptions', () => {
     };
     const view = await renderScreen();
     const user = userEvent.setup();
-    const watchButton = view.getByLabelText('Mark episode 1 watched');
-    expect(watchButton.props.accessibilityHint).toBe(
-      'Opens episode options after marking it watched',
+    let resolveTick!: () => void;
+    mockSetEpisodeState.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (resolveTick = resolve)),
     );
-    await user.press(watchButton);
+    await user.press(view.getByLabelText('Mark episode 1 watched'));
     expect(mockSetEpisodeState).toHaveBeenCalledWith(
       expect.objectContaining({
         itemId: 'item',
@@ -560,14 +728,33 @@ describe('item detail metadata subscriptions', () => {
         episode: 1,
         watched: true,
         activityDate: localDateKey(),
-        overview: 'x'.repeat(400),
+        seasonName: 'Season 1',
+        overview: `${'x'.repeat(399)}…`,
       }),
     );
-    expect(view.getByText('Edit episode 1')).toBeTruthy();
-    let resolveRating!: () => void;
-    mockSetEpisodeState.mockImplementationOnce(
-      () => new Promise<void>((resolve) => (resolveRating = resolve)),
+    // The sheet waits for the save, so it opens on the episode as watched.
+    expect(view.queryByRole('switch', { name: 'Watched' })).toBeNull();
+    savedEpisodes = [{ season: 1, episode: 1, watched: true, tags: [] }];
+    await act(async () =>
+      view.rerender(
+        <ToastProvider>
+          <ItemDetail />
+        </ToastProvider>,
+      ),
     );
+    await act(async () => resolveTick());
+    expect(view.getByRole('switch', { name: 'Watched' }).props.accessibilityState.checked).toBe(
+      true,
+    );
+    expect(view.getByLabelText('Mark episode 1 unwatched')).toBeTruthy();
+    let resolveFirst!: () => void;
+    let resolveRating!: () => void;
+    mockSetEpisodeState
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (resolveFirst = resolve)))
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (resolveRating = resolve)));
+    // A second tap on the same star takes off half a star.
+    await user.press(view.getByLabelText('Rate 4 stars'));
+    // The selected star now says what it sets: half a star less.
     await user.press(view.getByLabelText('Rate 3.5 stars'));
     expect(mockSetEpisodeState).toHaveBeenLastCalledWith({
       itemId: 'item',
@@ -579,7 +766,17 @@ describe('item detail metadata subscriptions', () => {
       '3.5 out of 5 stars',
     );
     savedEpisodes = [{ season: 1, episode: 1, watched: true, rating: 3.5, tags: [] }];
-    await act(async () => resolveRating());
+    await act(async () => {
+      resolveFirst();
+      resolveRating();
+    });
+    await user.press(view.getByLabelText('Increase times watched'));
+    expect(mockSetEpisodeState).toHaveBeenLastCalledWith({
+      itemId: 'item',
+      season: 1,
+      episode: 1,
+      timesWatched: 2,
+    });
     await user.press(view.getByLabelText('Clear rating'));
     expect(mockSetEpisodeState).toHaveBeenLastCalledWith({
       itemId: 'item',
@@ -587,7 +784,84 @@ describe('item detail metadata subscriptions', () => {
       episode: 1,
       clearRating: true,
     });
+    await user.press(view.getByLabelText('Dismiss drawer'));
+    expect(view.queryByRole('switch', { name: 'Watched' })).toBeNull();
+  });
 
+  it('keeps an open sheet on its episode when a second tick saves', async () => {
+    mockSeasonView[1] = {
+      ...mockSeasonView[1],
+      season: {
+        ...seasonOne,
+        episodes: [...seasonOne.episodes, { season: 1, episode: 2, name: 'Cut Man' }],
+      },
+    };
+    const view = await renderScreen();
+    const user = userEvent.setup();
+    let resolveFirst!: () => void;
+    let resolveSecond!: () => void;
+    mockSetEpisodeState
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (resolveFirst = resolve)))
+      .mockImplementationOnce(() => new Promise<void>((resolve) => (resolveSecond = resolve)));
+    await user.press(view.getByLabelText('Mark episode 1 watched'));
+    await user.press(view.getByLabelText('Mark episode 2 watched'));
+    savedEpisodes = [
+      { season: 1, episode: 1, watched: true, tags: [] },
+      { season: 1, episode: 2, watched: true, tags: [] },
+    ];
+    await act(async () =>
+      view.rerender(
+        <ToastProvider>
+          <ItemDetail />
+        </ToastProvider>,
+      ),
+    );
+    await act(async () => resolveFirst());
+    expect(view.getByRole('switch', { name: 'Watched' })).toBeTruthy();
+    await act(async () => resolveSecond());
+    // Still episode 1's sheet: its rating goes to episode 1.
+    await user.press(view.getByLabelText('Rate 4 stars'));
+    expect(mockSetEpisodeState).toHaveBeenLastCalledWith({
+      itemId: 'item',
+      season: 1,
+      episode: 1,
+      rating: 4,
+    });
+  });
+
+  it('opens no sheet for a tick that saves after the season changes', async () => {
+    mockSeasonView[2] = { season: seasonTwo, requestState: { state: 'succeeded' } };
+    const view = await renderScreen();
+    const user = userEvent.setup();
+    let resolveTick!: () => void;
+    mockSetEpisodeState.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (resolveTick = resolve)),
+    );
+    await user.press(view.getByLabelText('Mark episode 1 watched'));
+    await user.press(view.getByLabelText('Choose season, current Season 1'));
+    await user.press(view.getByLabelText('Select Season 2'));
+    await user.press(view.getByLabelText('Dismiss drawer'));
+    await act(async () => resolveTick());
+    expect(view.queryByRole('switch', { name: 'Watched' })).toBeNull();
+    // Nor does it hold back the sheet for a tick in the season now shown.
+    await user.press(view.getByLabelText('Mark episode 1 watched'));
+    expect(mockSetEpisodeState).toHaveBeenLastCalledWith(
+      expect.objectContaining({ season: 2, episode: 1, watched: true }),
+    );
+    expect(view.getByRole('switch', { name: 'Watched' })).toBeTruthy();
+  });
+
+  it('ticks without the sheet when it is switched off, and never opens it to untick', async () => {
+    mockSettings = { airingInWatching: true, rateOnWatch: false };
+    const view = await renderScreen();
+    const user = userEvent.setup();
+    await user.press(view.getByLabelText('Mark episode 1 watched'));
+    expect(mockSetEpisodeState).toHaveBeenLastCalledWith(
+      expect.objectContaining({ episode: 1, watched: true }),
+    );
+    expect(view.queryByRole('switch', { name: 'Watched' })).toBeNull();
+
+    mockSettings = { airingInWatching: true, rateOnWatch: true };
     savedEpisodes = [{ season: 1, episode: 1, watched: true, tags: [] }];
     await act(async () =>
       view.rerender(
@@ -596,183 +870,11 @@ describe('item detail metadata subscriptions', () => {
         </ToastProvider>,
       ),
     );
-    expect(view.getByLabelText('Episode 1 options')).toBeTruthy();
-  });
-
-  describe('optimistic episode fields', () => {
-    beforeEach(() => jest.useFakeTimers());
-    afterEach(async () => {
-      await cleanup();
-      jest.useRealTimers();
-    });
-
-    const screen = () => (
-      <React.StrictMode>
-        <ToastProvider>
-          <ItemDetail />
-        </ToastProvider>
-      </React.StrictMode>
+    await user.press(view.getByLabelText('Mark episode 1 unwatched'));
+    expect(mockSetEpisodeState).toHaveBeenLastCalledWith(
+      expect.objectContaining({ episode: 1, watched: false }),
     );
-    const setup = async () => {
-      savedEpisodes = [{ season: 1, episode: 1, watched: true, rating: 2, tags: [] }];
-      const requests: { reject: (error: Error) => void; resolve: () => void }[] = [];
-      mockSetEpisodeState.mockImplementation(
-        () => new Promise<void>((resolve, reject) => requests.push({ resolve, reject })),
-      );
-      const view = await render(screen());
-      const card = () => {
-        let node: any = view.getByTestId('episode-list');
-        while (node && !Array.isArray(node.props?.data)) node = node.parent;
-        return node.props.renderItem({ item: node.props.data[0] });
-      };
-      const patch = async (field: 'rating' | 'tags', value: number | undefined | string[]) => {
-        await act(async () => card().props.onPatch(field, value));
-      };
-      const publish = async (rating: number | undefined, tags: string[] = []) => {
-        savedEpisodes = [{ season: 1, episode: 1, watched: true, rating, tags }];
-        await view.rerender(screen());
-      };
-      const fail = async (index: number) => {
-        await act(async () => requests[index].reject(new Error('offline')));
-      };
-      return { view, card, patch, publish, requests, fail };
-    };
-
-    it('releases a successful no-op write before later remote changes', async () => {
-      const { card, patch, publish, requests } = await setup();
-      await patch('rating', 2);
-      await act(async () => requests[0].resolve());
-      await publish(5);
-      expect(card().props.draft.rating).toBe(5);
-    });
-
-    it('releases a successful tag write after the backend normalizes it', async () => {
-      const { card, patch, publish, requests } = await setup();
-      await patch('tags', [' favorite ', 'favorite']);
-      await publish(2, ['favorite']);
-      await act(async () => requests[0].resolve());
-      expect(card().props.draft.tags).toEqual(['favorite']);
-      await publish(2, ['remote']);
-      expect(card().props.draft.tags).toEqual(['remote']);
-    });
-
-    it('keeps a reverse edit pending when an unrelated snapshot matches its value', async () => {
-      const { card, patch, publish, requests } = await setup();
-      await patch('rating', 3);
-      await patch('rating', 2);
-      await publish(2, ['remote']);
-      await publish(3, ['remote']);
-      await act(async () => requests[0].resolve());
-      expect(card().props.draft.rating).toBe(2);
-      await publish(2, ['remote']);
-      await act(async () => requests[1].resolve());
-      await publish(5);
-      expect(card().props.draft.rating).toBe(5);
-    });
-
-    it('ignores an old failure after acknowledgment and a new edit', async () => {
-      const { card, patch, publish, fail } = await setup();
-      await patch('rating', 3);
-      await publish(3);
-      await patch('rating', 4);
-      await fail(0);
-      expect(card().props.draft.rating).toBe(4);
-      await fail(1);
-      expect(card().props.draft.rating).toBe(3);
-      await publish(5);
-      expect(card().props.draft.rating).toBe(5);
-    });
-
-    it('preserves rapid edits and clears while earlier mutations fail out of order', async () => {
-      const { card, publish, fail, requests } = await setup();
-      await act(async () => {
-        const onPatch = card().props.onPatch;
-        onPatch('rating', 3);
-        onPatch('rating', 4);
-        onPatch('rating', undefined);
-      });
-      expect(mockSetEpisodeState).toHaveBeenLastCalledWith({
-        itemId: 'item',
-        season: 1,
-        episode: 1,
-        clearRating: true,
-      });
-      await fail(1);
-      await fail(0);
-      expect(card().props.draft.rating).toBeUndefined();
-      await publish(undefined);
-      await act(async () => requests[2].resolve());
-      await publish(5);
-      expect(card().props.draft.rating).toBe(5);
-    });
-
-    it('keeps the latest draft through older server updates and mutation completion', async () => {
-      const { card, patch, publish, requests } = await setup();
-      await patch('rating', 3);
-      await patch('rating', 4);
-      await act(async () => requests[0].resolve());
-      await publish(3);
-      expect(card().props.draft.rating).toBe(4);
-      await publish(4);
-      await act(async () => requests[1].resolve());
-      expect(card().props.draft.rating).toBe(4);
-      await publish(1);
-      expect(card().props.draft.rating).toBe(1);
-    });
-
-    it('releases acknowledged fields independently while another field is pending', async () => {
-      const { card, patch, publish, fail, requests } = await setup();
-      await patch('rating', 4);
-      await patch('tags', ['favorite']);
-      await publish(4);
-      await act(async () => requests[0].resolve());
-      await publish(3, ['external']);
-      expect(card().props.draft).toEqual({ rating: 3, tags: ['favorite'] });
-      await fail(1);
-      expect(card().props.draft).toEqual({ rating: 3, tags: ['external'] });
-      await patch('tags', ['new']);
-      await publish(3, ['new']);
-      await act(async () => requests[2].resolve());
-      await publish(1, ['remote']);
-      expect(card().props.draft).toEqual({ rating: 1, tags: ['remote'] });
-    });
-
-    it('retains drafts across season switches and reconciles on returning', async () => {
-      const { view, card, patch, publish, requests } = await setup();
-      mockSeasonView[2] = { season: seasonTwo, requestState: { state: 'succeeded' } };
-      await patch('rating', 4);
-      const user = userEvent.setup();
-      savedEpisodes = [{ season: 2, episode: 1, watched: true, rating: 1, tags: [] }];
-      await user.press(view.getByLabelText('Choose season, current Season 1'));
-      await user.press(view.getByLabelText('Select Season 2'));
-      expect(card().props.draft.rating).toBe(1);
-      await user.press(view.getByLabelText('Dismiss drawer'));
-      savedEpisodes = [{ season: 1, episode: 1, watched: true, rating: 2, tags: [] }];
-      await user.press(view.getByLabelText('Choose season, current Season 2'));
-      await user.press(view.getByLabelText('Select Season 1'));
-      expect(card().props.draft.rating).toBe(4);
-      await publish(4);
-      await act(async () => requests[0].resolve());
-      await publish(5);
-      expect(card().props.draft.rating).toBe(5);
-    });
-
-    it('does not apply old route completions to a new item', async () => {
-      const { view, card, patch, fail } = await setup();
-      // Accepted writes report failures after their view's observers are disposed.
-      const report = jest.spyOn(console, 'error').mockImplementation(() => undefined);
-      await patch('rating', 4);
-      mockParams = { id: 'item-b' };
-      itemView = { ...itemView, item: { ...item, _id: 'item-b' } };
-      await view.rerender(screen());
-      await patch('rating', 5);
-      await fail(0);
-      expect(card().props.draft.rating).toBe(5);
-      await view.unmount();
-      await fail(1);
-      expect(report).toHaveBeenCalledTimes(2);
-      expect(report).toHaveBeenCalledWith('Unexpected client operation failure');
-    });
+    expect(view.queryByRole('switch', { name: 'Watched' })).toBeNull();
   });
 
   it('resets the selected season before touching a cold item on route reuse', async () => {
@@ -823,28 +925,13 @@ describe('item detail metadata subscriptions', () => {
   });
 
   it('resets pending item and episode drafts synchronously on route reuse', async () => {
-    savedEpisodes = [{ season: 1, episode: 1, watched: true, rating: undefined, tags: [] }];
-    mockSetEpisodeState.mockImplementation(() => new Promise(() => undefined));
+    // Ticking saves; every edit after it stays pending.
+    mockSetEpisodeState
+      .mockImplementation(() => new Promise(() => undefined))
+      .mockImplementationOnce(() => Promise.resolve());
     const view = await renderScreen();
     const user = userEvent.setup();
-    await user.press(view.getByLabelText('Episode 1 options'));
-    await user.press(view.getByLabelText('Rate 4 stars'));
-    await user.press(view.getByRole('button', { name: 'Mark episode unwatched' }));
-    expect(view.getByLabelText('Current rating').props.accessibilityValue.text).toBe(
-      '4 out of 5 stars',
-    );
-    expect(
-      view.getByRole('button', { name: 'Mark episode unwatched' }).props.accessibilityState
-        .disabled,
-    ).toBe(true);
-
-    mockParams = { id: 'item-b' };
-    itemView = {
-      item: { ...item, _id: 'item-b', tmdbId: 999, title: 'Item B', rating: 1.5 },
-      title: { ...title, tmdbId: 999, title: 'Item B' },
-      requestState: { title: { state: 'succeeded' } },
-    };
-    mockSeasonView = { 1: { season: seasonOne, requestState: { state: 'succeeded' } } };
+    await user.press(view.getByLabelText('Mark episode 1 watched'));
     savedEpisodes = [{ season: 1, episode: 1, watched: true, rating: undefined, tags: [] }];
     await act(async () =>
       view.rerender(
@@ -853,14 +940,76 @@ describe('item detail metadata subscriptions', () => {
         </ToastProvider>,
       ),
     );
+    await user.press(view.getByLabelText('Rate 4 stars'));
+    await user.press(view.getByRole('switch', { name: 'Watched' }));
+    expect(view.getByLabelText('Current rating').props.accessibilityValue.text).toBe(
+      '4 out of 5 stars',
+    );
+    expect(view.getByRole('switch', { name: 'Watched' }).props.accessibilityState.disabled).toBe(
+      true,
+    );
 
-    expect(view.getByText('1.5')).toBeTruthy();
-    await user.press(view.getByLabelText('Episode 1 options'));
-    expect(
-      view.getByRole('button', { name: 'Mark episode unwatched' }).props.accessibilityState
-        .disabled,
-    ).toBe(false);
+    mockParams = { id: 'item-b' };
+    itemView = {
+      item: { ...item, _id: 'item-b', tmdbId: 999, title: 'Item B', rating: 1.5 },
+      title: { ...title, tmdbId: 999, title: 'Item B' },
+      requestState: { title: { state: 'succeeded' } },
+    };
+    mockSeasonView = { 1: { season: seasonOne, requestState: { state: 'succeeded' } } };
+    savedEpisodes = [];
+    await act(async () =>
+      view.rerender(
+        <ToastProvider>
+          <ItemDetail />
+        </ToastProvider>,
+      ),
+    );
+
+    expect(view.getByText('★ 1.5')).toBeTruthy();
+    // The new item opens with no sheet and nothing pending.
+    expect(view.queryByRole('switch', { name: 'Watched' })).toBeNull();
+    mockSetEpisodeState.mockReset().mockResolvedValue(undefined);
+    await user.press(view.getByLabelText('Mark episode 1 watched'));
+    savedEpisodes = [{ season: 1, episode: 1, watched: true, rating: undefined, tags: [] }];
+    await act(async () =>
+      view.rerender(
+        <ToastProvider>
+          <ItemDetail />
+        </ToastProvider>,
+      ),
+    );
+    expect(view.getByRole('switch', { name: 'Watched' }).props.accessibilityState.disabled).toBe(
+      false,
+    );
     expect(view.getByLabelText('Current rating').props.accessibilityValue.text).toBe('Not rated');
+  });
+
+  it('keeps loaded episodes ticked while the next page of saved state loads', async () => {
+    mockSeasonView[1] = {
+      ...mockSeasonView[1],
+      season: {
+        ...mockSeasonView[1].season,
+        episodes: Array.from({ length: 121 }, (_, index) => ({
+          season: 1,
+          episode: index + 1,
+          name: `Episode ${index + 1}`,
+        })),
+      },
+    };
+    savedEpisodes = [{ season: 1, episode: 1, watched: true, tags: [] }];
+    mockSavedLoading = true;
+    const view = await renderScreen();
+    const user = userEvent.setup();
+    await user.press(view.getByText('Load more episodes'));
+    await act(async () =>
+      view.rerender(
+        <ToastProvider>
+          <ItemDetail />
+        </ToastProvider>,
+      ),
+    );
+    const first = view.getByRole('checkbox', { name: 'Mark episode 1 unwatched' });
+    expect(first.props.accessibilityState).toMatchObject({ checked: true, disabled: false });
   });
 
   it('renders the first season page and loads more episodes', async () => {

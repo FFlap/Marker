@@ -1,19 +1,21 @@
 import { useCrossSectionDrop } from '@/hooks/use-cross-section-drop';
 import { useTaskState } from '@/hooks/use-task-state';
-import { localDateKey } from '@/hooks/use-local-today';
+import { localDateKey, useLocalToday } from '@/hooks/use-local-today';
 import { ScreenView } from '@/components/ScreenLayout';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import * as Effect from 'effect/Effect';
 import { saveLibrary } from '@marker/shared/clientEffects';
 import { useOperation } from '@/hooks/use-operation';
-import { ScrollView, Text, View } from 'react-native';
+import { PixelRatio, ScrollView, Text, useWindowDimensions, View } from 'react-native';
 import Reanimated, { useAnimatedRef, useScrollOffset } from 'react-native-reanimated';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams, type Href } from 'expo-router';
+import { AddFab } from '@/components/ui/AddFab';
 import { useAction, useMutation, useQuery } from 'convex/react';
 import { api } from '@marker/shared/api';
 import { PinchDensity } from '@/components/PinchDensity';
 import { useGridColumns } from '@/hooks/use-grid-columns';
-import { EmptyState } from '@/components/ui/primitives';
+import { SectionHeading } from '@/components/ui/primitives';
+import { WatchedConfirmSheet } from '@/components/WatchedConfirmSheet';
 import {
   NativeDraggableGrid,
   type NativeGridAutoScroll,
@@ -24,25 +26,24 @@ import {
   type NativePosterDragLayout,
 } from '@/components/NativePosterDragPreview';
 import { useToast } from '@/components/ui/Toast';
-import { DEFAULT_DISPLAY_PREFERENCES } from '@/lib/displayPreferences';
-import type { Status } from '@/types';
-import { LIBRARY_STATUSES } from '@/lib/libraryFilters';
+import { DEFAULT_DISPLAY_PREFERENCES, gridMetrics } from '@/lib/displayPreferences';
+import type { LibraryItem, Status } from '@/types';
+import { isAlsoWatching, LIBRARY_STATUSES } from '@/lib/libraryFilters';
 import { isOrderAcknowledged } from '@/lib/optimisticOrder';
 import { tagDetailStyles as s } from '@/features/tags/screens/TagDetailScreen.styles';
 import { TagHeader } from '@/features/tags/components/TagHeader';
 import {
-  AddTagTitlesButton,
-  ConfirmWatchedMove,
-} from '@/features/tags/components/TagScreenActions';
-import { useTagCollection } from '@/features/tags/hooks/useTagCollection';
+  AlsoWatchingCard,
+  LibraryPosterCard,
+  LibraryRow,
+  twoColumnPairHeight,
+  useTitleLines,
+} from '@/features/library/components/LibraryItemCards';
+import { LibraryPageSkeleton } from '@/components/PageSkeletons';
+import { useTagCollection, type RankedItem } from '@/features/tags/hooks/useTagCollection';
 import { useTagVisibility } from '@/features/tags/hooks/useTagVisibility';
 import { TAG_HEADER_HEIGHT, type OptimisticTagOrders } from '@/features/tags/tagDragConfig';
-import {
-  TagRow,
-  type RankedItem,
-  TagPoster,
-  TagSkeleton,
-} from '@/features/tags/components/TagScreenParts';
+import { useStartupQuery } from '@/hooks/useStartupQuery';
 
 export default function TagDetailScreen() {
   const insertion = useCrossSectionDrop();
@@ -52,7 +53,16 @@ export default function TagDetailScreen() {
   const tagKey = tag.trim().toLocaleLowerCase();
   const library = useQuery(api.library.items.listItems);
   const ranks = useQuery(api.library.items.listTagRanks, tag ? { tag } : 'skip');
-  const settings = useQuery(api.settings.getSettings);
+  // Through the startup data, like the library, so the skeleton already has the saved layout.
+  const settings = useStartupQuery(api.settings.getSettings);
+  const today = useLocalToday();
+  const automaticAiring = settings?.airingInWatching !== false;
+  const titleLines = useTitleLines();
+  const alsoWatchingFor = useCallback(
+    (item: LibraryItem) => isAlsoWatching(item, automaticAiring, today),
+    [automaticAiring, today],
+  );
+  const setSettings = useMutation(api.settings.setSettings);
   const reorderItem = useMutation(api.library.ordering.reorderItem);
   const reorderTagItem = useMutation(api.library.ordering.reorderTagItem);
   const moveItemToWatched = useAction(api.library.seasonWatched.moveItemToWatched);
@@ -75,6 +85,8 @@ export default function TagDetailScreen() {
     Partial<Record<Status, NativeGridDragMotion>>
   >({});
   const [nativePosterDragActive, setNativePosterDragActive] = useState(false);
+  const { width: windowWidth } = useWindowDimensions();
+  const listCellWidth = gridMetrics(Math.min(windowWidth, 880) - 40, 2, PixelRatio.get()).itemWidth;
   const [rootHeight, setRootHeight] = useState(0);
   const [optimisticState, setOptimisticState] = useState<OptimisticTagOrders>({
     tagKey,
@@ -99,11 +111,12 @@ export default function TagDetailScreen() {
     optimisticStatuses,
     ranks,
     tagKey,
+    alsoWatching: alsoWatchingFor,
   });
   const {
     active: filtersActive,
-    clear: clearFilters,
     itemsForStatus: sectionItems,
+    savedRanks,
     members,
     minimumRating,
     search,
@@ -151,6 +164,8 @@ export default function TagDetailScreen() {
   const { gridColumns, updateGridColumns } = useGridColumns(settings?.gridColumns);
   const listColumns = settings?.listColumns ?? DEFAULT_DISPLAY_PREFERENCES.listColumns;
   const listTextSize = settings?.listTextSize ?? DEFAULT_DISPLAY_PREFERENCES.listTextSize;
+  const listSpacing = settings?.listSpacing ?? DEFAULT_DISPLAY_PREFERENCES.listSpacing;
+  const posterLabels = settings?.posterLabels ?? DEFAULT_DISPLAY_PREFERENCES.posterLabels;
 
   const reorder = async (status: Status, items: RankedItem[], from: number, to: number) => {
     if (filtersActive || from === to) return;
@@ -201,12 +216,14 @@ export default function TagDetailScreen() {
       },
     );
   };
+  /** Resolves to whether the status change was saved. */
   const performCategoryMove = async (
     item: RankedItem,
     targetStatus: Status,
     targetIndex?: number,
-  ) => {
-    if (filtersActive || statusMovePendingRef.current || item.status === targetStatus) return;
+  ): Promise<boolean> => {
+    if (filtersActive || statusMovePendingRef.current || item.status === targetStatus) return false;
+    let saved = false;
     const sourceStatus = item.status;
     const sourceItems = sectionItems(sourceStatus).filter((entry) => entry._id !== item._id);
     const targetItems = sectionItems(targetStatus).filter((entry) => entry._id !== item._id);
@@ -273,6 +290,7 @@ export default function TagDetailScreen() {
       }),
       {
         success: (ordered) => {
+          saved = true;
           if (!ordered) {
             clearMoveOrder();
             toast.show('Title moved, but its tag order couldn’t be saved');
@@ -297,12 +315,13 @@ export default function TagDetailScreen() {
         },
       },
     );
+    return saved;
   };
   const requestCategoryMove = (itemId: string, targetStatus: Status, index?: number) => {
     if (filtersActive || statusMovePendingRef.current) return;
     const item = members.find((entry) => String(entry._id) === itemId);
     if (!item || item.status === targetStatus) return;
-    if (targetStatus === 'watched') {
+    if (targetStatus === 'watched' && settings?.confirmWatchedMove !== false) {
       insertion.pendingIndex.current = index;
       setPendingWatchedMove(item);
       return;
@@ -345,12 +364,7 @@ export default function TagDetailScreen() {
     const dragged = nativeDragRef.current;
     const target = nativeTargetRef.current;
     const index = insertion.indexRef.current;
-    insertion.clear();
-    nativeDragRef.current = undefined;
-    nativeTargetRef.current = undefined;
-    setNativePosterDragActive(false);
-    setNativeDragPreview(undefined);
-    setNativeTargetStatus(undefined);
+    cancelNativePosterDrag();
     if (dragged && !target) return;
     if (dragged && target && target !== status) {
       requestCategoryMove(String(dragged.item._id), target, index);
@@ -431,14 +445,12 @@ export default function TagDetailScreen() {
         visibilityPending={tagVisibility.loading || tagVisibility.pending}
         onVisibilityChange={(isPublic) => void tagVisibility.update(isPublic)}
         filters={{
-          active: filtersActive,
           mediaType: type,
           minimumRating,
           search,
           status: statusFilter,
         }}
         setFilters={{
-          clear: clearFilters,
           minimumRating: setMinimumRating,
           search: setSearch,
           status: setStatusFilter,
@@ -446,23 +458,33 @@ export default function TagDetailScreen() {
         }}
       />
 
-      {library === undefined || (tagKey && ranks === undefined) ? (
-        <TagSkeleton />
-      ) : (
-        <Reanimated.ScrollView
-          ref={nativePosterScrollRef}
-          testID="tag-scroll"
-          contentContainerStyle={s.content}
-          keyboardShouldPersistTaps="handled"
-          onContentSizeChange={(_width, height) => {
-            nativeScrollContentHeight.current = height;
-          }}
-          onLayout={(event) => {
-            nativeScrollViewportHeight.current = event.nativeEvent.layout.height;
-          }}
-          scrollEnabled={!nativePosterDragActive}
-          scrollEventThrottle={16}
-        >
+      {/* The scroll view stays mounted while loading so its animated ref is always attached. */}
+      <Reanimated.ScrollView
+        ref={nativePosterScrollRef}
+        testID="tag-scroll"
+        contentContainerStyle={s.content}
+        keyboardShouldPersistTaps="handled"
+        onContentSizeChange={(_width, height) => {
+          nativeScrollContentHeight.current = height;
+        }}
+        onLayout={(event) => {
+          nativeScrollViewportHeight.current = event.nativeEvent.layout.height;
+        }}
+        scrollEnabled={!nativePosterDragActive}
+        scrollEventThrottle={16}
+      >
+        {library === undefined || (tagKey && ranks === undefined) ? (
+          <LibraryPageSkeleton
+            accessibilityLabel="Loading tag"
+            // Once the library is in, the tag's title count is known even if ranks aren't.
+            total={library ? members.length : undefined}
+            list={view === 'list'}
+            columns={gridColumns}
+            listColumns={listColumns}
+            textSize={listTextSize}
+            spacing={listSpacing}
+          />
+        ) : (
           <PinchDensity
             columns={gridColumns}
             enabled={view === 'posters'}
@@ -470,15 +492,22 @@ export default function TagDetailScreen() {
           >
             {visibleStatuses.map(([status, label]) => {
               let items = sectionItems(status);
-              if (pendingWatchedMove && !statusMovePending && !filtersActive) {
-                items = items.filter((item) => item._id !== pendingWatchedMove._id);
+              // While a drop into Watched awaits confirmation, ranks follow the proposed order.
+              const preview = !statusMovePending && !filtersActive ? pendingWatchedMove : undefined;
+              const ranks = status === 'watched' && !preview ? savedRanks('watched') : undefined;
+              const alsoWatching =
+                status === 'watching' ? sectionItems('watched').filter(alsoWatchingFor) : [];
+              if (preview) {
+                items = items.filter((item) => item._id !== preview._id);
                 if (status === 'watched')
-                  items.splice(
-                    insertion.pendingIndex.current ?? items.length,
-                    0,
-                    pendingWatchedMove,
-                  );
+                  items.splice(insertion.pendingIndex.current ?? items.length, 0, preview);
               }
+              // A title dragged in from another section is over this one.
+              const dropTarget =
+                !!nativeDragRef.current &&
+                nativeTargetStatus === status &&
+                nativeDragRef.current.status !== status;
+              const sectionCards = [...alsoWatching, ...items];
               return (
                 <View
                   key={status}
@@ -489,53 +518,69 @@ export default function TagDetailScreen() {
                       [status]: { height, top: y + TAG_HEADER_HEIGHT },
                     }));
                   }}
-                  style={[
-                    s.section,
-                    nativeDragRef.current &&
-                      nativeTargetStatus === status &&
-                      nativeDragRef.current.status !== status &&
-                      s.categoryDropActive,
-                  ]}
+                  style={[s.section, dropTarget && s.categoryDropActive]}
                 >
-                  <View style={s.sectionHead}>
-                    <Text style={s.sectionTitle}>{label}</Text>
-                    <Text style={s.count}>{items.length.toString().padStart(2, '0')}</Text>
-                  </View>
-                  {!items.length &&
-                  !(
-                    nativeDragRef.current &&
-                    nativeTargetStatus === status &&
-                    nativeDragRef.current.status !== status
-                  ) ? (
-                    <EmptyState
-                      title={filtersActive ? 'No matches' : 'Nothing here yet'}
-                      detail={
-                        filtersActive
-                          ? 'Try a broader filter.'
-                          : 'Add a tagged title when you’re ready.'
-                      }
-                    />
+                  <SectionHeading
+                    title={label}
+                    count={sectionCards.length}
+                    style={s.sectionHead}
+                    large={view === 'list' && listTextSize === 'large'}
+                  />
+                  {!sectionCards.length && !dropTarget ? (
+                    nativePosterDragActive ? (
+                      <View style={s.emptySection}>
+                        <Text style={s.emptySectionText}>Drop here</Text>
+                      </View>
+                    ) : (
+                      <Text style={s.emptyLine}>
+                        {filtersActive ? 'No matches' : 'Drag a title here to move it'}
+                      </Text>
+                    )
                   ) : (
                     <NativeDraggableGrid
                       key={`${view}-${view === 'posters' ? gridColumns : listColumns}`}
                       autoScroll={nativePosterAutoScroll}
                       sectionTop={sectionLayouts[status]?.top}
-                      contentContainerStyle={
-                        view === 'posters' ? s.grid : { rowGap: listColumns === 2 ? 12 : 0 }
-                      }
+                      contentContainerStyle={view === 'posters' ? s.grid : { rowGap: 0 }}
                       onDropTarget={(target) => {
                         insertion.targets.current[status] = target;
                       }}
                       externalPlaceholder={
-                        nativeDragRef.current &&
-                        nativeTargetStatus === status &&
-                        nativeDragRef.current.status !== status
+                        dropTarget
                           ? {
                               index: insertion.index ?? 0,
                               height: nativeDragPreview?.layout.height ?? 48,
                             }
                           : undefined
                       }
+                      leading={alsoWatching.map((item, index) => ({
+                        key: String(item._id),
+                        element: (
+                          <AlsoWatchingCard
+                            item={item}
+                            view={view}
+                            textSize={listTextSize}
+                            spacing={listSpacing}
+                            compact={gridColumns === 5}
+                            labels={posterLabels}
+                            contained={listColumns === 2}
+                            pairHeight={
+                              view === 'list' && listColumns === 2
+                                ? twoColumnPairHeight(
+                                    sectionCards,
+                                    index,
+                                    listCellWidth,
+                                    listTextSize,
+                                    titleLines.measured,
+                                    false,
+                                    listSpacing,
+                                  )
+                                : undefined
+                            }
+                            onTitleLines={titleLines.report}
+                          />
+                        ),
+                      }))}
                       data={items}
                       disabled={filtersActive || statusMovePending}
                       columns={view === 'posters' ? gridColumns : listColumns}
@@ -559,18 +604,42 @@ export default function TagDetailScreen() {
                       onDragCancel={cancelNativePosterDrag}
                       onDragEnd={({ data, from, to }) => finishNativeDrag(status, data, from, to)}
                       renderItem={({ item, index }) => {
-                        const Card = view === 'posters' ? TagPoster : TagRow;
-                        return (
-                          <Card
+                        // Titles only move between sections here, never within one.
+                        const card = {
+                          item,
+                          rank: ranks?.get(String(item._id)) ?? index + 1,
+                          ranked: status === 'watched',
+                          disabled: filtersActive || statusMovePending,
+                          onCategoryMove: (target: Status) =>
+                            requestCategoryMove(String(item._id), target),
+                        };
+                        return view === 'posters' ? (
+                          <LibraryPosterCard
+                            {...card}
+                            compact={gridColumns === 5}
+                            labels={posterLabels}
+                            disabledHint="Clear filters to reorder this tag"
+                          />
+                        ) : (
+                          <LibraryRow
+                            {...card}
                             textSize={listTextSize}
+                            spacing={listSpacing}
                             contained={listColumns === 2}
-                            item={item}
-                            index={index}
-                            ranked={status === 'watched'}
-                            disabled={filtersActive || statusMovePending}
-                            onCategoryMove={(target) =>
-                              requestCategoryMove(String(item._id), target)
+                            pairHeight={
+                              listColumns === 2
+                                ? twoColumnPairHeight(
+                                    sectionCards,
+                                    alsoWatching.length + index,
+                                    listCellWidth,
+                                    listTextSize,
+                                    titleLines.measured,
+                                    status === 'watched',
+                                    listSpacing,
+                                  )
+                                : undefined
                             }
+                            onTitleLines={titleLines.report}
                           />
                         );
                       }}
@@ -580,13 +649,23 @@ export default function TagDetailScreen() {
               );
             })}
           </PinchDensity>
-        </Reanimated.ScrollView>
-      )}
-      <ConfirmWatchedMove
+        )}
+      </Reanimated.ScrollView>
+      <WatchedConfirmSheet
         item={pendingWatchedMove}
         pending={statusMovePending}
         onClose={() => setPendingWatchedMove(undefined)}
-        onConfirm={(item) => performCategoryMove(item, 'watched', insertion.pendingIndex.current)}
+        onConfirm={(item, { dontAskAgain }) => {
+          void performCategoryMove(item, 'watched', insertion.pendingIndex.current)
+            .then((saved) => {
+              if (saved && dontAskAgain)
+                return setSettings({ confirmWatchedMove: false }).catch(() =>
+                  toast.show('Couldn’t save that preference'),
+                );
+            })
+            .catch(() => undefined)
+            .finally(() => setPendingWatchedMove(undefined));
+        }}
       />
       {!!nativeDragPreview && !!nativePosterMotion[nativeDragPreview.status] && (
         <NativePosterDragPreview
@@ -597,19 +676,26 @@ export default function TagDetailScreen() {
           title={nativeDragPreview.item.title}
         >
           {view === 'list' && (
-            <TagRow
+            <LibraryRow
               item={nativeDragPreview.item}
-              index={(nativeDragPreview.layout.rank ?? 1) - 1}
+              rank={nativeDragPreview.layout.rank ?? 1}
               ranked={nativeDragPreview.status === 'watched'}
               disabled
               textSize={listTextSize}
+              spacing={listSpacing}
               contained={listColumns === 2}
-              onCategoryMove={() => undefined}
+              // Two columns: keep the height it shared with the title beside it.
+              pairHeight={listColumns === 2 ? nativeDragPreview.layout.height : undefined}
             />
           )}
         </NativePosterDragPreview>
       )}
-      <AddTagTitlesButton tag={tag} />
+      <AddFab
+        accessibilityLabel={`Add titles to ${tag}`}
+        accessibilityHint="Opens your library for multi-select"
+        bottom={24}
+        onPress={() => router.push({ pathname: '/tags/add/[tag]', params: { tag } } as Href)}
+      />
     </ScreenView>
   );
 }

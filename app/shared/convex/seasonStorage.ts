@@ -1,3 +1,4 @@
+import { truncateProse } from '../lib/text';
 import { seasonWriteState } from './lifecycles';
 import type { Doc } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
@@ -44,7 +45,7 @@ export const boundedEpisode = (episode: ResolvedEpisode): ResolvedEpisode => ({
   episode: episode.episode,
   name: episode.name.slice(0, EPISODE_FIELD_LIMITS.name),
   ...(episode.overview !== undefined && {
-    overview: truncate(episode.overview, EPISODE_FIELD_LIMITS.overview),
+    overview: truncateProse(episode.overview, EPISODE_FIELD_LIMITS.overview),
   }),
   ...(episode.runtime !== undefined && { runtime: episode.runtime }),
   ...(episode.imageUrl !== undefined && {

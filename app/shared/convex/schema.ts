@@ -75,10 +75,25 @@ export default defineSchema({
     .index('by_user_status', ['userId', 'status', 'rank'])
     .index('by_user_status_active', ['userId', 'status', 'deletingAt', 'rank'])
     .index('by_user_status_title', ['userId', 'status', 'normalizedTitle'])
+    .index('by_user_status_media_title', ['userId', 'status', 'mediaType', 'normalizedTitle'])
     .index('by_user_normalized', ['userId', 'normalizedTitle'])
     .index('by_user_tmdb', ['userId', 'mediaType', 'tmdbId'])
     .index('by_user_tmdb_active', ['userId', 'mediaType', 'deletingAt', 'tmdbId'])
-    .index('by_media_tmdb', ['mediaType', 'tmdbId']),
+    .index('by_media_tmdb', ['mediaType', 'tmdbId'])
+    // Shows with a new episode out (see `showsWithNewEpisode`).
+    .index('by_user_status_tv_air_date', ['userId', 'status', 'mediaType', 'nextEpisode.airDate'])
+    .index('by_user_status_tv_undated', [
+      'userId',
+      'status',
+      'mediaType',
+      'nextEpisode.undatedReleased',
+    ])
+    .index('by_user_also_watching', ['userId', 'alsoWatching'])
+    // Title words, for finding a watched title by name however large the library is.
+    .searchIndex('search_title', {
+      searchField: 'normalizedTitle',
+      filterFields: ['userId', 'status', 'mediaType'],
+    }),
   profileFavorites: defineTable({
     userId: v.id('users'),
     itemId: v.id('items'),
@@ -212,9 +227,18 @@ export default defineSchema({
     gridColumns: v.optional(v.union(v.literal(3), v.literal(4), v.literal(5))),
     listTextSize: v.optional(v.union(v.literal('small'), v.literal('medium'), v.literal('large'))),
     listColumns: v.optional(v.union(v.literal(1), v.literal(2))),
+    listSpacing: v.optional(
+      v.union(v.literal('compact'), v.literal('standard'), v.literal('relaxed')),
+    ),
+    posterLabels: v.optional(
+      v.union(v.literal('beside'), v.literal('onPoster'), v.literal('hidden')),
+    ),
     activityRatings: v.optional(v.boolean()),
     activityWatching: v.optional(v.boolean()),
     activityWatched: v.optional(v.boolean()),
+    confirmWatchedMove: v.optional(v.boolean()),
+    airingInWatching: v.optional(v.boolean()),
+    rateOnWatch: v.optional(v.boolean()),
   }).index('by_user', ['userId']),
   follows: defineTable({
     followerId: v.id('users'),

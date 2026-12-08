@@ -90,6 +90,24 @@ export function mapSearchResponse(payload: unknown) {
       ];
     });
 }
+/** The last page a category search reads (the provider's lists go on, but not usefully). */
+export const MAX_SEARCH_PAGE = 20;
+
+/** One page of a single-category search, and whether there is a later page to ask for. */
+export function mapCategoryPage(payload: unknown, type: 'movie' | 'tv', page: number) {
+  const root = record(payload) ?? malformed();
+  const totalPages = Math.min(
+    MAX_SEARCH_PAGE,
+    typeof root.total_pages === 'number' ? root.total_pages : page,
+  );
+  return {
+    results: mapSearchResponse({
+      ...root,
+      results: requiredRecords(root.results).map((result) => ({ ...result, media_type: type })),
+    }),
+    hasMore: page < totalPages,
+  };
+}
 export function mapMovieDetails(r: Json) {
   const genreNames = genres(r.genres);
   return {
@@ -274,6 +292,61 @@ async function authorizeAction(ctx: Parameters<typeof requireUser>[0] & { runMut
   });
   if (!allowed) throw new Error('Too many requests — try again shortly');
 }
+export const MAX_EPISODE_CAST = 30;
+
+/** An episode's cast: its regulars, then its guest stars, each person and role once. */
+export function mapEpisodeCredits(r: Json) {
+  const seen = new Set<string>();
+  return [...records(r.cast), ...records(r.guest_stars)]
+    .flatMap((c) => {
+      const name = string(c.name)?.trim();
+      if (!name) return [];
+      const character = string(c.character)?.trim() ?? '';
+      const key = `${name}|${character}`.toLocaleLowerCase();
+      if (seen.has(key)) return [];
+      seen.add(key);
+      const profilePath = string(c.profile_path);
+      return [{ name, character, ...(profilePath && { profilePath }) }];
+    })
+    .slice(0, MAX_EPISODE_CAST);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const sameAirDay = (left: string, right: string) =>
+  Math.abs(Date.parse(left) - Date.parse(right)) <= DAY_MS;
+
+/**
+ * The cast TMDB lists for one episode, empty when TMDB has no such episode. With `airDate`
+ * (numbering from another provider), TMDB's episode must have aired within a day of it, so a
+ * differently numbered episode's guests are never shown.
+ */
+export function loadTmdbEpisodeCast(
+  ctx: ProviderRequestCtx,
+  tmdbId: number,
+  season: number,
+  episode: number,
+  airDate?: string,
+) {
+  validateTmdbId(tmdbId);
+  validateInteger('season', season, 10_000);
+  validateInteger('episode', episode, 100_000);
+  return runProviderEffect(
+    requestEffect(
+      ctx,
+      `/tv/${tmdbId}/season/${season}/episode/${episode}?append_to_response=credits`,
+      true,
+    ).pipe(
+      Effect.flatMap((payload) =>
+        parseProvider(() => {
+          const aired = string(payload.air_date);
+          if (airDate && (!aired || !sameAirDay(aired, airDate))) return [];
+          return mapEpisodeCredits(record(payload.credits) ?? {});
+        }),
+      ),
+    ),
+  );
+}
+
 export const searchMulti = action({
   args: { query: v.string() },
   returns: providerSearchResultsValidator,
@@ -283,6 +356,38 @@ export const searchMulti = action({
     if (normalized.length < 1 || normalized.length > 100)
       throw new Error('Search query must be between 1 and 100 characters');
     return search(ctx, normalized);
+  },
+});
+
+const searchCategoryEffect = Effect.fnUntraced(function* (
+  ctx: ProviderRequestCtx,
+  query: string,
+  type: 'movie' | 'tv',
+  page: number,
+) {
+  const raw = yield* requestEffect(
+    ctx,
+    `/search/${type}?query=${encodeURIComponent(query)}&page=${page}`,
+  );
+  return yield* parseProvider(() => mapCategoryPage(raw, type, page));
+});
+
+/** One page of a single category (movies or TV shows), for its full, paged list. */
+export const searchCategory = action({
+  args: {
+    query: v.string(),
+    type: v.union(v.literal('movie'), v.literal('tv')),
+    page: v.optional(v.number()),
+  },
+  returns: v.object({ results: providerSearchResultsValidator, hasMore: v.boolean() }),
+  handler: async (ctx, { query, type, page = 1 }) => {
+    await authorizeAction(ctx);
+    const normalized = query.trim();
+    if (normalized.length < 1 || normalized.length > 100)
+      throw new Error('Search query must be between 1 and 100 characters');
+    if (!Number.isInteger(page) || page < 1 || page > MAX_SEARCH_PAGE)
+      throw new Error(`Search page must be between 1 and ${MAX_SEARCH_PAGE}`);
+    return runProviderEffect(searchCategoryEffect(ctx, normalized, type, page));
   },
 });
 export const internalSearchTv = internalAction({
