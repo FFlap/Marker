@@ -414,8 +414,8 @@ const s = createAppStyles(
       borderRadius: radius.pill,
       alignItems: 'center',
       justifyContent: 'center',
+      backgroundColor: colors.surface,
     },
-    // Only the chosen filter gets a shape; the others are plain text.
     filterSelected: { backgroundColor: colors.text },
     filterText: { color: colors.secondary, fontSize: 13, fontWeight: '600' },
     filterTextSelected: { color: colors.bg },
