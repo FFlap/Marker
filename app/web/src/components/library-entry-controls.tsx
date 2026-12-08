@@ -81,7 +81,9 @@ export function TagEditor({
   const [tagText, setTagText] = useState("");
   const selected = new Set(tags.map(normalizeTag));
   const typed = normalizeTag(tagText);
-  const offered = suggestions
+  // An entry holds at most 20 tags, as the server allows; a full one offers nothing to add.
+  const full = tags.length >= 20;
+  const offered = (full ? [] : suggestions)
     .filter((tag) => !selected.has(normalizeTag(tag)))
     .filter((tag) => !typed || normalizeTag(tag).includes(typed))
     .slice(0, 6);
@@ -90,10 +92,9 @@ export function TagEditor({
     onInputChange?.(value);
   };
   const addTag = (value = tagText) => {
+    if (full) return;
     const tag = value.trim();
-    // An entry holds at most 20 tags, as the server allows.
-    if (tag && tags.length < 20 && !selected.has(normalizeTag(tag)))
-      onChange([...tags, tag]);
+    if (tag && !selected.has(normalizeTag(tag))) onChange([...tags, tag]);
     setText("");
   };
   return (
@@ -119,7 +120,7 @@ export function TagEditor({
           placeholder="Add a tag"
           className="h-full min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-muted focus-visible:ring-0 focus-visible:ring-offset-0"
         />
-        {tagText.trim() && (
+        {tagText.trim() && !full && (
           <button
             type="button"
             onClick={() => addTag()}
@@ -146,6 +147,11 @@ export function TagEditor({
             </button>
           ))}
         </div>
+      )}
+      {full && (
+        <p className="text-meta text-fg-muted">
+          An entry can have up to 20 tags. Remove one to add another.
+        </p>
       )}
       {offered.length > 0 && (
         <div className="grid gap-2">

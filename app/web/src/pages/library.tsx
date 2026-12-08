@@ -517,6 +517,15 @@ export function LibraryPage() {
                           item={item}
                           display={display}
                           actions={actionsFor(item, 0, 0).slice(1)}
+                          // Not draggable, but a title dropped on one lands at the top of the section.
+                          drag={{
+                            itemProps: sortable.itemProps({
+                              group: status,
+                              id: `also-${item._id}`,
+                              index: 0,
+                            }),
+                            dragProps: {},
+                          }}
                         />
                       ))}
                       {data.map((item, index) => {

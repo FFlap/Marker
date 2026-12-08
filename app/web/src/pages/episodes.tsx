@@ -71,6 +71,8 @@ export function EpisodesPage() {
     open: boolean;
   }>();
   const undoBatch = useRef<HubEpisode[]>([]);
+  // Undo writes through this page, so its toast leaves with the page.
+  useEffect(() => () => toast.hide("episode-undo"), [toast]);
 
   useEffect(() => {
     let active = true;

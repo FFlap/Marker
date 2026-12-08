@@ -76,6 +76,7 @@ export function EntryDialog({
     setShownOpen(open);
     if (open) {
       setDraft(draftOf(item));
+      setTagPrefix("");
       setError("");
     }
   }

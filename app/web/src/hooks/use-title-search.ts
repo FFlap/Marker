@@ -2,12 +2,14 @@ import { transitionAsync, type AsyncState } from "@marker/shared/lifecycle";
 import { runClientEffect } from "@marker/shared/clientOperations";
 import { Effect } from "effect";
 import { searchTitles } from "@marker/shared/clientEffects";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAction } from "convex/react";
 import { api } from "@marker/shared/api";
 import { TITLE_SEARCH_MAX_LENGTH, type SearchResult } from "@/lib/catalog";
 
 type SearchState = {
+  /** Which search these results belong to; each first page starts a new one. */
+  search: number;
   /** The category and query these results are for. */
   key: string;
   request: AsyncState<SearchResult[]>;
@@ -41,7 +43,9 @@ export function useTitleSearch(
   const key = `${type ?? "all"}:${activeQuery}`;
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((current) => current + 1), []);
+  const searches = useRef(0);
   const [state, setState] = useState<SearchState>({
+    search: 0,
     key: "",
     request: { state: "idle" },
     page: 1,
@@ -54,7 +58,9 @@ export function useTitleSearch(
     if (!activeQuery) return undefined;
     const controller = new AbortController();
     const searchKey = `${type ?? "all"}:${activeQuery}`;
+    const search = ++searches.current;
     setState({
+      search,
       key: searchKey,
       request: { state: "pending", version: attempt },
       page: 1,
@@ -111,6 +117,8 @@ export function useTitleSearch(
     )
       return;
     const next = state.page + 1;
+    // A page for an older search (even of the same query) must not touch a newer one.
+    const search = state.search;
     setState((current) => ({
       ...current,
       loadingMore: true,
@@ -125,7 +133,7 @@ export function useTitleSearch(
             setState((current) => {
               // A newer search, or this page already added: nothing to do.
               if (
-                current.key !== key ||
+                current.search !== search ||
                 current.page !== next - 1 ||
                 current.request.state !== "succeeded"
               )
@@ -147,7 +155,7 @@ export function useTitleSearch(
             }),
           onFailure: () =>
             setState((current) =>
-              current.key === key
+              current.search === search
                 ? { ...current, loadingMore: false, loadMoreFailed: true }
                 : current,
             ),

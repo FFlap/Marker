@@ -16,8 +16,11 @@ type Toast = ToastOptions & { id: number; message: string; leaving: boolean };
 
 const ToastContext = React.createContext<{
   show: (message: string, options?: ToastOptions) => void;
+  /** Dismisses the toast with this key, such as an action whose page has gone. */
+  hide: (key: string) => void;
 }>({
   show: () => undefined,
+  hide: () => undefined,
 });
 
 const VISIBLE_MS = 2600;
@@ -28,6 +31,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = React.useState<Toast[]>([]);
   const nextId = React.useRef(0);
   const timers = React.useRef(new Map<number, number[]>());
+  const keyed = React.useRef(new Map<string, number>());
 
   const dismiss = React.useCallback((id: number) => {
     setToasts((current) =>
@@ -47,6 +51,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const show = React.useCallback(
     (message: string, options: ToastOptions = {}) => {
       const id = ++nextId.current;
+      if (options.key) keyed.current.set(options.key, id);
       setToasts((current) => {
         const replaced = options.key
           ? current.filter((toast) => toast.key === options.key)
@@ -69,7 +74,17 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
     },
     [dismiss],
   );
-  const value = React.useMemo(() => ({ show }), [show]);
+  const hide = React.useCallback(
+    (key: string) => {
+      const id = keyed.current.get(key);
+      if (id === undefined) return;
+      keyed.current.delete(key);
+      timers.current.get(id)?.forEach((timer) => window.clearTimeout(timer));
+      dismiss(id);
+    },
+    [dismiss],
+  );
+  const value = React.useMemo(() => ({ show, hide }), [show, hide]);
   return (
     <ToastContext.Provider value={value}>
       {children}

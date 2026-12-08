@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import * as SliderPrimitive from "@radix-ui/react-slider";
 import { cn } from "@/lib/utils";
 
@@ -22,10 +22,12 @@ export function StepSlider({
   className?: string;
 }) {
   // The stop being dragged to. Radix commits on release only once its own value has moved, so
-  // the thumb follows this instead of the saved index.
+  // the thumb follows this during a pointer drag. Keys commit straight away and don't use it.
   const [dragged, setDragged] = useState<number>();
+  const pointerDown = useRef(false);
   const shown = dragged ?? index;
   const settle = () => {
+    pointerDown.current = false;
     setDragged(undefined);
     onPreview?.(undefined);
   };
@@ -37,7 +39,11 @@ export function StepSlider({
         step={1}
         value={[shown]}
         aria-label={label}
+        onPointerDown={() => {
+          pointerDown.current = true;
+        }}
         onValueChange={([next]) => {
+          if (!pointerDown.current) return;
           setDragged(next);
           onPreview?.(next);
         }}
@@ -47,6 +53,7 @@ export function StepSlider({
         }}
         // A drag that ends where it started commits nothing, so release always settles.
         onPointerUp={settle}
+        onPointerCancel={settle}
         className="relative flex h-control-md touch-none select-none items-center"
       >
         <SliderPrimitive.Track className="relative h-4 flex-1 overflow-hidden rounded-full border border-line-strong bg-surface">
