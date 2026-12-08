@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   cast: [] as { name: string; character: string; profilePath?: string; characterImageUrl?: string }[],
   genres: [] as string[],
   loadMore: vi.fn<(count: number) => void>(),
+  settings: {} as Record<string, unknown>,
 }));
 vi.mock("@tanstack/react-router", async () => {
   const mock = await import("./router-mock");
@@ -54,7 +55,7 @@ vi.mock("convex/react", async () => {
       if (name === "resolvedMetadata/reads:getTitleView") return { title };
       if (name === "library/items:getOwnedItemByTmdb") return null;
       if (name === "library/items:listTagSuggestions") return [];
-      if (name === "settings:getSettings") return {};
+      if (name === "settings:getSettings") return mocks.settings;
       if (name.endsWith("RequestState")) return mocks.request;
       if (name === "library/episodes:listEpisodes") return [];
       if (name === "library/episodes:listEpisodeProgress") return mocks.progress;
@@ -84,6 +85,7 @@ beforeEach(() => {
   mocks.itemId = "owned-item";
   mocks.itemRemoved = false;
   mocks.itemStatus = "watching";
+  mocks.settings = {};
   mocks.navigate.mockReset().mockResolvedValue(undefined);
   mocks.tmdbId = 1;
   mocks.touch.mockReset().mockResolvedValue(undefined);
@@ -278,4 +280,25 @@ it("doesn't mark newly aired episodes when an already watched show's entry is ed
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(mocks.mutation).toHaveBeenCalledWith(expect.objectContaining({ status: "watched", tags: [] })));
   expect(mocks.mutation).not.toHaveBeenCalledWith(expect.objectContaining({ activityDate: expect.any(String) }));
+});
+
+it("doesn't move a show to Watched again when keeping it in Watching fails", async () => {
+  // Airing shows leave Watching by default, so the dialog offers keeping it there.
+  mocks.settings = { airingInWatching: false };
+  render(withToasts(<ItemDetailPage />));
+  fireEvent.click(screen.getByRole("button", { name: "Edit entry" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Watched" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Also in Watching" }));
+  mocks.mutation
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error("Unavailable"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Marked watched, but keeping it in Watching didn’t save. Try again.")).toBeInTheDocument();
+  // The page's item still says Watching, as if its query hasn't caught up: the retry saves
+  // the fields as a Watched show's and doesn't move it again.
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mocks.mutation).toHaveBeenLastCalledWith(expect.objectContaining({ status: "watched", alsoWatching: true })));
+  const moves = mocks.mutation.mock.calls.filter((call) => JSON.stringify(call).includes("activityDate"));
+  expect(moves).toHaveLength(1);
 });

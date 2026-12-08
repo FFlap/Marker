@@ -69,6 +69,9 @@ export function EntryDialog({
   const [removeOpen, setRemoveOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState("");
+  // Set once this opening has moved the show to Watched, so a retry after a later step fails
+  // never repeats the move, even before the page's item catches up.
+  const [movedToWatched, setMovedToWatched] = useState(false);
   // The page opens this dialog by itself, so every opening starts from the saved entry,
   // never from an edit that was dismissed.
   const [shownOpen, setShownOpen] = useState(open);
@@ -78,6 +81,7 @@ export function EntryDialog({
       setDraft(draftOf(item));
       setTagPrefix("");
       setError("");
+      setMovedToWatched(false);
     }
   }
 
@@ -90,10 +94,11 @@ export function EntryDialog({
     const becameWatchedShow =
       item.mediaType === "tv" &&
       draft.status === "watched" &&
-      item.status !== "watched";
+      item.status !== "watched" &&
+      !movedToWatched;
     // The fields save first, so a rejected edit never leaves the show half moved; marking
-    // the episodes watched comes after, and is safe to retry with the same fields.
-    let fieldsSaved = false;
+    // the episodes watched comes after. Each step that succeeds is skipped on a retry.
+    let step: "fields" | "move" | "alsoWatching" = "fields";
     await runOperation.write(
       Effect.gen(function* () {
         yield* saveLibrary(() =>
@@ -112,7 +117,7 @@ export function EntryDialog({
             tags: draft.tags,
           }),
         );
-        fieldsSaved = true;
+        step = "move";
         if (becameWatchedShow) {
           yield* saveLibrary(() =>
             moveItemToWatched({
@@ -120,6 +125,8 @@ export function EntryDialog({
               activityDate: localDateKey(),
             }),
           );
+          setMovedToWatched(true);
+          step = "alsoWatching";
           // "Also in Watching" only applies once the show is Watched.
           if (draft.alsoWatching)
             yield* saveLibrary(() =>
@@ -134,9 +141,11 @@ export function EntryDialog({
         },
         failure: () =>
           setError(
-            fieldsSaved
-              ? "Your changes saved, but marking it watched didn’t. Try again."
-              : "Couldn’t save your changes. Try again.",
+            step === "fields"
+              ? "Couldn’t save your changes. Try again."
+              : step === "move"
+                ? "Your changes saved, but marking it watched didn’t. Try again."
+                : "Marked watched, but keeping it in Watching didn’t save. Try again.",
           ),
         settled: () => setSaving(false),
       },
