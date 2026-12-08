@@ -53,7 +53,7 @@ const DrawerMotionContext = React.createContext<DrawerMotionContextValue | null>
 
 /**
  * A list with its own scroll view inside a sheet reports its offset here, so dragging down
- * scrolls that list back up instead of closing the sheet (see `useDrawerInnerScroll`).
+ * scrolls that list back up instead of closing the sheet (see `DrawerScrollView`).
  */
 const DrawerInnerScrollContext = React.createContext<SharedValue<number> | null>(null);
 
