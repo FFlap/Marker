@@ -25,7 +25,7 @@ import {
 } from '@marker/shared/watchActivityStats';
 import type { LibraryItem } from '@/types';
 
-export type ProfileStatsValue = {
+type ProfileStatsValue = {
   totalWatchMinutes: number;
   episodesWatched: number;
   moviesWatched: number;
@@ -57,7 +57,7 @@ const plural = (count: number, word: string) =>
   `${count.toLocaleString()} ${word}${count === 1 ? '' : 's'}`;
 
 /** "45m", "5h 12m" or "4d 5h". */
-export function formatWatchTime(minutes: number) {
+function formatWatchTime(minutes: number) {
   const days = Math.floor(minutes / 1440);
   const hours = Math.floor((minutes % 1440) / 60);
   const rest = Math.round(minutes % 60);
@@ -73,7 +73,7 @@ function shortDate(date: string, today: string) {
   return date.slice(0, 4) === today.slice(0, 4) ? full.replace(/, \d{4}$/, '') : full;
 }
 
-const oneDecimal = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
+const oneDecimal = (value: number) => value.toFixed(1).replace(/\.0$/, '');
 
 function Bar({
   value,
@@ -175,7 +175,7 @@ function ActivityChart({
           );
           select(index === selected ? undefined : index);
         }}
-        style={[s.bars, buckets.length > 14 && s.barsDense]}
+        style={[s.bars, dense && s.barsDense]}
       >
         {buckets.map((bucket, index) => (
           <Bar
@@ -270,12 +270,9 @@ function Card({
 
 function HorizontalBars({
   rows,
-  // One label column for every bar card, so stacked charts start their bars on one line.
-  labelWidth = BAR_LABEL_WIDTH,
   total,
 }: {
-  rows: { label: string; value: number; display?: string }[];
-  labelWidth?: number;
+  rows: { label: string; value: number }[];
   /** Bars measure against this (such as the title count) instead of the largest row. */
   total?: number;
 }) {
@@ -288,10 +285,8 @@ function HorizontalBars({
           key={row.label}
           label={row.label}
           value={row.value}
-          display={row.display ?? row.value.toLocaleString()}
           max={max}
           strong={peak > 0 && row.value === peak}
-          labelWidth={labelWidth}
         />
       ))}
     </View>
@@ -301,24 +296,21 @@ function HorizontalBars({
 function HorizontalBar({
   label,
   value,
-  display,
   max,
   strong,
-  labelWidth,
 }: {
   label: string;
   value: number;
-  display: string;
   max: number;
   /** The largest row is drawn in white. */
   strong: boolean;
-  labelWidth: number;
 }) {
+  const display = value.toLocaleString();
   const fraction = max ? value / max : 0;
   const width = `${Math.max(value ? 3 : 0, fraction * 100)}%` as const;
   return (
     <View accessible accessibilityLabel={`${label}, ${display}`} style={s.hbarRow}>
-      <Text numberOfLines={2} style={[s.hbarLabel, { width: labelWidth }]}>
+      <Text numberOfLines={2} style={s.hbarLabel}>
         {label}
       </Text>
       <View style={s.hbarTrack}>
@@ -368,7 +360,7 @@ function Segments({ parts }: { parts: SegmentPart[] }) {
   );
 }
 
-const SHADES = [colors.text, '#A9A9B1', '#6C6C74', '#3F3F46'];
+const SHADES = [colors.text, '#A9A9B1', '#6C6C74'];
 const RATING_ROWS = [
   { label: '5★', index: 4 },
   { label: '4–4½★', index: 3 },
@@ -401,11 +393,7 @@ export function ProfileMetrics({
 
   return (
     <View style={s.metrics}>
-      <Segmented
-        options={STATS_PERIODS}
-        value={period}
-        onChange={(value) => setPeriod(value as StatsPeriod)}
-      />
+      <Segmented options={STATS_PERIODS} value={period} onChange={setPeriod} />
 
       <Card>
         <Text style={s.kicker}>Episodes watched · {periodWord[period]}</Text>
@@ -447,14 +435,14 @@ export function ProfileMetrics({
         />
         <StatTile
           label="Daily average"
-          value={oneDecimal(Number(activity.perDay.toFixed(1)))}
+          value={oneDecimal(activity.perDay)}
           detail="episodes a day"
         />
         {/* With a single active day this repeats Best day, so it waits for a second. */}
         {activity.activeDays > 1 && (
           <StatTile
             label="Per active day"
-            value={oneDecimal(Number(activity.perActiveDay.toFixed(1)))}
+            value={oneDecimal(activity.perActiveDay)}
             detail="on days you watched"
           />
         )}
@@ -575,8 +563,8 @@ export function ProfileCollection({
   /** The owner's library: Top tags then count titles, like the Tags page, and open them. */
   items?: LibraryItem[];
 }) {
-  const ownTags = useMemo(() => (items ? titleTagCounts(items) : undefined), [items]);
-  const tags = ownTags ?? stats.topTags.map((tag) => ({ tag: tag.tag, count: undefined }));
+  const ownTags = useMemo(() => (items ? topTitleTags(items) : undefined), [items]);
+  const tags = ownTags ?? stats.topTags.map((entry) => entry.tag);
   return (
     <View style={s.sections}>
       <ProfileFavorites favorites={stats.favorites} interactive={interactive} />
@@ -584,7 +572,7 @@ export function ProfileCollection({
         <View style={s.sectionBlock}>
           <SectionHeading title="Top tags" />
           <TagList
-            tags={tags.map((tag) => tag.tag)}
+            tags={tags}
             onPress={
               ownTags
                 ? (tag) => router.push({ pathname: '/tags/[tag]', params: { tag } })
@@ -597,8 +585,8 @@ export function ProfileCollection({
   );
 }
 
-/** Tags by how many titles carry them, the same count the Tags page shows. */
-function titleTagCounts(items: readonly LibraryItem[]) {
+/** The tags most titles carry, counted as the Tags page counts them. */
+function topTitleTags(items: readonly LibraryItem[]) {
   const counts = new Map<string, { tag: string; count: number }>();
   for (const item of items)
     for (const tag of new Set((item.tags ?? []).map((entry) => entry.trim()).filter(Boolean))) {
@@ -608,7 +596,8 @@ function titleTagCounts(items: readonly LibraryItem[]) {
     }
   return [...counts.values()]
     .sort((left, right) => right.count - left.count || left.tag.localeCompare(right.tag))
-    .slice(0, 8);
+    .slice(0, 8)
+    .map((entry) => entry.tag);
 }
 
 const AXIS_LABEL_WIDTH = 56;
@@ -689,7 +678,14 @@ const s = createAppStyles(
     // The card's own gap spaces the note like everything else in it.
     cardNote: { ...typeRamp.meta },
     hbarRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    hbarLabel: { color: colors.secondary, fontSize: 12, lineHeight: 15, fontWeight: '500' },
+    // One label column for every bar card, so stacked charts start their bars on one line.
+    hbarLabel: {
+      width: BAR_LABEL_WIDTH,
+      color: colors.secondary,
+      fontSize: 12,
+      lineHeight: 15,
+      fontWeight: '500',
+    },
     hbarTrack: {
       flex: 1,
       height: 10,

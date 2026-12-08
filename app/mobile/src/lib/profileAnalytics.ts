@@ -3,6 +3,7 @@ import {
   activityDayNumber,
   type WatchActivityDay,
 } from '@marker/shared/watchActivityStats';
+import { displayGenres } from './text';
 
 export type StatsPeriod = 'week' | 'month' | 'year';
 
@@ -137,21 +138,9 @@ type AnalyticsItem = {
   isAnime: boolean;
   rating?: number;
   genres?: string[];
-  timesWatched: number;
 };
 
 const HIDDEN_GENRES = new Set(['anime', 'animation']);
-
-/** TMDB pairs TV genres ("Action & Adventure"); count each half once per title. */
-function itemGenres(genres: readonly string[] = []) {
-  const names = new Set<string>();
-  for (const genre of genres)
-    for (const part of genre.split(/\s*&\s*/)) {
-      const name = part.trim();
-      if (name && !HIDDEN_GENRES.has(name.toLocaleLowerCase())) names.add(name);
-    }
-  return names;
-}
 
 /** Library composition for the owner's own profile. */
 export function analyzeLibrary(items: readonly AnalyticsItem[]) {
@@ -160,20 +149,20 @@ export function analyzeLibrary(items: readonly AnalyticsItem[]) {
   // Index 0 holds ½–1½★, then 2–2½★, 3–3½★, 4–4½★ and 5★.
   const ratings = [0, 0, 0, 0, 0];
   const genres = new Map<string, number>();
-  let rewatches = 0;
   for (const item of items) {
     status[item.status] += 1;
     kinds[item.isAnime ? 'anime' : item.mediaType] += 1;
     if (item.rating !== undefined && item.rating > 0)
       ratings[Math.min(4, Math.max(0, Math.floor(item.rating) - 1))]! += 1;
-    if (item.status === 'watched') rewatches += Math.max(0, item.timesWatched - 1);
-    for (const genre of itemGenres(item.genres)) genres.set(genre, (genres.get(genre) ?? 0) + 1);
+    // Each genre counts once per title; Anime and Animation have their own chart.
+    for (const genre of displayGenres(item.genres))
+      if (!HIDDEN_GENRES.has(genre.toLocaleLowerCase()))
+        genres.set(genre, (genres.get(genre) ?? 0) + 1);
   }
   return {
     status,
     kinds,
     ratings,
-    rewatches,
     genres: [...genres.entries()]
       .sort((left, right) => right[1] - left[1] || left[0].localeCompare(right[0]))
       .slice(0, 5)

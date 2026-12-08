@@ -51,42 +51,38 @@ describe('analyzeLibrary', () => {
         status: 'watched',
         mediaType: 'tv',
         isAnime: false,
-        timesWatched: 1,
         genres: ['Action & Adventure', 'Action', 'Sci-Fi & Fantasy'],
       },
       {
         status: 'watched',
         mediaType: 'movie',
         isAnime: false,
-        timesWatched: 1,
-        genres: ['Action'],
+        genres: ['Action', 'Science Fiction'],
       },
     ]);
     expect(library.genres).toEqual([
       { genre: 'Action', count: 2 },
+      { genre: 'Sci-Fi', count: 2 },
       { genre: 'Adventure', count: 1 },
       { genre: 'Fantasy', count: 1 },
-      { genre: 'Sci-Fi', count: 1 },
     ]);
   });
 
-  it('counts statuses, kinds, ratings, rewatches and genres', () => {
+  it('counts statuses, kinds, ratings and genres', () => {
     const library = analyzeLibrary([
       {
         status: 'watched',
         mediaType: 'tv',
         isAnime: true,
         rating: 4.5,
-        timesWatched: 3,
         genres: ['Anime', 'Action', 'Comedy'],
       },
-      { status: 'watching', mediaType: 'tv', isAnime: false, timesWatched: 0, genres: ['Action'] },
-      { status: 'watchlist', mediaType: 'movie', isAnime: false, rating: 1, timesWatched: 0 },
+      { status: 'watching', mediaType: 'tv', isAnime: false, genres: ['Action'] },
+      { status: 'watchlist', mediaType: 'movie', isAnime: false, rating: 1 },
     ]);
     expect(library.status).toEqual({ watched: 1, watching: 1, watchlist: 1, dropped: 0 });
     expect(library.kinds).toEqual({ anime: 1, tv: 1, movie: 1 });
     expect(library.ratings).toEqual([1, 0, 0, 1, 0]);
-    expect(library.rewatches).toBe(2);
     expect(library.genres).toEqual([
       { genre: 'Action', count: 2 },
       { genre: 'Comedy', count: 1 },
