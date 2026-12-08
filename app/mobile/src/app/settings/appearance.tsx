@@ -191,57 +191,57 @@ export default function AppearanceSettings() {
             </View>
           </>
         ) : (
-          <View style={s.group}>
-            <Text style={s.label}>Posters per row</Text>
-            {/* Each stop is labelled with its number; the current one is white. */}
-            <View style={s.slider}>
-              <StepSlider
-                stopLabels={GRID_COLUMNS.map(String)}
-                steps={GRID_COLUMNS.length}
-                index={Math.max(0, gridIndex)}
-                accessibilityLabel="Posters per row"
-                valueLabel={`${gridColumns} posters`}
-                onPreview={(index) =>
-                  setPreview((value) => ({
-                    ...value,
-                    grid: index === undefined ? undefined : GRID_COLUMNS[index],
-                  }))
-                }
-                onChange={(index) => void update('gridColumns', GRID_COLUMNS[index]!)}
-              />
+          <>
+            <View style={s.group}>
+              <Text style={s.label}>Posters per row</Text>
+              {/* Each stop is labelled with its number; the current one is white. */}
+              <View style={s.slider}>
+                <StepSlider
+                  stopLabels={GRID_COLUMNS.map(String)}
+                  steps={GRID_COLUMNS.length}
+                  index={Math.max(0, gridIndex)}
+                  accessibilityLabel="Posters per row"
+                  valueLabel={`${gridColumns} posters`}
+                  onPreview={(index) =>
+                    setPreview((value) => ({
+                      ...value,
+                      grid: index === undefined ? undefined : GRID_COLUMNS[index],
+                    }))
+                  }
+                  onChange={(index) => void update('gridColumns', GRID_COLUMNS[index]!)}
+                />
+              </View>
+              <Text style={s.hint}>You can also pinch the library to change this.</Text>
             </View>
-            <Text style={s.hint}>You can also pinch the library to change this.</Text>
-          </View>
-        )}
-        {current.defaultView === 'posters' && (
-          <View style={s.group}>
-            <Text style={s.label}>Labels</Text>
-            <View accessibilityRole="radiogroup" style={s.options}>
-              {POSTER_LABELS.map((option) => {
-                const selected = current.posterLabels === option.value;
-                return (
-                  <NativePressable
-                    key={option.value}
-                    accessibilityRole="radio"
-                    accessibilityLabel={option.label}
-                    accessibilityState={{
-                      checked: selected,
-                      disabled: pending.has('posterLabels'),
-                    }}
-                    disabled={pending.has('posterLabels')}
-                    onPress={() => void update('posterLabels', option.value)}
-                    style={s.option}
-                    pressedStyle={s.optionPressed}
-                  >
-                    <Text style={[s.optionLabel, selected && s.optionLabelSelected]}>
-                      {option.label}
-                    </Text>
-                    <Radio selected={selected} />
-                  </NativePressable>
-                );
-              })}
+            <View style={s.group}>
+              <Text style={s.label}>Labels</Text>
+              <View accessibilityRole="radiogroup" style={s.options}>
+                {POSTER_LABELS.map((option) => {
+                  const selected = current.posterLabels === option.value;
+                  return (
+                    <NativePressable
+                      key={option.value}
+                      accessibilityRole="radio"
+                      accessibilityLabel={option.label}
+                      accessibilityState={{
+                        checked: selected,
+                        disabled: pending.has('posterLabels'),
+                      }}
+                      disabled={pending.has('posterLabels')}
+                      onPress={() => void update('posterLabels', option.value)}
+                      style={s.option}
+                      pressedStyle={s.optionPressed}
+                    >
+                      <Text style={[s.optionLabel, selected && s.optionLabelSelected]}>
+                        {option.label}
+                      </Text>
+                      <Radio selected={selected} />
+                    </NativePressable>
+                  );
+                })}
+              </View>
             </View>
-          </View>
+          </>
         )}
       </ScrollView>
     </ScreenView>
