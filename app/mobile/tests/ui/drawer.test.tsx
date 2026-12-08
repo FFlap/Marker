@@ -103,6 +103,33 @@ it('dismisses through the native overlay after the exit animation', async () => 
   }
 });
 
+it('unmounts once the parent follows a close the sheet already animated', async () => {
+  jest.useFakeTimers();
+  function Controlled() {
+    const [open, setOpen] = React.useState(true);
+    return (
+      <>
+        <Drawer open={open} onOpenChange={setOpen}>
+          <DrawerContent>
+            <DrawerHeader>
+              <DrawerTitle>Example drawer</DrawerTitle>
+            </DrawerHeader>
+          </DrawerContent>
+        </Drawer>
+        <PortalHost />
+      </>
+    );
+  }
+  try {
+    const view = await render(<Controlled />);
+    await fireEvent.press(view.getByTestId('backdrop'));
+    await act(() => jest.advanceTimersByTime(200));
+    expect(view.queryByText('Example drawer', { includeHiddenElements: true })).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 // Keep callbacks and detector placement observable without running a native UI thread.
 jest.mock('react-native-gesture-handler', () => {
   const React = require('react');

@@ -110,11 +110,14 @@ function Drawer({
   const effectiveRequestedOpen = isControlled ? Boolean(openProp) : uncontrolledOpen;
   const previousOpen = React.useRef(false);
   // When a parent closes a controlled drawer directly, keep it mounted for the exit animation.
+  // A close the sheet already animated (swipe, backdrop, Close) needs no second one.
   const [lingering, setLingering] = React.useState(false);
+  const [exited, setExited] = React.useState(false);
   const [lastRequestedOpen, setLastRequestedOpen] = React.useState(effectiveRequestedOpen);
   if (lastRequestedOpen !== effectiveRequestedOpen) {
     setLastRequestedOpen(effectiveRequestedOpen);
-    setLingering(!effectiveRequestedOpen && isControlled && presence.state !== 'closing');
+    setLingering(!effectiveRequestedOpen && isControlled && !exited);
+    setExited(false);
   }
 
   const clearCloseTimer = React.useCallback(() => {
@@ -147,6 +150,7 @@ function Drawer({
   function handleOpenChange(nextOpen: boolean) {
     if (nextOpen) {
       clearCloseTimer();
+      setExited(false);
       setPresence((current) => transitionPresence(current, 'open'));
       if (!isControlled) setUncontrolledOpen(true);
       onOpenChange?.(true);
@@ -169,6 +173,7 @@ function Drawer({
     );
     closeTimer.current = setTimeout(() => {
       closeTimer.current = null;
+      setExited(true);
       if (!isControlled) setUncontrolledOpen(false);
       onOpenChange?.(false);
       setPresence((current) => transitionPresence(current, 'closed'));
