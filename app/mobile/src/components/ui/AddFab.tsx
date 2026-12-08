@@ -6,7 +6,7 @@ import { colors } from '@/constants/colors';
 import { radius } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
 
-export const ADD_FAB_SIZE = 56;
+const ADD_FAB_SIZE = 56;
 
 /** The round white "+" in the bottom-right corner of a screen. */
 export function AddFab({

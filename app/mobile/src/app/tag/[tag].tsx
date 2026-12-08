@@ -228,5 +228,5 @@ const s = createAppStyles(
     },
     pressed: { opacity: 0.72 },
   },
-  ['search', 'summary', 'cardTitle'] as const,
+  ['summary', 'cardTitle'] as const,
 );
