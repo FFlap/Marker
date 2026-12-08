@@ -118,12 +118,12 @@ function LibraryLoadingScreen({ controls }: { controls: LibraryFilterControls })
   );
 }
 
+/** The library itself, shown once the account's library is ready. */
 function Library({ controls }: { controls: LibraryFilterControls }) {
-  const { libraryReady } = useAccountLoading();
-  const itemQuery = useQuery(api.library.items.listItems, libraryReady ? {} : 'skip');
+  const itemQuery = useQuery(api.library.items.listItems);
   const items = itemQuery ?? EMPTY_ITEMS;
-  const settings = useQuery(api.settings.getSettings, libraryReady ? {} : 'skip');
-  useWatchingRefresh({ enabled: libraryReady });
+  const settings = useQuery(api.settings.getSettings);
+  useWatchingRefresh({ enabled: true });
   const titleLines = useTitleLines();
   const setSettings = useMutation(api.settings.setSettings);
   const toast = useToast();
@@ -260,7 +260,6 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
     targetStatus: nativeTargetStatus,
     updateTarget: updateNativeDragTarget,
   } = reordering.drag;
-  const drop = (data: LibraryItem[], _from: number, to: number) => saveOrder(data, to);
   const updateToolbarFromScroll = useCallback(
     (event: NativeSyntheticEvent<NativeScrollEvent>) => {
       const y = Math.max(0, event.nativeEvent.contentOffset.y);
@@ -409,21 +408,15 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
                       },
                     }));
                   }}
-                  style={[
-                    s.section,
-                    nativeDrag &&
-                      nativeTargetStatus === status &&
-                      nativeDrag.status !== status &&
-                      s.categoryDropActive,
-                  ]}
+                  style={[s.section, dropTarget && s.categoryDropActive]}
                 >
                   <SectionHeading
                     title={label}
-                    count={data.length + alsoWatching.length}
+                    count={sectionCards.length}
                     style={s.sectionHead}
                     large={view === 'list' && listTextSize === 'large'}
                   />
-                  {!data.length && !alsoWatching.length && !dropTarget ? (
+                  {!sectionCards.length && !dropTarget ? (
                     nativeDrag ? (
                       <View style={s.emptySection}>
                         <Text style={s.emptySectionText}>Drop here</Text>
@@ -441,7 +434,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
                         insertion.targets.current[status] = target;
                       }}
                       externalPlaceholder={
-                        nativeDrag && nativeTargetStatus === status && nativeDrag.status !== status
+                        dropTarget
                           ? {
                               index: insertion.index ?? 0,
                               height: nativeDragPreviewLayout?.height ?? rowHeight,
@@ -542,7 +535,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
                               const next = [...data];
                               const [moved] = next.splice(index, 1);
                               next.splice(to, 0, moved);
-                              void drop(next, index, to);
+                              void saveOrder(next, to);
                             }}
                           />
                         );
@@ -590,7 +583,6 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
               contained={listColumns === 2}
               // Two columns: keep the height it shared with the title beside it.
               pairHeight={listColumns === 2 ? nativeDragPreviewLayout.height : undefined}
-              onMove={() => undefined}
             />
           )}
         </NativePosterDragPreview>
@@ -601,7 +593,6 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
         accessibilityLabel="Add title"
         accessibilityHint="Opens title search"
         bottom={MOBILE_NAV_HEIGHT + 16}
-        disabled={!libraryReady}
         hidden={!motionReduced && toolbarHidden}
         onPress={() => router.push('/add')}
         style={
