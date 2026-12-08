@@ -431,6 +431,7 @@ const s = createAppStyles(
     'cardTitleCompact',
     'cardTitleShrunk',
     'cardTitleShrunkCompact',
+    'cardRank',
     'posterRankText',
     'posterRankTextCompact',
   ] as const,

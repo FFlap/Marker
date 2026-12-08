@@ -453,7 +453,7 @@ const s = createAppStyles(
     },
     loader: { minHeight: 120 },
   },
-  ['title', 'emptyText', 'pickerTitle', 'pickerGroup', 'shelfTitle'] as const,
+  ['title', 'emptyText', 'pickerTitle', 'pickerGroup', 'shelfTitle', 'shelfCount'] as const,
 );
 
 // Two caption lines (at the rendered line height), so every card in a shelf is the same height.
