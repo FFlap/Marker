@@ -4,7 +4,6 @@ import { UnderlineTabs } from '@/components/ui/UnderlineTabs';
 
 export type ProfileTab = 'collection' | 'stats';
 
-// Text-only, like the Episodes tabs.
 const tabs = [
   { value: 'collection', label: 'Collection' },
   { value: 'stats', label: 'Stats' },
@@ -17,7 +16,7 @@ export function ProfileTabs({
 }: {
   value: ProfileTab;
   onChange: (value: ProfileTab) => void;
-  position?: SharedValue<number>;
+  position: SharedValue<number>;
 }) {
   return (
     <View style={{ marginBottom: 24 }}>
