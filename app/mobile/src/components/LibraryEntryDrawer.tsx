@@ -117,13 +117,6 @@ function LibraryEntryDrawerSession({
             : current.timesWatched,
     }));
   };
-  const setTimesWatched = (timesWatched: number) => {
-    updateDraft((current) => ({
-      ...current,
-      timesWatched,
-      ...(timesWatched > 0 && { status: 'watched' }),
-    }));
-  };
 
   return (
     <Drawer
@@ -168,26 +161,27 @@ function LibraryEntryDrawerSession({
               style={s.watchedGroup}
             >
               {mode === 'update' && offerAlsoWatching && (
-                <>
-                  <SwitchRow
-                    label="Also in Watching"
-                    detail="Turn off when you’re caught up"
-                    value={!!draft.alsoWatching}
-                    onChange={(alsoWatching) =>
-                      updateDraft((current) => ({
-                        ...current,
-                        alsoWatching: alsoWatching || undefined,
-                      }))
-                    }
-                  />
-                </>
+                <SwitchRow
+                  label="Also in Watching"
+                  detail="Turn off when you’re caught up"
+                  value={!!draft.alsoWatching}
+                  onChange={(alsoWatching) =>
+                    updateDraft((current) => ({
+                      ...current,
+                      alsoWatching: alsoWatching || undefined,
+                    }))
+                  }
+                />
               )}
               <View style={s.stepperRow}>
                 <Stepper
                   label="Times watched"
                   value={draft.timesWatched}
                   min={1}
-                  onChange={setTimesWatched}
+                  // Only shown for Watched, so a count never changes the status.
+                  onChange={(timesWatched) =>
+                    updateDraft((current) => ({ ...current, timesWatched }))
+                  }
                 />
               </View>
             </Animated.View>
