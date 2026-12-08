@@ -13,17 +13,10 @@ const ACTIVE_REFRESH_MS = 10 * 60 * 1000;
  * foreground, and every few minutes while it stays open, so Watching and Up next pick up a
  * release without opening Episodes. The server debounces repeat calls.
  */
-export function useWatchingRefresh({
-  enabled,
-  onFailure,
-}: {
-  enabled: boolean;
-  onFailure?: () => void;
-}) {
+export function useWatchingRefresh(onFailure?: () => void) {
   const runOperation = useOperation();
   const refreshWatching = useMutation(api.episodeHub.refreshWatching);
   useEffect(() => {
-    if (!enabled) return;
     const refresh = () =>
       void runOperation(
         touchMetadata(() => refreshWatching({})),
@@ -40,5 +33,5 @@ export function useWatchingRefresh({
       subscription.remove();
       clearInterval(timer);
     };
-  }, [enabled, onFailure, refreshWatching, runOperation]);
+  }, [onFailure, refreshWatching, runOperation]);
 }

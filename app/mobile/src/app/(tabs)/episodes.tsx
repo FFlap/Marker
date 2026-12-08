@@ -77,7 +77,7 @@ function Episodes() {
   const setEpisode = useMutation(api.library.episodes.setEpisodeState);
   const toast = useToast();
   const refreshFailed = useCallback(() => toast.show('Couldn’t refresh your episodes'), [toast]);
-  useWatchingRefresh({ enabled: true, onFailure: refreshFailed });
+  useWatchingRefresh(refreshFailed);
   const [tab, setTab] = useState<EpisodeTab>('watching');
   const tabScroll = useTabScrollMemory(tab, { topInset: CONTENT_TOP });
   const pagerPosition = useSharedValue(0);

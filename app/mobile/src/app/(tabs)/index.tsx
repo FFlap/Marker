@@ -123,7 +123,7 @@ function Library({ controls }: { controls: LibraryFilterControls }) {
   const itemQuery = useQuery(api.library.items.listItems);
   const items = itemQuery ?? EMPTY_ITEMS;
   const settings = useQuery(api.settings.getSettings);
-  useWatchingRefresh({ enabled: true });
+  useWatchingRefresh();
   const titleLines = useTitleLines();
   const setSettings = useMutation(api.settings.setSettings);
   const toast = useToast();
