@@ -97,7 +97,8 @@ export function EntryDialog({
       item.status !== "watched" &&
       !movedToWatched;
     // The fields save first, so a rejected edit never leaves the show half moved; marking
-    // the episodes watched comes after. Each step that succeeds is skipped on a retry.
+    // the episodes watched comes after. A retry saves the fields again (the same values, so
+    // that's harmless) and never repeats a move that already succeeded.
     let step: "fields" | "move" | "alsoWatching" = "fields";
     await runOperation.write(
       Effect.gen(function* () {
