@@ -1,15 +1,22 @@
 import EllipsisVertical from 'lucide-react-native/icons/ellipsis-vertical';
 import Globe2 from 'lucide-react-native/icons/earth';
 import LockKeyhole from 'lucide-react-native/icons/lock-keyhole';
+import type { ReactNode } from 'react';
 import { Text, View } from 'react-native';
 import { SecondaryHeader } from '@/components/BackButton';
 import { LibraryFiltersDrawer } from '@/components/LibraryFiltersDrawer';
-import { Drawer, DrawerContent, DrawerHeader, DrawerTrigger } from '@/components/ui/drawer';
-import { IconButton, SearchField } from '@/components/ui/primitives';
+import {
+  Drawer,
+  DrawerContent,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from '@/components/ui/drawer';
+import { NativePressable } from '@/components/ui/NativePressable';
+import { IconButton, Radio, SearchField } from '@/components/ui/primitives';
 import { colors } from '@/constants/colors';
 import type { MediaTypeFilter, StatusFilter } from '@/lib/libraryFilters';
 import { tagDetailStyles as s } from '../screens/TagDetailScreen.styles';
-import { VisibilityOption } from './TagScreenParts';
 
 export function TagHeader({
   filters,
@@ -57,9 +64,7 @@ export function TagHeader({
               </DrawerTrigger>
               <DrawerContent className="max-w-md">
                 <DrawerHeader>
-                  <Text accessibilityRole="header" numberOfLines={1} style={s.sheetTitle}>
-                    {`Who can see ${tag}`}
-                  </Text>
+                  <DrawerTitle numberOfLines={1}>{`Who can see ${tag}`}</DrawerTitle>
                 </DrawerHeader>
                 <View
                   accessibilityRole="radiogroup"
@@ -106,5 +111,41 @@ export function TagHeader({
         />
       </View>
     </>
+  );
+}
+
+function VisibilityOption({
+  label,
+  detail,
+  selected,
+  disabled,
+  icon,
+  onPress,
+}: {
+  label: string;
+  detail: string;
+  selected: boolean;
+  disabled: boolean;
+  icon: ReactNode;
+  onPress: () => void;
+}) {
+  return (
+    <NativePressable
+      accessibilityRole="radio"
+      accessibilityLabel={`${label} tag`}
+      accessibilityState={{ checked: selected, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={s.visibilityOption}
+      pressedStyle={s.pressed}
+    >
+      <View style={s.visibilityIcon}>{icon}</View>
+      <View style={s.visibilityCopy}>
+        {/* Like other single-choice lists: the pick is semibold, the rest regular. */}
+        <Text style={[s.visibilityLabel, !selected && s.visibilityLabelPlain]}>{label}</Text>
+        <Text style={s.visibilityDetail}>{detail}</Text>
+      </View>
+      <Radio selected={selected} />
+    </NativePressable>
   );
 }

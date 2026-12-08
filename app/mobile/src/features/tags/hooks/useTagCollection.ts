@@ -8,7 +8,8 @@ import {
   type StatusFilter,
 } from '@/lib/libraryFilters';
 import type { LibraryItem, Status } from '@/types';
-import type { RankedItem } from '../components/TagScreenParts';
+
+export type RankedItem = LibraryItem & { tagRank?: number };
 
 export function useTagCollection({
   items,

@@ -34,18 +34,15 @@ import { tagDetailStyles as s } from '@/features/tags/screens/TagDetailScreen.st
 import { TagHeader } from '@/features/tags/components/TagHeader';
 import {
   AlsoWatchingCard,
+  LibraryPosterCard,
+  LibraryRow,
   twoColumnPairHeight,
   useTitleLines,
 } from '@/features/library/components/LibraryItemCards';
-import { useTagCollection } from '@/features/tags/hooks/useTagCollection';
+import { LibraryPageSkeleton } from '@/components/PageSkeletons';
+import { useTagCollection, type RankedItem } from '@/features/tags/hooks/useTagCollection';
 import { useTagVisibility } from '@/features/tags/hooks/useTagVisibility';
 import { TAG_HEADER_HEIGHT, type OptimisticTagOrders } from '@/features/tags/tagDragConfig';
-import {
-  TagRow,
-  type RankedItem,
-  TagPoster,
-  TagSkeleton,
-} from '@/features/tags/components/TagScreenParts';
 import { useStartupQuery } from '@/hooks/useStartupQuery';
 
 export default function TagDetailScreen() {
@@ -367,12 +364,7 @@ export default function TagDetailScreen() {
     const dragged = nativeDragRef.current;
     const target = nativeTargetRef.current;
     const index = insertion.indexRef.current;
-    insertion.clear();
-    nativeDragRef.current = undefined;
-    nativeTargetRef.current = undefined;
-    setNativePosterDragActive(false);
-    setNativeDragPreview(undefined);
-    setNativeTargetStatus(undefined);
+    cancelNativePosterDrag();
     if (dragged && !target) return;
     if (dragged && target && target !== status) {
       requestCategoryMove(String(dragged.item._id), target, index);
@@ -482,13 +474,10 @@ export default function TagDetailScreen() {
         scrollEventThrottle={16}
       >
         {library === undefined || (tagKey && ranks === undefined) ? (
-          <TagSkeleton
+          <LibraryPageSkeleton
+            accessibilityLabel="Loading tag"
             // Once the library is in, the tag's title count is known even if ranks aren't.
-            total={
-              library?.filter((item) =>
-                item.tags.some((entry) => entry.trim().toLocaleLowerCase() === tagKey),
-              ).length
-            }
+            total={library ? members.length : undefined}
             list={view === 'list'}
             columns={gridColumns}
             listColumns={listColumns}
@@ -504,19 +493,21 @@ export default function TagDetailScreen() {
             {visibleStatuses.map(([status, label]) => {
               let items = sectionItems(status);
               // While a drop into Watched awaits confirmation, ranks follow the proposed order.
-              const previewing = !!pendingWatchedMove && !statusMovePending && !filtersActive;
-              const ranks = status === 'watched' && !previewing ? savedRanks('watched') : undefined;
+              const preview = !statusMovePending && !filtersActive ? pendingWatchedMove : undefined;
+              const ranks = status === 'watched' && !preview ? savedRanks('watched') : undefined;
               const alsoWatching =
                 status === 'watching' ? sectionItems('watched').filter(alsoWatchingFor) : [];
-              if (pendingWatchedMove && !statusMovePending && !filtersActive) {
-                items = items.filter((item) => item._id !== pendingWatchedMove._id);
+              if (preview) {
+                items = items.filter((item) => item._id !== preview._id);
                 if (status === 'watched')
-                  items.splice(
-                    insertion.pendingIndex.current ?? items.length,
-                    0,
-                    pendingWatchedMove,
-                  );
+                  items.splice(insertion.pendingIndex.current ?? items.length, 0, preview);
               }
+              // A title dragged in from another section is over this one.
+              const dropTarget =
+                !!nativeDragRef.current &&
+                nativeTargetStatus === status &&
+                nativeDragRef.current.status !== status;
+              const sectionCards = [...alsoWatching, ...items];
               return (
                 <View
                   key={status}
@@ -527,27 +518,15 @@ export default function TagDetailScreen() {
                       [status]: { height, top: y + TAG_HEADER_HEIGHT },
                     }));
                   }}
-                  style={[
-                    s.section,
-                    nativeDragRef.current &&
-                      nativeTargetStatus === status &&
-                      nativeDragRef.current.status !== status &&
-                      s.categoryDropActive,
-                  ]}
+                  style={[s.section, dropTarget && s.categoryDropActive]}
                 >
                   <SectionHeading
                     title={label}
-                    count={items.length + alsoWatching.length}
+                    count={sectionCards.length}
                     style={s.sectionHead}
                     large={view === 'list' && listTextSize === 'large'}
                   />
-                  {!items.length &&
-                  !alsoWatching.length &&
-                  !(
-                    nativeDragRef.current &&
-                    nativeTargetStatus === status &&
-                    nativeDragRef.current.status !== status
-                  ) ? (
+                  {!sectionCards.length && !dropTarget ? (
                     nativePosterDragActive ? (
                       <View style={s.emptySection}>
                         <Text style={s.emptySectionText}>Drop here</Text>
@@ -567,9 +546,7 @@ export default function TagDetailScreen() {
                         insertion.targets.current[status] = target;
                       }}
                       externalPlaceholder={
-                        nativeDragRef.current &&
-                        nativeTargetStatus === status &&
-                        nativeDragRef.current.status !== status
+                        dropTarget
                           ? {
                               index: insertion.index ?? 0,
                               height: nativeDragPreview?.layout.height ?? 48,
@@ -590,7 +567,7 @@ export default function TagDetailScreen() {
                             pairHeight={
                               view === 'list' && listColumns === 2
                                 ? twoColumnPairHeight(
-                                    [...alsoWatching, ...items],
+                                    sectionCards,
                                     index,
                                     listCellWidth,
                                     listTextSize,
@@ -627,16 +604,32 @@ export default function TagDetailScreen() {
                       onDragCancel={cancelNativePosterDrag}
                       onDragEnd={({ data, from, to }) => finishNativeDrag(status, data, from, to)}
                       renderItem={({ item, index }) => {
-                        const Card = view === 'posters' ? TagPoster : TagRow;
-                        return (
-                          <Card
+                        // Titles only move between sections here, never within one.
+                        const card = {
+                          item,
+                          rank: ranks?.get(String(item._id)) ?? index + 1,
+                          ranked: status === 'watched',
+                          disabled: filtersActive || statusMovePending,
+                          onCategoryMove: (target: Status) =>
+                            requestCategoryMove(String(item._id), target),
+                        };
+                        return view === 'posters' ? (
+                          <LibraryPosterCard
+                            {...card}
+                            compact={gridColumns === 5}
+                            labels={posterLabels}
+                            disabledHint="Clear filters to reorder this tag"
+                          />
+                        ) : (
+                          <LibraryRow
+                            {...card}
                             textSize={listTextSize}
                             spacing={listSpacing}
                             contained={listColumns === 2}
                             pairHeight={
-                              view === 'list' && listColumns === 2
+                              listColumns === 2
                                 ? twoColumnPairHeight(
-                                    [...alsoWatching, ...items],
+                                    sectionCards,
                                     alsoWatching.length + index,
                                     listCellWidth,
                                     listTextSize,
@@ -647,16 +640,6 @@ export default function TagDetailScreen() {
                                 : undefined
                             }
                             onTitleLines={titleLines.report}
-                            compact={gridColumns === 5}
-                            labels={posterLabels}
-                            item={item}
-                            index={index}
-                            rank={ranks?.get(String(item._id))}
-                            ranked={status === 'watched'}
-                            disabled={filtersActive || statusMovePending}
-                            onCategoryMove={(target) =>
-                              requestCategoryMove(String(item._id), target)
-                            }
                           />
                         );
                       }}
@@ -693,9 +676,9 @@ export default function TagDetailScreen() {
           title={nativeDragPreview.item.title}
         >
           {view === 'list' && (
-            <TagRow
+            <LibraryRow
               item={nativeDragPreview.item}
-              index={(nativeDragPreview.layout.rank ?? 1) - 1}
+              rank={nativeDragPreview.layout.rank ?? 1}
               ranked={nativeDragPreview.status === 'watched'}
               disabled
               textSize={listTextSize}
@@ -703,7 +686,6 @@ export default function TagDetailScreen() {
               contained={listColumns === 2}
               // Two columns: keep the height it shared with the title beside it.
               pairHeight={listColumns === 2 ? nativeDragPreview.layout.height : undefined}
-              onCategoryMove={() => undefined}
             />
           )}
         </NativePosterDragPreview>
