@@ -8,6 +8,7 @@ import {
 import { AppShell } from "@/components/app-shell";
 import { AuthGate } from "@/components/auth-gate";
 import { LoginGate } from "@/components/login-gate";
+import { ToastProvider } from "@/components/ui/toast";
 import { EpisodesPage } from "@/pages/episodes";
 import { ExplorePage } from "@/pages/explore";
 import { ExtensionConnectPage } from "@/pages/extension-connect";
@@ -28,7 +29,14 @@ import { PublicUserTagPage } from "@/pages/public-user-tag";
 import { ProfileEditPage } from "@/pages/profile-edit";
 import { TagAddPage } from "@/pages/tag-add";
 
-const rootRoute = createRootRoute({ component: Outlet });
+// Public pages (a shared profile) show toasts too, so the provider sits above every route.
+const rootRoute = createRootRoute({
+  component: () => (
+    <ToastProvider>
+      <Outlet />
+    </ToastProvider>
+  ),
+});
 const protectedLayout = createRoute({
   getParentRoute: () => rootRoute,
   id: "app",

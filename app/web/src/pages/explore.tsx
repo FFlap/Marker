@@ -86,7 +86,17 @@ export function ExplorePage() {
     loading: mediaLoading,
     error: mediaError,
     retry,
-  } = useTitleSearch(debounced, needsMedia);
+    hasMore: mediaHasMore,
+    loadingMore: mediaLoadingMore,
+    loadMoreFailed: mediaLoadMoreFailed,
+    loadMore: loadMoreMedia,
+  } = useTitleSearch(
+    debounced,
+    needsMedia,
+    // Movies and TV shows search their own category, so "See all" isn't limited to the
+    // titles on the mixed first page.
+    filter === "movie" || filter === "tv" ? filter : undefined,
+  );
   const inLibrary = useMemo(
     () =>
       new Map(
@@ -362,7 +372,24 @@ export function ExplorePage() {
               ))}
             </div>
           ) : (
-            <div className="grid">{mediaRows(visibleMedia)}</div>
+            <div className="grid">
+              {mediaRows(visibleMedia)}
+              {mediaHasMore && (
+                <Button
+                  variant="outline"
+                  size="md"
+                  className="mt-4 justify-self-center"
+                  disabled={mediaLoadingMore}
+                  onClick={loadMoreMedia}
+                >
+                  {mediaLoadingMore
+                    ? "Loading…"
+                    : mediaLoadMoreFailed
+                      ? "Couldn’t load more · Try again"
+                      : "Load more"}
+                </Button>
+              )}
+            </div>
           )}
         </div>
       </Page>

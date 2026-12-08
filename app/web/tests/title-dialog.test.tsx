@@ -22,6 +22,7 @@ vi.mock("convex/react", () => ({
     if (ref === "library.addItemAndMarkWatched")
       return mocks.addItemAndMarkWatched;
     if (ref === "tmdb.searchMulti") return mocks.searchTitles;
+    if (ref === "tmdb.searchCategory") return mocks.searchTitles;
     throw new Error(`Unexpected action: ${ref}`);
   },
   useMutation: (ref: string) => {
@@ -51,7 +52,10 @@ vi.mock("@marker/shared/api", () => ({
       reads: { getTitle: "resolvedMetadata.getTitle" },
       touch: { touchTitle: "resolvedMetadata.touchTitle" },
     },
-    tmdb: { searchMulti: "tmdb.searchMulti" },
+    tmdb: {
+      searchMulti: "tmdb.searchMulti",
+      searchCategory: "tmdb.searchCategory",
+    },
   },
 }));
 

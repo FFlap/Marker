@@ -24,7 +24,6 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/menu";
-import { ToastProvider } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 type Destination = {
@@ -99,6 +98,8 @@ function SidebarLink({
   return (
     <Link
       to={to}
+      // The rail hides the label, so the link carries its name itself.
+      aria-label={label}
       title={collapsed ? label : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
@@ -148,7 +149,8 @@ function Sidebar({
     <aside
       aria-label="Main navigation"
       className={cn(
-        "fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-line bg-bg px-3 pb-4 pt-6 transition-[width] duration-slow ease-out md:flex",
+        // Short windows scroll the sidebar, so Settings and Profile stay reachable.
+        "fixed inset-y-0 left-0 z-30 hidden flex-col overflow-y-auto overscroll-contain border-r border-line bg-bg px-3 pb-4 pt-6 transition-[width] duration-slow ease-out md:flex",
         "w-rail lg:w-sidebar",
         collapsed && "lg:w-rail",
       )}
@@ -220,6 +222,7 @@ function Sidebar({
         <SidebarLink destination={settings} path={path} collapsed={collapsed} />
         <Link
           to="/profile"
+          aria-label="Profile"
           title={collapsed ? "Profile" : undefined}
           aria-current={profileActive ? "page" : undefined}
           className={cn(
@@ -377,29 +380,27 @@ export function AppShell() {
   const onTab = useOnTab();
   const [collapsed, setCollapsed] = useCollapsedSidebar();
   return (
-    <ToastProvider>
-      <div
-        className="min-h-[100dvh]"
-        style={
-          { "--sidebar-width": collapsed ? "76px" : "248px" } as CSSProperties
-        }
+    <div
+      className="min-h-[100dvh]"
+      style={
+        { "--sidebar-width": collapsed ? "76px" : "248px" } as CSSProperties
+      }
+    >
+      <Sidebar
+        requestCount={requests?.length ?? 0}
+        collapsed={collapsed}
+        setCollapsed={setCollapsed}
+      />
+      <main
+        className={cn(
+          "min-h-[100dvh] transition-[padding] duration-slow ease-out md:pl-rail lg:pl-[var(--sidebar-width)]",
+          onTab &&
+            "pb-[calc(theme(spacing.bottom-nav)+env(safe-area-inset-bottom))] md:pb-0",
+        )}
       >
-        <Sidebar
-          requestCount={requests?.length ?? 0}
-          collapsed={collapsed}
-          setCollapsed={setCollapsed}
-        />
-        <main
-          className={cn(
-            "min-h-[100dvh] transition-[padding] duration-slow ease-out md:pl-rail lg:pl-[var(--sidebar-width)]",
-            onTab &&
-              "pb-[calc(theme(spacing.bottom-nav)+env(safe-area-inset-bottom))] md:pb-0",
-          )}
-        >
-          <Outlet />
-        </main>
-        {onTab && <BottomNav />}
-      </div>
-    </ToastProvider>
+        <Outlet />
+      </main>
+      {onTab && <BottomNav />}
+    </div>
   );
 }

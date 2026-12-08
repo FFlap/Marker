@@ -40,7 +40,7 @@ import {
 } from "@/components/ui/menu";
 import { useToast } from "@/components/ui/toast";
 import { WatchedConfirmDialog } from "@/components/watched-confirm-dialog";
-import { localDateKey } from "@/hooks/use-local-today";
+import { localDateKey, useLocalToday } from "@/hooks/use-local-today";
 import { useOperation } from "@/hooks/use-operation";
 import {
   usePointerSortable,
@@ -49,7 +49,11 @@ import {
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSessionLibraryView } from "@/hooks/use-session-library-view";
 import { DEFAULT_DISPLAY, gridColumnsOf } from "@/lib/display-preferences";
-import { filterLibraryItems, type LibraryFilters } from "@/lib/library-filters";
+import {
+  filterLibraryItems,
+  isAlsoWatching,
+  type LibraryFilters,
+} from "@/lib/library-filters";
 import { libraryStatusLabels, libraryStatuses } from "@/lib/library-status";
 import { cn } from "@/lib/utils";
 import type { WebLibraryItem } from "@/types";
@@ -141,6 +145,8 @@ function TagDetail({ tag }: { tag: string }) {
   const library = useQuery(api.library.items.listItems, {});
   const rankQuery = useQuery(api.library.items.listTagRanks, { tag });
   const settings = useQuery(api.settings.getSettings, {});
+  const today = useLocalToday();
+  const automaticAiring = settings?.airingInWatching !== false;
   const setSettings = useMutation(api.settings.setSettings);
   const reorderTagItem = useMutation(api.library.ordering.reorderTagItem);
   const reorderItem = useMutation(api.library.ordering.reorderItem);
@@ -165,7 +171,10 @@ function TagDetail({ tag }: { tag: string }) {
   const [orders, setOrders] = useState<Partial<Record<Status, string[]>>>({});
   const [moving, setMoving] = useState<string>();
   const movePending = useRef(false);
-  const [confirming, setConfirming] = useState<RankedItem>();
+  const [confirming, setConfirming] = useState<{
+    item: RankedItem;
+    index?: number;
+  }>();
 
   const ranked = useMemo<RankedItem[]>(() => {
     const rankById = new Map(
@@ -186,9 +195,15 @@ function TagDetail({ tag }: { tag: string }) {
           left.rank - right.rank,
       );
   }, [library, rankQuery, tag]);
+  /** A watched show that is also listed under Watching, as in Library. */
+  const alsoWatching = (item: RankedItem) =>
+    isAlsoWatching(item, automaticAiring, today);
   const filtered = useMemo(
-    () => filterLibraryItems(ranked, filters, search),
-    [filters, ranked, search],
+    () =>
+      filterLibraryItems(ranked, filters, search, (item) =>
+        isAlsoWatching(item, automaticAiring, today),
+      ),
+    [automaticAiring, filters, ranked, search, today],
   );
   const filtersActive =
     Boolean(search.trim()) ||
@@ -253,14 +268,27 @@ function TagDetail({ tag }: { tag: string }) {
     );
   };
 
-  const moveStatus = async (item: RankedItem, status: Status) => {
+  const moveStatus = async (
+    item: RankedItem,
+    status: Status,
+    targetIndex?: number,
+  ) => {
     if (movePending.current || item.status === status) return false;
     const target = (library ?? [])
       .filter((entry) => entry.status === status && entry._id !== item._id)
       .toSorted((left, right) => left.rank - right.rank);
+    // In Library it joins the end of the new section; in this tag it goes where it was dropped.
+    const tagSection = ordered(status).filter(
+      (entry) => entry._id !== item._id,
+    );
+    const insertion = Math.max(
+      0,
+      Math.min(targetIndex ?? tagSection.length, tagSection.length),
+    );
     movePending.current = true;
     setMoving(String(item._id));
     let saved = false;
+    let placed = true;
     await runOperation.write(
       Effect.gen(function* () {
         const placement = {
@@ -272,12 +300,31 @@ function TagDetail({ tag }: { tag: string }) {
             moveItemToWatched({ ...placement, activityDate: localDateKey() }),
           );
         else yield* saveLibrary(() => reorderItem({ ...placement, status }));
+        placed = yield* saveLibrary(() =>
+          reorderTagItem({
+            tag,
+            itemId: item._id,
+            ...(tagSection[insertion - 1] && {
+              beforeId: tagSection[insertion - 1]._id,
+            }),
+            ...(tagSection[insertion] && {
+              afterId: tagSection[insertion]._id,
+            }),
+          }),
+        ).pipe(
+          Effect.as(true),
+          Effect.catchTag("LibraryError", () => Effect.succeed(false)),
+        );
       }),
       {
         success: () => {
           saved = true;
           setOrders({});
-          toast.show(`Moved to ${libraryStatusLabels[status]}`);
+          toast.show(
+            placed
+              ? `Moved to ${libraryStatusLabels[status]}`
+              : "Moved, but its place in this tag couldn’t be saved",
+          );
         },
         failure: () =>
           toast.show(
@@ -294,10 +341,14 @@ function TagDetail({ tag }: { tag: string }) {
     return saved;
   };
 
-  const requestStatusMove = (item: RankedItem, status: Status) => {
+  const requestStatusMove = (
+    item: RankedItem,
+    status: Status,
+    index?: number,
+  ) => {
     if (status === "watched" && settings?.confirmWatchedMove !== false)
-      setConfirming(item);
-    else void moveStatus(item, status);
+      setConfirming({ item, index });
+    else void moveStatus(item, status, index);
   };
 
   const sortable = usePointerSortable({
@@ -314,7 +365,7 @@ function TagDetail({ tag }: { tag: string }) {
         return;
       }
       const item = ranked.find((entry) => String(entry._id) === source.id);
-      if (item) requestStatusMove(item, to);
+      if (item) requestStatusMove(item, to, target.index);
     },
   });
 
@@ -445,6 +496,12 @@ function TagDetail({ tag }: { tag: string }) {
               .map((status) => {
                 const all = ordered(status);
                 const items = ordered(status, filtered);
+                // As in Library: watched shows also under Watching lead it, in their Watched
+                // order, and can't be dragged here.
+                const also =
+                  status === "watching"
+                    ? ordered("watched", filtered).filter(alsoWatching)
+                    : [];
                 const dropping = sortable.dropGroup === status;
                 return (
                   <section
@@ -454,15 +511,23 @@ function TagDetail({ tag }: { tag: string }) {
                   >
                     <SectionHeading
                       title={libraryStatusLabels[status]}
-                      count={items.length}
+                      count={also.length + items.length}
                       size={
                         view === "list" && display.listTextSize === "large"
                           ? "lg"
                           : "md"
                       }
                     />
-                    {items.length ? (
+                    {also.length || items.length ? (
                       <LibraryGrid display={display}>
+                        {also.map((item) => (
+                          <LibraryCard
+                            key={`also-${item._id}`}
+                            item={item}
+                            display={display}
+                            actions={actionsFor(item, 0, 0).slice(1)}
+                          />
+                        ))}
                         {items.map((item, index) => {
                           const location = {
                             group: status,
@@ -529,13 +594,17 @@ function TagDetail({ tag }: { tag: string }) {
         <Plus strokeWidth={2.2} />
       </Fab>
       <WatchedConfirmDialog
-        item={confirming}
+        item={confirming?.item}
         pending={Boolean(moving)}
         onCancel={() => setConfirming(undefined)}
         onConfirm={(item, { dontAskAgain }) => {
           void (async () => {
             try {
-              const saved = await moveStatus(item, "watched");
+              const saved = await moveStatus(
+                item,
+                "watched",
+                confirming?.index,
+              );
               if (saved && dontAskAgain)
                 await setSettings({ confirmWatchedMove: false }).catch(() =>
                   toast.show("Couldn’t save that preference"),

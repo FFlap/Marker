@@ -69,6 +69,8 @@ export function TagAddPage() {
   const memberCount = (items ?? []).filter(isMember).length;
   const blocker = useBlocker({
     shouldBlockFn: () => changes > 0 && !saving,
+    // Reloading asks only while there are changes to lose.
+    enableBeforeUnload: () => changes > 0 && !saving,
     withResolver: true,
   });
 

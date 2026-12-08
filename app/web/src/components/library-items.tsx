@@ -155,7 +155,8 @@ export function LibraryCard({
         {...drag?.dragProps}
         data-view={display.view}
         className={cn(
-          "group/card min-w-0",
+          // Positions the poster's menu, also on cards that can't be dragged.
+          "group/card relative min-w-0",
           display.view === "list" &&
             "flex items-center rounded-md pr-1 transition-colors duration-fast hover:bg-surface",
           drag && "cursor-default",

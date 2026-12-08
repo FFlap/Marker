@@ -215,6 +215,7 @@ function EpisodeDetail({
         rating={draft.rating}
         timesWatched={watched ? draft.timesWatched : 0}
         tags={draft.tags}
+        tagLinks={false}
       />
     </DetailSection>
   );

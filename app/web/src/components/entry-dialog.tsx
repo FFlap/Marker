@@ -69,6 +69,16 @@ export function EntryDialog({
   const [removeOpen, setRemoveOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState("");
+  // The page opens this dialog by itself, so every opening starts from the saved entry,
+  // never from an edit that was dismissed.
+  const [shownOpen, setShownOpen] = useState(open);
+  if (open !== shownOpen) {
+    setShownOpen(open);
+    if (open) {
+      setDraft(draftOf(item));
+      setError("");
+    }
+  }
 
   const save = async () => {
     if (saving) return;
@@ -146,10 +156,6 @@ export function EntryDialog({
         open={open}
         onOpenChange={(next) => {
           if (saving && !next) return;
-          if (next) {
-            setDraft(draftOf(item));
-            setError("");
-          }
           onOpenChange(next);
         }}
       >

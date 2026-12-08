@@ -40,6 +40,7 @@ export function EntrySummary({
   rating,
   timesWatched,
   tags,
+  tagLinks = true,
   layout = "columns",
   className,
 }: {
@@ -48,6 +49,8 @@ export function EntrySummary({
   rating?: number;
   timesWatched: number;
   tags: string[];
+  /** A title's tags open their tag pages; an episode's don't, since those list titles. */
+  tagLinks?: boolean;
   /**
    * `narrow` sets the facts two across for the side column of wide screens, with tags filling
    * the fourth cell beside "Times watched" so the grid has no hole.
@@ -85,7 +88,11 @@ export function EntrySummary({
         <dt className="text-meta text-fg-muted">Tags</dt>
         <dd>
           {tags.length ? (
-            <TagList tags={tags} linkTo="tag" className="pt-1" />
+            <TagList
+              tags={tags}
+              linkTo={tagLinks ? "tag" : undefined}
+              className="pt-1"
+            />
           ) : (
             <span className="text-row-title font-medium text-fg-muted">
               None

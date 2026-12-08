@@ -77,7 +77,8 @@ export function SettingsPage() {
       <PageHeader
         title={phonePage ? TITLES[requested] : "Settings"}
         back={phonePage ? "always" : "phone"}
-        backFallback="/settings"
+        // A category page goes back to the list; the list itself goes home.
+        backFallback={phonePage ? "/settings" : "/"}
         width="wide"
       />
       <Page className="pt-2">

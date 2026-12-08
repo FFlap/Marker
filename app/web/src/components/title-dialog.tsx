@@ -245,15 +245,19 @@ export function AddTitleDialog({
     );
   };
 
-  const reset = (next: boolean) => {
-    setQuery("");
-    setFilter("all");
-    setSelected(next ? initialSelection : undefined);
-    if (next && initialSelection) refreshSelection(initialSelection);
-    setDraft(initialDraft);
-    setTagPrefix("");
-    setSaveError("");
-  };
+  // Every opening starts fresh, whether from the trigger or from the page that controls it.
+  const [shownOpen, setShownOpen] = useState(open);
+  if (open !== shownOpen) {
+    setShownOpen(open);
+    if (open) {
+      setQuery("");
+      setFilter("all");
+      setSelected(initialSelection);
+      setDraft(initialDraft);
+      setTagPrefix("");
+      setSaveError("");
+    }
+  }
 
   return (
     <Dialog
@@ -261,11 +265,14 @@ export function AddTitleDialog({
       onOpenChange={(next) => {
         if (busy && !next) return;
         setOpen(next);
-        if (next) reset(true);
+        if (next && initialSelection) refreshSelection(initialSelection);
       }}
     >
       {children ? <DialogTrigger asChild>{children}</DialogTrigger> : null}
-      <DialogContent size="lg" className="max-h-[min(640px,calc(100dvh-32px))]">
+      <DialogContent
+        size="lg"
+        className="max-h-[min(640px,calc(100dvh_-_max(64px,10dvh)_-_16px))]"
+      >
         {selected ? (
           <>
             <div className="flex items-center gap-2 px-4 pt-4">

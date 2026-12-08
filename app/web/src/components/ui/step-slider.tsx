@@ -1,3 +1,4 @@
+import { useState } from "react";
 import * as SliderPrimitive from "@radix-ui/react-slider";
 import { cn } from "@/lib/utils";
 
@@ -20,19 +21,32 @@ export function StepSlider({
   label: string;
   className?: string;
 }) {
+  // The stop being dragged to. Radix commits on release only once its own value has moved, so
+  // the thumb follows this instead of the saved index.
+  const [dragged, setDragged] = useState<number>();
+  const shown = dragged ?? index;
+  const settle = () => {
+    setDragged(undefined);
+    onPreview?.(undefined);
+  };
   return (
     <div className={cn("grid gap-3", className)}>
       <SliderPrimitive.Root
         min={0}
         max={stops.length - 1}
         step={1}
-        value={[index]}
+        value={[shown]}
         aria-label={label}
-        onValueChange={([next]) => onPreview?.(next)}
+        onValueChange={([next]) => {
+          setDragged(next);
+          onPreview?.(next);
+        }}
         onValueCommit={([next]) => {
-          onPreview?.(undefined);
+          settle();
           if (next !== index) onChange(next);
         }}
+        // A drag that ends where it started commits nothing, so release always settles.
+        onPointerUp={settle}
         className="relative flex h-control-md touch-none select-none items-center"
       >
         <SliderPrimitive.Track className="relative h-4 flex-1 overflow-hidden rounded-full border border-line-strong bg-surface">
@@ -49,7 +63,7 @@ export function StepSlider({
           )}
         </SliderPrimitive.Track>
         <SliderPrimitive.Thumb
-          aria-valuetext={stops[index]}
+          aria-valuetext={stops[shown]}
           className="block h-7 w-2.5 cursor-grab rounded-full border-3 border-bg bg-fg shadow-sm transition-transform duration-fast hover:scale-110 active:cursor-grabbing"
         />
       </SliderPrimitive.Root>
@@ -73,7 +87,7 @@ export function StepSlider({
                 : stopIndex === stops.length - 1
                   ? "text-right"
                   : "text-center",
-              stopIndex === index
+              stopIndex === shown
                 ? "text-fg"
                 : "text-fg-muted hover:text-fg-secondary",
             )}

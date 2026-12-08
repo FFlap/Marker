@@ -91,7 +91,9 @@ export function TagEditor({
   };
   const addTag = (value = tagText) => {
     const tag = value.trim();
-    if (tag && !selected.has(normalizeTag(tag))) onChange([...tags, tag]);
+    // An entry holds at most 20 tags, as the server allows.
+    if (tag && tags.length < 20 && !selected.has(normalizeTag(tag)))
+      onChange([...tags, tag]);
     setText("");
   };
   return (

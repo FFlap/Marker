@@ -5,7 +5,10 @@ type ToastOptions = {
   /** A toast with the same key replaces the last one instead of stacking. */
   key?: string;
   action?: { label: string; onPress: () => void };
-  /** Runs once the toast is gone: timed out, used, or replaced. */
+  /**
+   * Runs once the toast is gone: timed out or used. A toast replaced by one with the same key
+   * hands over to it, so only the last one's runs.
+   */
   onHide?: () => void;
 };
 
@@ -48,12 +51,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
         const replaced = options.key
           ? current.filter((toast) => toast.key === options.key)
           : [];
-        for (const toast of replaced) {
-          toast.onHide?.();
+        for (const toast of replaced)
           timers.current
             .get(toast.id)
             ?.forEach((timer) => window.clearTimeout(timer));
-        }
         return [
           ...current.filter((toast) => !replaced.includes(toast)).slice(-2),
           { ...options, id, message, leaving: false },
