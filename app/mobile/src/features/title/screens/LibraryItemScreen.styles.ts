@@ -38,52 +38,6 @@ export const libraryItemScreenStyles = createAppStyles(
     entryStat: { flex: 1, minWidth: 0 },
     // An empty value ("None") sits under its label like the stats above; chips need more room.
     entryTagList: { marginTop: 8 },
-    // No dividers: the stills and spacing separate rows, as in Up next.
-    episode: { paddingVertical: 8 },
-    // The check is centred on the still, which sets every row's height.
-    epRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-    episodeArtwork: {
-      width: 128,
-      height: 72,
-      overflow: 'hidden',
-      borderRadius: radius.xs,
-      backgroundColor: colors.surface,
-    },
-    episodeImage: { width: '100%', height: '100%' },
-    episodeImageFallback: {
-      position: 'relative',
-      overflow: 'hidden',
-      width: '100%',
-      height: '100%',
-      alignItems: 'center',
-      justifyContent: 'center',
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: radius.xs,
-    },
-    episodeImageNumber: {
-      color: colors.border,
-      fontSize: 26,
-      fontWeight: '800',
-      fontVariant: ['tabular-nums'],
-    },
-    epOpen: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-    epOpenPressed: { opacity: 0.64 },
-    // Starts level with the top of the still, so each row's lines sit in the same place.
-    epCopy: { flex: 1, minWidth: 0, gap: 2 },
-    check: {
-      width: 32,
-      height: 32,
-      borderRadius: radius.pill,
-      borderWidth: 1.5,
-      borderColor: colors.control,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    // The same selected mark as other checkboxes: a white disc with a dark check.
-    checkOn: { backgroundColor: colors.text, borderColor: colors.text },
-    checkLoading: { opacity: 0.35 },
-
     // One rule for episode codes: where a name leads the row, the code is quiet (muted, 600).
     epNo: {
       color: colors.muted,
@@ -91,8 +45,6 @@ export const libraryItemScreenStyles = createAppStyles(
       fontSize: 11,
       fontWeight: '600',
     },
-    epName: { color: colors.text, fontSize: 15, fontWeight: '600', lineHeight: 19 },
-    epOverview: { color: colors.muted, fontSize: 12, lineHeight: 16 },
     epTimes: { color: colors.text, fontSize: 11, fontWeight: '700' },
     epMeta: { color: colors.muted, fontSize: 11, lineHeight: 15 },
     inlineError: {
@@ -123,10 +75,7 @@ export const libraryItemScreenStyles = createAppStyles(
     'entryLabel',
     'entryValue',
     'entryNote',
-    'episodeImageNumber',
     'epNo',
-    'epName',
-    'epOverview',
     'epTimes',
     'epMeta',
     'errorText',

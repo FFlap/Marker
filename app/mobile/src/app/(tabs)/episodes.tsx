@@ -6,15 +6,14 @@ import { saveLibrary } from '@marker/shared/clientEffects';
 import { useOperation } from '@/hooks/use-operation';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { Image } from 'expo-image';
 import { useMutation, useQuery } from 'convex/react';
 import { router, type Href } from 'expo-router';
 import Star from 'lucide-react-native/icons/star';
 import { api } from '@marker/shared/api';
 import { EpisodePageSkeleton } from '@/components/PageSkeletons';
 import { TickedEpisodeSheet } from '@/features/title/components/EpisodeEntrySheet';
+import { EpisodeCheck, EpisodeRow } from '@/features/title/components/EpisodeRow';
 import { useStartupQuery } from '@/hooks/useStartupQuery';
-import { NativePressable } from '@/components/ui/NativePressable';
 import type { FunctionReturnType } from 'convex/server';
 import { EmptyState } from '@/components/ui/primitives';
 import { useToast } from '@/components/ui/Toast';
@@ -33,7 +32,7 @@ import { ScreenErrorBoundary } from '@/components/ScreenErrorBoundary';
 import { MobileNav } from '@/components/MobileNav';
 import { TabHeader } from '@/components/TabHeader';
 import { localDateKey, useLocalToday } from '@/hooks/use-local-today';
-import { clipSynopsis, displayEpisodeName } from '@/lib/text';
+import { displayEpisodeName } from '@/lib/text';
 
 type EpisodeHubOverview = FunctionReturnType<typeof api.episodeHub.overview>;
 type EpisodeHubItem =
@@ -311,87 +310,52 @@ function Episodes() {
                 ) : list.length ? (
                   <View style={s.list}>
                     {list.map((episode) => {
-                      const key = `${episode.itemId}:${episode.season}:${episode.episode}`;
+                      const key = tickKey(episode);
                       return (
-                        <View key={key} style={s.episodeRow}>
-                          <NativePressable
-                            accessibilityRole="button"
-                            accessibilityLabel={`View ${episode.title}, season ${episode.season} episode ${episode.episode}, ${displayEpisodeName(episode.name)}`}
-                            accessibilityHint="Opens the episode"
-                            onPress={() =>
-                              router.push(
-                                `/episode/${episode.itemId}/${episode.season}/${episode.episode}` as Href,
-                              )
-                            }
-                            style={s.rowOpen}
-                            pressedStyle={s.rowPressed}
-                          >
-                            <View style={s.artwork}>
-                              {episode.imageUrl ? (
-                                <Image
-                                  source={episode.imageUrl}
-                                  accessibilityLabel={`${episode.name} artwork`}
-                                  contentFit="cover"
-                                  style={s.image}
-                                />
-                              ) : (
-                                // No still: the episode number, like title pages.
-                                <View style={s.imageFallback}>
-                                  <Text style={s.imageFallbackNumber}>
-                                    {episode.episode.toString().padStart(2, '0')}
-                                  </Text>
-                                </View>
-                              )}
-                            </View>
-                            {/* As on series pages: every row is the still's height, so the
-                                name takes one line and the synopsis up to two beside it. */}
-                            <View style={s.copy}>
-                              {/* The show name truncates; the episode number always shows. */}
-                              <View style={s.showLine}>
-                                <Text numberOfLines={1} style={[s.showTitle, s.showName]}>
-                                  {episode.title}
-                                </Text>
-                                <Text style={s.showTitle}>
-                                  {' · '}
-                                  {/* Quiet, like the episode code on title pages: the names lead. */}
-                                  <Text style={s.episodeNumber}>
-                                    {`S${episode.season} E${episode.episode}`}
-                                  </Text>
-                                </Text>
-                              </View>
-                              <Text numberOfLines={1} style={s.episodeTitle}>
-                                {displayEpisodeName(episode.name)}
-                              </Text>
-                              {!!episode.overview && (
-                                <Text numberOfLines={2} style={s.episodeOverview}>
-                                  {clipSynopsis(episode.overview)}
-                                </Text>
-                              )}
-                            </View>
-                          </NativePressable>
-                          {page === 'watching' ? (
-                            <NativePressable
-                              accessibilityRole="checkbox"
-                              accessibilityLabel={`Mark ${episode.title} season ${episode.season} episode ${episode.episode} watched`}
-                              accessibilityState={{ checked: false, disabled: pending.has(key) }}
-                              disabled={pending.has(key)}
-                              onPress={() => markWatched(episode)}
-                              hitSlop={8}
-                              style={s.check}
-                              pressedStyle={s.pressed}
-                            ></NativePressable>
-                          ) : (
-                            episode.rating !== undefined && (
-                              <View
-                                accessibilityLabel={`Rated ${episode.rating} out of 5 stars`}
-                                style={s.ratingPill}
-                              >
-                                <Star size={12} color={colors.text} fill={colors.text} />
-                                <Text style={s.ratingText}>{episode.rating.toFixed(1)}</Text>
-                              </View>
+                        <EpisodeRow
+                          key={key}
+                          episode={episode}
+                          accessibilityLabel={`View ${episode.title}, season ${episode.season} episode ${episode.episode}, ${displayEpisodeName(episode.name)}`}
+                          onOpen={() =>
+                            router.push(
+                              `/episode/${episode.itemId}/${episode.season}/${episode.episode}` as Href,
                             )
-                          )}
-                        </View>
+                          }
+                          kicker={
+                            // The show name truncates; the episode code always shows, quietly.
+                            <View style={s.showLine}>
+                              <Text numberOfLines={1} style={[s.showTitle, s.showName]}>
+                                {episode.title}
+                              </Text>
+                              <Text style={s.showTitle}>
+                                {' · '}
+                                <Text style={s.episodeNumber}>
+                                  {`S${episode.season} E${episode.episode}`}
+                                </Text>
+                              </Text>
+                            </View>
+                          }
+                          trailing={
+                            page === 'watching' ? (
+                              <EpisodeCheck
+                                label={`Mark ${episode.title} season ${episode.season} episode ${episode.episode} watched`}
+                                watched={false}
+                                disabled={pending.has(key)}
+                                onPress={() => markWatched(episode)}
+                              />
+                            ) : (
+                              episode.rating !== undefined && (
+                                <View
+                                  accessibilityLabel={`Rated ${episode.rating} out of 5 stars`}
+                                  style={s.ratingPill}
+                                >
+                                  <Star size={12} color={colors.text} fill={colors.text} />
+                                  <Text style={s.ratingText}>{episode.rating.toFixed(1)}</Text>
+                                </View>
+                              )
+                            )
+                          }
+                        />
                       );
                     })}
                   </View>
@@ -444,9 +408,6 @@ function Episodes() {
 // Room for the bar floating over the scroll view.
 const CONTENT_TOP = 76;
 
-/** Space above and below each row's still. */
-const ROW_PADDING = 8;
-
 const s = createAppStyles(
   {
     root: { flex: 1, backgroundColor: colors.bg },
@@ -470,52 +431,11 @@ const s = createAppStyles(
     tabs: { marginTop: 4, marginBottom: 8, width: '100%' },
     page: {},
     list: { gap: 2 },
-    // The still sets every row's height; the check is centred on it.
-    episodeRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-    rowOpen: {
-      flex: 1,
-      minWidth: 0,
-      flexDirection: 'row',
-      alignItems: 'flex-start',
-      gap: 12,
-      paddingVertical: ROW_PADDING,
-      borderRadius: radius.md,
-    },
-    rowPressed: { opacity: 0.7 },
-    artwork: {
-      width: 128,
-      height: 72,
-      borderRadius: radius.xs,
-      overflow: 'hidden',
-      backgroundColor: colors.surface,
-    },
-    image: { width: '100%', height: '100%' },
-    imageFallbackNumber: {
-      color: colors.muted,
-      fontSize: 16,
-      fontWeight: '700',
-      fontVariant: ['tabular-nums'],
-    },
-    imageFallback: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-    // Starts level with the top of the still, so each row's lines sit in the same place.
-    copy: { flex: 1, minWidth: 0, gap: 2 },
     showTitle: { color: colors.secondary, fontSize: 12, lineHeight: 15, fontWeight: '600' },
     showLine: { flexDirection: 'row', minWidth: 0 },
     showName: { flexShrink: 1 },
     // The show name is what a mixed list is scanned by; the episode code follows it quietly.
     episodeNumber: { color: colors.muted, fontWeight: '600' },
-    episodeTitle: { color: colors.text, fontSize: 15, lineHeight: 19, fontWeight: '600' },
-    episodeOverview: { color: colors.muted, fontSize: 12, lineHeight: 16 },
-    check: {
-      width: 32,
-      height: 32,
-      borderRadius: radius.pill,
-      borderWidth: 1.5,
-      borderColor: colors.control,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    pressed: { backgroundColor: colors.elevated },
     ratingPill: {
       height: 28,
       paddingHorizontal: 10,
@@ -525,7 +445,6 @@ const s = createAppStyles(
       borderRadius: radius.pill,
       backgroundColor: colors.elevated,
     },
-
     ratingText: {
       color: colors.text,
       fontSize: 12,
@@ -533,12 +452,5 @@ const s = createAppStyles(
       fontVariant: ['tabular-nums'],
     },
   },
-  [
-    'showTitle',
-    'episodeNumber',
-    'episodeTitle',
-    'episodeOverview',
-    'ratingText',
-    'imageFallbackNumber',
-  ] as const,
+  ['showTitle', 'episodeNumber', 'ratingText'] as const,
 );
