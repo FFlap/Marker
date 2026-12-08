@@ -18,7 +18,8 @@
     "./clientEffects": "./lib/clientEffects.ts",
     "./castPresentation": "./lib/castPresentation.ts",
     "./lifecycle": "./lib/lifecycle.ts",
-    "./titles": "./lib/titles.ts"
+    "./titles": "./lib/titles.ts",
+    "./text": "./lib/text.ts"
   },
   "scripts": {
     "dev": "convex dev",

@@ -1,3 +1,4 @@
+import { truncateProse } from '../lib/text';
 import { seasonWriteState } from './lifecycles';
 import type { Doc } from './_generated/dataModel';
 import type { MutationCtx, QueryCtx } from './_generated/server';
@@ -38,15 +39,6 @@ export type PrechunkedSeason = {
 
 const truncate = (value: string | undefined, maximum: number) =>
   value === undefined ? undefined : value.slice(0, maximum);
-
-/** Cuts prose at the last whole word and marks the cut, instead of mid-word. */
-export function truncateProse(value: string, maximum: number) {
-  if (value.length <= maximum) return value;
-  const head = value.slice(0, maximum - 1);
-  const space = head.search(/\s\S*$/);
-  const cut = space > maximum * 0.6 ? head.slice(0, space) : head;
-  return `${cut.replace(/[\s,;:.\u2013\u2014-]+$/, '')}…`;
-}
 
 export const boundedEpisode = (episode: ResolvedEpisode): ResolvedEpisode => ({
   season: episode.season,

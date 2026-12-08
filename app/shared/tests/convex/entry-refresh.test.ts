@@ -2,7 +2,7 @@ import { convexTest } from 'convex-test';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import schema from '../../convex/schema';
 import { api } from '../../convex/_generated/api';
-import { truncateProse } from '../../convex/seasonStorage';
+import { truncateProse } from '../../lib/text';
 
 const modules = import.meta.glob('../../convex/**/*.ts');
 

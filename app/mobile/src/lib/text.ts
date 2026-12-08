@@ -1,11 +1,6 @@
-const SYNOPSIS_LIMIT = 400;
+import { cutAtWord } from '@marker/shared/text';
 
-function cutAtWord(value: string, maximum: number) {
-  const head = value.slice(0, maximum - 1);
-  const space = head.search(/\s\S*$/);
-  const cut = space > maximum * 0.6 ? head.slice(0, space) : head;
-  return `${cut.replace(/[\s,;:.–—-]+$/, '')}…`;
-}
+const SYNOPSIS_LIMIT = 400;
 
 /**
  * Synopses are stored with a length limit. Cut long ones at a whole word, and tidy ones
