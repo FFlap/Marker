@@ -5,7 +5,7 @@ import * as Effect from 'effect/Effect';
 import { touchMetadata, saveLibrary } from '@marker/shared/clientEffects';
 import { useOperation } from '@/hooks/use-operation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import { KeyboardScrollView } from '@/components/ui/KeyboardScrollView';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -33,7 +33,7 @@ import { parseTitlePreview } from '@/features/title/titleRoute';
 import { useTitleSearch } from '@/hooks/use-title-search';
 import { SwipeTabsArea } from '@/components/SwipeTabsArea';
 import { SearchFailed } from '@/components/SearchFailed';
-import { useChipInView } from '@/hooks/use-chip-in-view';
+import { FilterChipStrip } from '@/components/FilterChipStrip';
 type MediaFilter = 'all' | SearchResult['mediaType'];
 const mediaFilters: { value: MediaFilter; label: string }[] = [
   { value: 'all', label: 'All' },
@@ -60,7 +60,6 @@ function AddForm({ initialResult }: { initialResult?: SearchResult }) {
   const toast = useToast();
   const [query, setQuery] = useState(initialResult?.title ?? '');
   const [filter, setFilter] = useState<MediaFilter>('all');
-  const chipStrip = useChipInView(filter);
   const [picked, setPicked] = useState<SearchResult | undefined>(initialResult);
   const { results, loading, ready, failed, retry, hasMore, loadingMore, loadMoreFailed, loadMore } =
     useTitleSearch(query, {
@@ -204,51 +203,30 @@ function AddForm({ initialResult }: { initialResult?: SearchResult }) {
           containerStyle={s.searchField}
         />
         {!picked && (
-          <ScrollView
-            {...chipStrip.stripProps}
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            accessibilityRole="tablist"
-            style={s.filtersShell}
-            contentContainerStyle={s.filters}
-          >
-            {mediaFilters.map((entry) => {
-              const selected = filter === entry.value;
-              return (
-                <Pressable
-                  key={entry.value}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected }}
-                  onPress={() => setFilter(entry.value)}
-                  hitSlop={{ top: 4, bottom: 4 }}
-                  onLayout={chipStrip.onChipLayout(entry.value)}
-                  style={[s.filter, selected && s.filterSelected]}
-                >
-                  <Text style={[s.filterText, selected && s.filterTextSelected]}>
-                    {entry.label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
+          <FilterChipStrip
+            options={mediaFilters}
+            value={filter}
+            onChange={setFilter}
+            style={s.filterStrip}
+          />
         )}
         {!picked ? (
           <SwipeTabsArea tabs={MEDIA_FILTER_VALUES} value={filter} onChange={setFilter}>
             {/* While a search runs, the skeleton replaces the previous results. */}
-            {query.trim().length >= 2 && loading ? (
-              <SearchResultsSkeleton />
-            ) : query.trim().length < 2 ? (
+            {!ready ? (
               <View style={s.emptySearch}>
                 <EmptyState
                   title="Find a title"
                   detail="Search by name to add it to your library."
                 />
               </View>
-            ) : ready && failed ? (
+            ) : loading ? (
+              <SearchResultsSkeleton />
+            ) : failed ? (
               <View style={s.emptySearch}>
                 <SearchFailed onRetry={retry} />
               </View>
-            ) : ready && !loading && visibleResults.length === 0 ? (
+            ) : visibleResults.length === 0 ? (
               <View style={s.emptySearch}>
                 <EmptyState
                   title="No matching titles"
@@ -405,20 +383,7 @@ const s = createAppStyles(
     resultPoster: { width: 52, height: 78, borderRadius: radius.xs },
     resultCopy: { flex: 1, minWidth: 0, gap: 3 },
     emptySearch: { paddingTop: 12 },
-    // 4dp above and below the 36dp chips gives each a 44dp touch area inside the strip.
-    filtersShell: { marginTop: 10, marginBottom: 4, marginHorizontal: -20 },
-    filters: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 4 },
-    filter: {
-      height: 36,
-      paddingHorizontal: 13,
-      borderRadius: radius.pill,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surface,
-    },
-    filterSelected: { backgroundColor: colors.text },
-    filterText: { color: colors.secondary, fontSize: 13, fontWeight: '600' },
-    filterTextSelected: { color: colors.bg },
+    filterStrip: { marginBottom: 4 },
     resultTitle: { ...typeRamp.rowTitle },
     meta: { ...typeRamp.meta },
     form: { gap: 24, paddingTop: 22 },
@@ -426,5 +391,5 @@ const s = createAppStyles(
     picked: { flexDirection: 'row', gap: 16 },
     pickedTitle: { ...typeRamp.screenTitle, fontSize: 22, lineHeight: 28, marginBottom: 6 },
   },
-  ['filterText', 'filterTextSelected', 'resultTitle', 'meta', 'pickedTitle', 'hint'] as const,
+  ['resultTitle', 'meta', 'pickedTitle', 'hint'] as const,
 );

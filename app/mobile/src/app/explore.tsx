@@ -12,7 +12,7 @@ import {
   withRecentSearch,
   writeRecentSearches,
 } from '@/lib/recentSearches';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { ActivityIndicator, Text, View } from 'react-native';
 import { KeyboardScrollView } from '@/components/ui/KeyboardScrollView';
 import { useAuth } from '@clerk/expo';
 import type { KeyboardAwareScrollViewRef } from 'react-native-keyboard-controller';
@@ -38,7 +38,7 @@ import { useToast } from '@/components/ui/Toast';
 import { SwipeTabsArea } from '@/components/SwipeTabsArea';
 import { SearchFailed } from '@/components/SearchFailed';
 import { useTabScrollMemory } from '@/hooks/use-tab-scroll-memory';
-import { useChipInView } from '@/hooks/use-chip-in-view';
+import { FilterChipStrip } from '@/components/FilterChipStrip';
 import { colors } from '@/constants/colors';
 import { radius, typeRamp } from '@/constants/theme';
 import { createAppStyles } from '@/lib/typography';
@@ -78,7 +78,6 @@ export default function Explore() {
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   // "See all" and swiping between chips open each result list at its start.
-  const chipStrip = useChipInView(filter);
   const tabScroll = useTabScrollMemory<Filter, KeyboardAwareScrollViewRef>(filter, {
     topInset: CONTENT_TOP,
     resetKey: query.trim(),
@@ -235,35 +234,13 @@ export default function Explore() {
           placeholder="Search Marker"
           containerStyle={s.searchField}
         />
-        <ScrollView
-          {...chipStrip.stripProps}
-          onLayout={(event) => {
-            tabScroll.onContentLayout(event);
-            chipStrip.stripProps.onLayout(event);
-          }}
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          accessibilityRole="tablist"
-          style={s.filtersShell}
-          contentContainerStyle={s.filters}
-        >
-          {filters.map((entry) => {
-            const selected = filter === entry.value;
-            return (
-              <Pressable
-                key={entry.value}
-                accessibilityRole="tab"
-                accessibilityState={{ selected }}
-                onPress={() => setFilter(entry.value)}
-                hitSlop={{ top: 4, bottom: 4 }}
-                onLayout={chipStrip.onChipLayout(entry.value)}
-                style={[s.filter, selected && s.filterSelected]}
-              >
-                <Text style={[s.filterText, selected && s.filterTextSelected]}>{entry.label}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <FilterChipStrip
+          options={filters}
+          value={filter}
+          onChange={setFilter}
+          onLayout={tabScroll.onContentLayout}
+          style={s.filterStrip}
+        />
 
         <SwipeTabsArea tabs={FILTER_VALUES} value={filter} onChange={setFilter} style={s.results}>
           {!ready ? (
@@ -688,20 +665,7 @@ const s = createAppStyles(
       alignItems: 'center',
       justifyContent: 'center',
     },
-    // 4dp above and below the 36dp chips gives each a 44dp touch area inside the strip.
-    filtersShell: { marginTop: 10, marginBottom: -4, marginHorizontal: -20 },
-    filters: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, paddingVertical: 4 },
-    filter: {
-      height: 36,
-      paddingHorizontal: 13,
-      borderRadius: radius.pill,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: colors.surface,
-    },
-    filterSelected: { backgroundColor: colors.text },
-    filterText: { color: colors.secondary, fontSize: 13, fontWeight: '600' },
-    filterTextSelected: { color: colors.bg },
+    filterStrip: { marginBottom: -4 },
     results: { paddingTop: 8 },
     resultSection: { marginTop: 20, gap: 4 },
     idleHint: { ...typeRamp.meta, textAlign: 'center', marginTop: 24 },
@@ -758,8 +722,6 @@ const s = createAppStyles(
     pressed: { opacity: 0.62 },
   },
   [
-    'filterText',
-    'filterTextSelected',
     'resultTitle',
     'resultMeta',
     'personName',
