@@ -27,7 +27,6 @@ const episodeCard = {
   providerEpisodeId: v.optional(v.number()),
   rating: v.optional(v.number()),
   tags: v.array(v.string()),
-  timesWatched: v.optional(v.number()),
 };
 
 const requireLocalDate = (today: string) => {
@@ -116,9 +115,6 @@ export const overview = query({
           }),
           ...(savedMatches && saved?.rating !== undefined && { rating: saved.rating }),
           tags: savedMatches ? (saved?.tags ?? []) : [],
-          // A count kept from an earlier, unticked watch carries over when it is ticked again.
-          ...(savedMatches &&
-            saved?.timesWatched !== undefined && { timesWatched: saved.timesWatched }),
         };
       }),
     );
@@ -156,7 +152,6 @@ export const overview = query({
             ...(episode.airDate !== undefined && { airDate: episode.airDate }),
             rating: episode.rating!,
             tags: episode.tags,
-            ...(episode.timesWatched !== undefined && { timesWatched: episode.timesWatched }),
           },
         ];
       })
