@@ -13,13 +13,15 @@ const setup = () => {
   return { t, ctx };
 };
 afterEach(() => vi.restoreAllMocks());
-const catalog = Array.from({ length: 400 }, (_, index) => ({
+const episodes = Array.from({ length: 400 }, (_, index) => ({
   id: index + 1,
   season: index < 200 ? 1 : 2,
   episode: (index % 200) + 1,
   name: `English ${index}`,
   overview: 'x'.repeat(400),
 }));
+
+const catalog = { episodes, pendingSpecials: 0 };
 
 it('reuses all catalog chunks for sibling seasons and isolates identity/order', async () => {
   const { t, ctx } = setup();
@@ -363,7 +365,7 @@ it.each(['episodes first', 'summaries first', 'concurrent'] as const)(
       const summaries = () =>
         t.action(internal.tvdb.loadSeasonSummaries, { ...identity, seasons: anime!.seasons });
       const episodes = () =>
-        t.action(internal.tvdb.refreshSeason, { tvdbId: 222, order: 'dvd', season: 1 });
+        t.action(internal.tvdb.refreshSeason, { tvdbId: 222, tmdbId: 88, order: 'dvd', season: 1 });
       let result;
       if (sequence === 'episodes first') {
         await episodes();

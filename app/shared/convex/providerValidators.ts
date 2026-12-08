@@ -100,10 +100,24 @@ const truncated = v.object({
 });
 export const catalogManifestValidator = v.object({
   generation: v.string(),
+  pendingSpecials: v.optional(v.number()),
   chunks: v.number(),
   count: v.number(),
 });
 export const providerSnapshotEntryValidator = v.union(
+  v.object({
+    kind: v.literal('tvdbSpecials'),
+    value: v.array(
+      v.object({
+        id: v.number(),
+        updated: v.string(),
+        checkedAt: v.number(),
+        categories: v.optional(v.array(v.string())),
+        movie: v.optional(v.boolean()),
+        notFound: v.optional(v.boolean()),
+      }),
+    ),
+  }),
   v.object({ kind: v.literal('tvdbCatalog'), value: catalogManifestValidator }),
   v.object({ kind: v.literal('tvdbMiss'), value: v.array(v.string()) }),
   v.object({ kind: v.literal('tmdbMovie'), value: providerMovieValidator }),
