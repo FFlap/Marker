@@ -12,6 +12,18 @@ import { DEFAULT_DISPLAY_PREFERENCES } from '@/lib/displayPreferences';
 type SettingsPatch = Parameters<ReturnType<typeof useMutation<typeof api.settings.setSettings>>>[0];
 type SettingKey = Exclude<keyof NonNullable<SettingsPatch>, 'today'>;
 
+/** What each setting is until the saved settings load or when one was never saved. */
+const DEFAULT_SETTINGS = {
+  ...DEFAULT_DISPLAY_PREFERENCES,
+  defaultView: 'list' as 'list' | 'posters',
+  activityRatings: true,
+  activityWatching: true,
+  activityWatched: true,
+  confirmWatchedMove: true,
+  airingInWatching: true,
+  rateOnWatch: true,
+};
+
 /** Settings with optimistic edits layered over the saved values. */
 export function useSettings() {
   const runOperation = useOperation();
@@ -20,29 +32,10 @@ export function useSettings() {
   const setSettings = useMutation(api.settings.setSettings);
   const toast = useToast();
   const [pending, setPending] = usePendingTasks();
-  const [optimistic, setOptimistic] = useState<Partial<Record<SettingKey, unknown>>>({});
+  const [optimistic, setOptimistic] = useState<Partial<NonNullable<SettingsPatch>>>({});
   // A slower, older save must not clear a newer optimistic value for the same setting.
   const versions = useRef<Partial<Record<SettingKey, number>>>({});
-  const current = {
-    ...DEFAULT_DISPLAY_PREFERENCES,
-    defaultView: 'list' as 'list' | 'posters',
-    activityRatings: true,
-    activityWatching: true,
-    activityWatched: true,
-    confirmWatchedMove: true,
-    airingInWatching: true,
-    rateOnWatch: true,
-    ...settings,
-    ...optimistic,
-  } as typeof DEFAULT_DISPLAY_PREFERENCES & {
-    defaultView: 'list' | 'posters';
-    activityRatings: boolean;
-    activityWatching: boolean;
-    activityWatched: boolean;
-    confirmWatchedMove: boolean;
-    airingInWatching: boolean;
-    rateOnWatch: boolean;
-  };
+  const current: typeof DEFAULT_SETTINGS = { ...DEFAULT_SETTINGS, ...settings, ...optimistic };
 
   const update = async <K extends SettingKey>(
     key: K,

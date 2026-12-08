@@ -32,7 +32,7 @@ const textSizeLabel = { small: 'Small text', medium: 'Standard text', large: 'La
 
 export default function Settings() {
   const runOperation = useOperation();
-  const { current, loaded, pending } = useSettings();
+  const { current, loaded } = useSettings();
   const { profileReady } = useAccountLoading();
   const profile = useQuery(api.profiles.me, profileReady ? {} : 'skip');
   const clerk = useClerk();
@@ -151,8 +151,8 @@ export default function Settings() {
           <NativePressable
             accessibilityRole="button"
             accessibilityLabel={signingOut.size ? 'Signing out' : 'Sign out'}
-            accessibilityState={{ disabled: signingOut.size > 0 || pending.size > 0 }}
-            disabled={signingOut.size > 0 || pending.size > 0}
+            accessibilityState={{ disabled: signingOut.size > 0 }}
+            disabled={signingOut.size > 0}
             onPress={handleSignOut}
             style={s.signOut}
             pressedStyle={s.signOutPressed}
