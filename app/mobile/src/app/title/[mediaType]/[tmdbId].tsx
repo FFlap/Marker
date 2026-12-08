@@ -68,25 +68,6 @@ function MetadataPlaceholder({
   );
 }
 
-function TitleSkeleton() {
-  return (
-    <View
-      style={s.titleSkeleton}
-      accessibilityRole="progressbar"
-      accessibilityLabel="Loading title"
-    >
-      <View style={s.titleSkeletonPoster} />
-      <View style={s.titleSkeletonCopy}>
-        <View style={s.skeletonLineTitle} />
-        <View style={s.skeletonLineShort} />
-        <View style={s.skeletonLineLong} />
-        <View style={s.skeletonLine} />
-      </View>
-      <SkeletonShimmer />
-    </View>
-  );
-}
-
 export default function TitleDetailScreen() {
   const params = useLocalSearchParams<TitleRouteParams>();
   const { routeKey } = parseTitleRoute(params);
@@ -417,7 +398,6 @@ function TitleDetailRoute({ params }: { params: TitleRouteParams }) {
               />
             ) : null}
 
-            {loading && heroOwner !== 'preview' && <TitleSkeleton />}
             {failed && (
               <View style={s.inlineError}>
                 <Text style={s.errorText}>Title details couldn’t be loaded.</Text>
