@@ -30,11 +30,6 @@ export const iconButtonSize = {
   lg: 48,
 } as const;
 
-export const spacing = {
-  screen: 20,
-  section: 32,
-} as const;
-
 /**
  * Type ramp, before the app-wide font size compensation in `createAppStyles`.
  * Screen titles and section headings are always primary white.
@@ -59,5 +54,4 @@ export const typeRamp = {
   body: { color: colors.secondary, fontSize: 14, lineHeight: 20 },
   label: { color: colors.secondary, fontSize: 13, lineHeight: 18, fontWeight: '600' },
   meta: { color: colors.muted, fontSize: 12, lineHeight: 16 },
-  caption: { color: colors.muted, fontSize: 11, lineHeight: 15 },
 } as const;

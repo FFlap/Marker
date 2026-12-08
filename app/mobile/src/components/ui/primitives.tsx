@@ -91,11 +91,8 @@ export function IconButton({
   accessibilityLabel,
   onPress,
   size = 'md',
-  variant = 'ghost',
   disabled = false,
   color = colors.text,
-  testID,
-  hitSlop = 4,
   style,
   accessibilityHint,
 }: {
@@ -104,11 +101,8 @@ export function IconButton({
   accessibilityHint?: string;
   onPress?: () => void;
   size?: ControlSize;
-  variant?: 'ghost' | 'filled';
   disabled?: boolean;
   color?: string;
-  testID?: string;
-  hitSlop?: number;
   style?: StyleProp<ViewStyle>;
 }) {
   const diameter = iconButtonSize[size];
@@ -118,14 +112,12 @@ export function IconButton({
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       accessibilityState={{ disabled }}
-      testID={testID}
       disabled={disabled}
-      hitSlop={hitSlop}
+      hitSlop={4}
       onPress={onPress}
       style={[
         styles.iconButton,
         { width: diameter, height: diameter },
-        variant === 'filled' && styles.iconButtonFilled,
         disabled && styles.disabled,
         style,
       ]}
@@ -140,18 +132,14 @@ export function IconButton({
   );
 }
 
-export function Input({
-  compact = false,
-  style,
-  ...props
-}: TextInputProps & { compact?: boolean; ref?: Ref<TextInput> }) {
+export function Input({ style, ...props }: TextInputProps & { ref?: Ref<TextInput> }) {
   // A quiet filled field with no outline; the cursor shows where typing goes.
   return (
     <TextInput
       placeholderTextColor={colors.muted}
       selectionColor={colors.text}
       cursorColor={colors.text}
-      style={[styles.input, compact && styles.compactInput, style]}
+      style={[styles.input, style]}
       {...props}
     />
   );
@@ -292,7 +280,7 @@ export function Segmented<T extends string>({
 const SEGMENT_INSET = 4;
 
 /** Animated on/off switch. The caller owns the row and the accessibility role. */
-export function SwitchIndicator({ value }: { value: boolean }) {
+function SwitchIndicator({ value }: { value: boolean }) {
   const progress = useSharedValue(value ? 1 : 0);
   useEffect(() => {
     progress.set(withTiming(value ? 1 : 0, { ...motion, reduceMotion: ReduceMotion.System }));
@@ -354,33 +342,28 @@ export function SwitchRow({
   );
 }
 
-/** Tappable row that leads somewhere else, with the current value on the right. */
+/** Tappable row that leads somewhere else, with its current setting summarised under it. */
 export function ListRow({
   label,
-  value,
   detail,
   icon,
   onPress,
   accessibilityLabel,
   trailing,
-  testID,
 }: {
   label: string;
-  value?: string;
   detail?: string;
   icon?: ReactNode;
   onPress?: () => void;
   accessibilityLabel?: string;
   trailing?: ReactNode;
-  testID?: string;
 }) {
   return (
     <NativePressable
       accessibilityRole={onPress ? 'button' : undefined}
       // The visible summary is read too ("Appearance, Posters · 5 per row").
-      accessibilityLabel={accessibilityLabel ?? [label, value, detail].filter(Boolean).join(', ')}
+      accessibilityLabel={accessibilityLabel ?? [label, detail].filter(Boolean).join(', ')}
       disabled={!onPress}
-      testID={testID}
       onPress={onPress}
       style={styles.listRow}
       pressedStyle={styles.listRowPressed}
@@ -390,11 +373,6 @@ export function ListRow({
         <Text style={styles.listRowTitle}>{label}</Text>
         {detail ? <Text style={styles.listRowDetail}>{detail}</Text> : null}
       </View>
-      {value ? (
-        <Text numberOfLines={1} style={styles.listRowValue}>
-          {value}
-        </Text>
-      ) : null}
       {trailing ??
         (onPress ? <ChevronRight size={18} color={colors.muted} strokeWidth={1.8} /> : null)}
     </NativePressable>
@@ -552,7 +530,6 @@ const styles = createAppStyles(
       justifyContent: 'center',
       backgroundColor: 'transparent',
     },
-    iconButtonFilled: { backgroundColor: colors.elevated },
     iconButtonPressed: { backgroundColor: colors.elevated },
     input: {
       height: controlHeight.lg,
@@ -592,12 +569,6 @@ const styles = createAppStyles(
       padding: 0,
       color: colors.text,
       fontSize: 15,
-    },
-    compactInput: {
-      height: controlHeight.md,
-      borderRadius: radius.pill,
-      borderWidth: 0,
-      paddingHorizontal: 18,
     },
     segmented: {
       flexDirection: 'row',
@@ -649,7 +620,6 @@ const styles = createAppStyles(
     listRowCopy: { flex: 1, minWidth: 0, gap: 3 },
     listRowTitle: { ...typeRamp.rowTitle, fontWeight: '500' },
     listRowDetail: { ...typeRamp.meta },
-    listRowValue: { color: colors.muted, fontSize: 14, maxWidth: '45%' },
     listGroupShell: { gap: 6 },
     radio: {
       width: 22,
@@ -726,7 +696,6 @@ const styles = createAppStyles(
     'segmentTextOn',
     'listRowTitle',
     'listRowDetail',
-    'listRowValue',
     'listGroupTitle',
     'sectionHeadingTitle',
     'sectionHeadingTitleLarge',
