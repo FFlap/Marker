@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { BackHandler, Text, View } from 'react-native';
+import { forwardRef, useEffect, useState, type ReactNode } from 'react';
+import { BackHandler, Pressable, Text, View, type PressableProps } from 'react-native';
 import Animated, {
   FadeIn,
   FadeOut,
@@ -13,8 +13,8 @@ import Animated, {
 import Check from 'lucide-react-native/icons/check';
 import ChevronLeft from 'lucide-react-native/icons/chevron-left';
 import ChevronRight from 'lucide-react-native/icons/chevron-right';
+import SlidersHorizontal from 'lucide-react-native/icons/sliders-horizontal';
 import Star from 'lucide-react-native/icons/star';
-import { FilterTrigger } from '@/components/FilterSheetParts';
 import { NativePressable } from '@/components/ui/NativePressable';
 import {
   Drawer,
@@ -64,7 +64,7 @@ const enterBack = SlideInLeft.duration(PAGE_MS).reduceMotion(ReduceMotion.System
 const exitBack = SlideOutRight.duration(PAGE_MS).reduceMotion(ReduceMotion.System);
 const resize = LinearTransition.duration(PAGE_MS).reduceMotion(ReduceMotion.System);
 
-export const ratingLabel = (value: number) =>
+const ratingLabel = (value: number) =>
   value ? (value === 5 ? '5★ only' : `${value}★ & up`) : 'Any rating';
 
 function isDefault(section: FilterSection) {
@@ -224,8 +224,7 @@ export function FilterSheet({
     });
     return () => subscription.remove();
   }, [open, page.key]);
-  const resetTarget = current ? (isDefault(current) ? undefined : current) : undefined;
-  const canReset = current ? !!resetTarget : active;
+  const canReset = current ? !isDefault(current) : active;
 
   return (
     <Drawer
@@ -330,8 +329,57 @@ export function FilterSheet({
   );
 }
 
+/** Round, transparent filter button with a dot while any filter is applied. */
+const FilterTrigger = forwardRef<
+  View,
+  PressableProps & { accessibilityLabel: string; active: boolean }
+>(function FilterTrigger({ active, onPressIn, onPressOut, ...props }, ref) {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <Pressable
+      ref={ref}
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      hitSlop={4}
+      onPressIn={(event) => {
+        setPressed(true);
+        onPressIn?.(event);
+      }}
+      onPressOut={(event) => {
+        setPressed(false);
+        onPressOut?.(event);
+      }}
+      style={[s.trigger, pressed && s.triggerPressed]}
+      {...props}
+    >
+      <SlidersHorizontal size={19} color={colors.text} strokeWidth={1.9} />
+      {active && <View style={s.triggerDot} />}
+    </Pressable>
+  );
+});
+
 const s = createAppStyles(
   {
+    trigger: {
+      width: 44,
+      height: 44,
+      flexShrink: 0,
+      borderRadius: radius.pill,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    triggerPressed: { backgroundColor: colors.elevated },
+    triggerDot: {
+      position: 'absolute',
+      right: 9,
+      top: 9,
+      width: 8,
+      height: 8,
+      borderRadius: 4,
+      borderWidth: 1.5,
+      borderColor: colors.bg,
+      backgroundColor: colors.text,
+    },
     header: {
       // The height of its 40dp back button (grows when the title wraps at large text), set
       // so the title lines up with other sheet titles under the grabber.
