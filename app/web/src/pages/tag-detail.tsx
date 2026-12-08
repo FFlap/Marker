@@ -157,8 +157,11 @@ function TagDetail({ tag }: { tag: string }) {
   const { view, setView } = useSessionLibraryView(
     settings?.defaultView ?? DEFAULT_DISPLAY.defaultView,
   );
-  // From tablet widths up the search sits in the header beside the title, like Library's.
+  // From tablet widths up the header holds the layout switch and Add title. The search and
+  // filter join it only on wide screens: a tag's name can be long, so on tablets and phones
+  // they take their own row beneath it.
   const roomy = useMediaQuery("(min-width: 768px)");
+  const wide = useMediaQuery("(min-width: 1024px)");
   const display: LibraryDisplay = {
     view,
     gridColumns: gridColumnsOf(settings?.gridColumns),
@@ -183,9 +186,7 @@ function TagDetail({ tag }: { tag: string }) {
     );
     const key = normalizeTag(tag);
     return (library ?? [])
-      .filter((item) =>
-        item.tags.some((entry) => normalizeTag(entry) === key),
-      )
+      .filter((item) => item.tags.some((entry) => normalizeTag(entry) === key))
       .map((item) =>
         Object.assign({}, item, { tagRank: rankById.get(String(item._id)) }),
       )
@@ -413,7 +414,7 @@ function TagDetail({ tag }: { tag: string }) {
       placeholder={`Search ${tag}`}
       value={search}
       onValueChange={setSearch}
-      containerClassName={roomy ? "w-full md:max-w-search" : "flex-1"}
+      containerClassName={wide ? "w-full max-w-search" : "flex-1"}
     />
   );
   const filterPanel = (
@@ -431,7 +432,7 @@ function TagDetail({ tag }: { tag: string }) {
         title={tag || "Tag"}
         back="always"
         backFallback="/tags"
-        center={roomy ? searchField : undefined}
+        center={wide ? searchField : undefined}
         actions={
           <>
             {roomy && (
@@ -446,7 +447,7 @@ function TagDetail({ tag }: { tag: string }) {
                     <List strokeWidth={1.9} />
                   )}
                 </IconButton>
-                {filterPanel}
+                {wide && filterPanel}
               </>
             )}
             {/* Last in the row on phones, where adding titles is the floating button. */}
@@ -464,7 +465,7 @@ function TagDetail({ tag }: { tag: string }) {
         }
       />
       <Page className={roomy ? "pt-2" : "pt-1"}>
-        {!roomy && (
+        {!wide && (
           <div className="mb-6 flex items-center gap-2">
             {searchField}
             {filterPanel}

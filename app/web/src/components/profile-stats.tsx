@@ -566,20 +566,19 @@ export function ProfileMetrics({
               {stats.totalItems.toLocaleString()} titles.
             </p>
           )}
-          {/* By type always spans the top. Wide screens set the rest three across; tablets pair
-              By status with Ratings and give Top genres the row under them. */}
+          {/* By type always spans the top. Wide screens set the rest side by side; narrower ones
+              stack every card, so bars of the same kind always share one scale. */}
           <div
             className={cn(
-              "grid gap-4 md:grid-cols-2",
-              library.genres.length > 0 && "lg:grid-cols-3",
+              "grid gap-4",
+              library.genres.length > 0 ? "lg:grid-cols-3" : "lg:grid-cols-2",
             )}
           >
             <Card
               title="By type"
-              className={cn(
-                "md:col-span-2",
-                library.genres.length > 0 && "lg:col-span-3",
-              )}
+              className={
+                library.genres.length > 0 ? "lg:col-span-3" : "lg:col-span-2"
+              }
             >
               <Segments
                 parts={[
@@ -628,7 +627,7 @@ export function ProfileMetrics({
               )}
             </Card>
             {library.genres.length > 0 && (
-              <Card title="Top genres" className="md:col-span-2 lg:col-span-1">
+              <Card title="Top genres">
                 <HorizontalBars
                   total={titleCount}
                   rows={library.genres.map((genre) => ({
