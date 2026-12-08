@@ -139,10 +139,8 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
   const [seasonUnwatchOpen, setSeasonUnwatchOpen] = useState(false);
   const { pending: entrySaving, setPending: setEntrySaving } = useTaskState();
   const { pending: seasonPending, setPending: setSeasonPending } = useTaskState();
-  const draft = item;
   // The header names the title once the poster and title scroll out of view.
   const { past: heroHidden, onScroll: onListScroll } = useScrolledPast(200);
-  const detail = title;
   const returnedSeasonRow = seasonView.season;
   const seasonRow = returnedSeasonRow?.season === season ? returnedSeasonRow : undefined;
   const episodes = seasonRow ? seasonView.episodes : [];
@@ -220,7 +218,7 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
     releaseDate: item.releaseDate,
     genres: item.genres ?? [],
     cast: [],
-    ...detail,
+    ...title,
   };
   const visibleCast = castForDisplay(meta.cast ?? [], meta.genres);
   const overview = meta.overview?.trim();
@@ -387,9 +385,7 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
             : watchedSeasonCount === 1
               ? 'The watched episode'
               : `The ${watchedSeasonCount} watched episodes`
-        } in ${
-          availableSeasons.find((entry) => entry.season === season)?.name ?? `Season ${season}`
-        } will be marked unwatched.`}
+        } in ${seasonNameFor(season)} will be marked unwatched.`}
         confirmLabel="Mark unwatched"
         pendingLabel="Updating…"
         destructive
@@ -443,7 +439,7 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
             {overview ? (
               <ExpandableOverview key={overview} text={overview} style={s.overview} />
             ) : null}
-            {detailsError && !title && (
+            {detailsError && (
               <View style={s.inlineError}>
                 <Text style={s.errorText}>Title details couldn’t be loaded.</Text>
                 <Button title="Retry" variant="ghost" onPress={() => refresh({ force: true })} />
@@ -453,73 +449,67 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
               <Text style={s.metadataHint}>Couldn’t update. Pull to retry.</Text>
             )}
             <SectionHeader title="Your entry" />
-            {draft && (
-              <View style={s.entry}>
-                <View style={s.entrySummary}>
-                  <View style={s.entryStat}>
-                    <Text style={s.entryLabel}>Status</Text>
-                    <Text style={s.entryValue}>
-                      {LIBRARY_STATUSES.find(([status]) => status === draft.status)?.[1]}
-                    </Text>
-                    {/* Listed under Watching too, as the library shows it. */}
-                    {draft.status === 'watched' &&
-                      item.status === 'watched' &&
-                      isAlsoWatching(item, settings?.airingInWatching !== false, today) && (
-                        <Text style={s.entryNote}>Also in Watching</Text>
-                      )}
-                  </View>
-                  <View style={s.entryStat}>
-                    <Text style={s.entryLabel}>Rating</Text>
-                    <Text style={[s.entryValue, draft.rating === undefined && s.entryValueEmpty]}>
-                      {draft.rating === undefined ? 'None' : `★ ${draft.rating.toFixed(1)}`}
-                    </Text>
-                  </View>
-                  <View style={s.entryStat}>
-                    <Text style={s.entryLabel}>Times watched</Text>
-                    <Text style={s.entryValue}>{draft.timesWatched}</Text>
-                  </View>
-                </View>
-                <View>
-                  <Text style={s.entryLabel}>Tags</Text>
-                  {draft.tags.length ? (
-                    <View style={s.entryTagList}>
-                      <TagList
-                        tags={draft.tags}
-                        onPress={(tag) => router.push({ pathname: '/tags/[tag]', params: { tag } })}
-                      />
-                    </View>
-                  ) : (
-                    <Text style={[s.entryValue, s.entryValueEmpty]}>None</Text>
+            <View style={s.entry}>
+              <View style={s.entrySummary}>
+                <View style={s.entryStat}>
+                  <Text style={s.entryLabel}>Status</Text>
+                  <Text style={s.entryValue}>
+                    {LIBRARY_STATUSES.find(([status]) => status === item.status)?.[1]}
+                  </Text>
+                  {/* Listed under Watching too, as the library shows it. */}
+                  {isAlsoWatching(item, settings?.airingInWatching !== false, today) && (
+                    <Text style={s.entryNote}>Also in Watching</Text>
                   )}
                 </View>
+                <View style={s.entryStat}>
+                  <Text style={s.entryLabel}>Rating</Text>
+                  <Text style={[s.entryValue, item.rating === undefined && s.entryValueEmpty]}>
+                    {item.rating === undefined ? 'None' : `★ ${item.rating.toFixed(1)}`}
+                  </Text>
+                </View>
+                <View style={s.entryStat}>
+                  <Text style={s.entryLabel}>Times watched</Text>
+                  <Text style={s.entryValue}>{item.timesWatched}</Text>
+                </View>
               </View>
-            )}
-            {draft && (
-              <LibraryEntryDrawer
-                open={entryOpen}
-                onOpenChange={setEntryOpen}
-                mode="update"
-                initial={draft}
-                unsaved={unsavedEntry}
-                offerAlsoWatching={item.mediaType === 'tv' && settings?.airingInWatching === false}
-                suggestions={tags}
-                suggestionsReady={tagQuery !== undefined}
-                onTagPrefixChange={setTagPrefix}
-                saving={entrySaving}
-                onSubmit={saveEntry}
-                watchedHint={
-                  item.mediaType === 'tv'
-                    ? 'Marking this show as Watched will mark all released episodes as watched.'
-                    : undefined
-                }
-                onRemove={requestRemoval}
-                removePending={removePending}
-              />
-            )}
+              <View>
+                <Text style={s.entryLabel}>Tags</Text>
+                {item.tags.length ? (
+                  <View style={s.entryTagList}>
+                    <TagList
+                      tags={item.tags}
+                      onPress={(tag) => router.push({ pathname: '/tags/[tag]', params: { tag } })}
+                    />
+                  </View>
+                ) : (
+                  <Text style={[s.entryValue, s.entryValueEmpty]}>None</Text>
+                )}
+              </View>
+            </View>
+            <LibraryEntryDrawer
+              open={entryOpen}
+              onOpenChange={setEntryOpen}
+              mode="update"
+              initial={item}
+              unsaved={unsavedEntry}
+              offerAlsoWatching={item.mediaType === 'tv' && settings?.airingInWatching === false}
+              suggestions={tags}
+              suggestionsReady={tagQuery !== undefined}
+              onTagPrefixChange={setTagPrefix}
+              saving={entrySaving}
+              onSubmit={saveEntry}
+              watchedHint={
+                item.mediaType === 'tv'
+                  ? 'Marking this show as Watched will mark all released episodes as watched.'
+                  : undefined
+              }
+              onRemove={requestRemoval}
+              removePending={removePending}
+            />
             <CastSection
               members={visibleCast}
               loading={
-                (!detail || titleRequestState?.state === 'inFlight') &&
+                (!title || titleRequestState?.state === 'inFlight') &&
                 titleRequestState?.state !== 'failed' &&
                 touchError === undefined
               }
@@ -528,7 +518,7 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
             {item.mediaType === 'tv' && (
               <>
                 <SectionHeader title="Episodes" />
-                {!detail ? (
+                {!title ? (
                   detailsLoading ? (
                     <EpisodeSkeletonRows count={2} />
                   ) : (
@@ -575,7 +565,7 @@ function ItemDetailRoute({ itemId }: { itemId: Id<'items'> }) {
                       }}
                     />
                     {!seasonRow && !seasonError && <EpisodeSkeletonRows />}
-                    {seasonError && !seasonRow && (
+                    {seasonError && (
                       <View style={s.inlineError}>
                         <Text style={s.errorText}>Episodes couldn’t be loaded.</Text>
                         <Button
