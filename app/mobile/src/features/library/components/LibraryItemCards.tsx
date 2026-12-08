@@ -2,10 +2,10 @@ import { useCallback, useState } from 'react';
 import { router } from 'expo-router';
 import { Text, View } from 'react-native';
 import { NativePressable } from '@/components/ui/NativePressable';
-import { PosterBadges } from '@/components/ui/PosterBadges';
 import { PosterCaption } from '@/components/ui/PosterCaption';
 import { PosterImage } from '@/components/ui/PosterImage';
 import { colors } from '@/constants/colors';
+import { radius } from '@/constants/theme';
 import {
   listTypography,
   type ListSpacing,
@@ -97,8 +97,11 @@ export function LibraryPosterCard({
       <View pointerEvents="none">
         <View>
           <PosterImage path={item.posterPath} title={item.title} />
-          {labels === 'onPoster' && (
-            <PosterBadges rank={ranked ? rank : undefined} compact={compact} />
+          {labels === 'onPoster' && ranked && (
+            // On the poster, so the caption keeps its full width for the title.
+            <View style={[s.posterRank, compact && s.posterRankCompact]}>
+              <Text style={[s.posterRankText, compact && s.posterRankTextCompact]}>{rank}</Text>
+            </View>
           )}
         </View>
         {labels !== 'hidden' && (
@@ -341,6 +344,27 @@ const s = createAppStyles(
     captionBox: { minHeight: 6 + 16 * 2 },
     captionBoxCompact: { minHeight: 5 + 13 * 2 },
     cardRank: { color: colors.muted, fontWeight: '500' },
+    posterRank: {
+      position: 'absolute',
+      left: 5,
+      bottom: 5,
+      minWidth: 22,
+      height: 22,
+      paddingHorizontal: 6,
+      borderRadius: radius.pill,
+      backgroundColor: 'rgba(10, 10, 11, 0.82)',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    posterRankCompact: { left: 4, bottom: 4, minWidth: 18, height: 18, paddingHorizontal: 5 },
+    posterRankText: {
+      color: colors.text,
+      fontSize: 11,
+      lineHeight: 14,
+      fontWeight: '700',
+      fontVariant: ['tabular-nums'],
+    },
+    posterRankTextCompact: { fontSize: 10, lineHeight: 12 },
     row: {
       width: '100%',
       minWidth: 0,
@@ -407,5 +431,7 @@ const s = createAppStyles(
     'cardTitleCompact',
     'cardTitleShrunk',
     'cardTitleShrunkCompact',
+    'posterRankText',
+    'posterRankTextCompact',
   ] as const,
 );
