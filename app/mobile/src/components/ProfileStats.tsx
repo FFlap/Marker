@@ -80,15 +80,15 @@ function Bar({
   max,
   highlighted,
   peak,
-  peakDate,
+  date,
   peakAlign = 'center',
 }: {
   value: number;
   max: number;
   highlighted: boolean;
   peak: boolean;
-  /** Shown beside the peak value where the axis doesn't name the day ("22 · Nov 23"). */
-  peakDate?: string;
+  /** Named beside the peak value, since the axis names few days in full ("22 · Nov 23"). */
+  date: string;
   /** Near the chart's edges the label is anchored inward so it isn't cut off. */
   peakAlign?: 'left' | 'center' | 'right';
 }) {
@@ -105,7 +105,7 @@ function Bar({
             peakAlign === 'right' && s.peakLabelRight,
           ]}
         >
-          {peakDate ? `${value.toLocaleString()} · ${peakDate}` : value.toLocaleString()}
+          {`${value.toLocaleString()} · ${date}`}
         </Text>
       )}
       {/* Empty days keep a stub, so every day (today included) has a visible slot. */}
@@ -183,11 +183,7 @@ function ActivityChart({
             value={bucket.episodes}
             max={max}
             peak={index === labelled}
-            // A picked bar always names its day; the peak does wherever the axis doesn't
-            // name its own bar (Month, and Year's unlabelled months).
-            peakDate={
-              index === selected || dense || bucket.label !== bucket.long ? bucket.long : undefined
-            }
+            date={bucket.long}
             peakAlign={
               index < Math.max(1, buckets.length * 0.2)
                 ? 'left'
