@@ -33,7 +33,6 @@ export function StepSlider({
   onPreview,
   accessibilityLabel,
   valueLabel,
-  disabled = false,
   stopLabels,
 }: {
   steps: number;
@@ -45,7 +44,6 @@ export function StepSlider({
   onPreview?: (index: number | undefined) => void;
   accessibilityLabel: string;
   valueLabel: string;
-  disabled?: boolean;
   /** A label under each stop (such as 3 · 4 · 5); the current one is white. */
   stopLabels?: readonly string[];
 }) {
@@ -89,7 +87,7 @@ export function StepSlider({
   };
 
   const pan = Gesture.Pan()
-    .enabled(!disabled && width > 0)
+    .enabled(width > 0)
     .activeOffsetX([-4, 4])
     .failOffsetY([-14, 14])
     .onStart(() => {
@@ -110,7 +108,7 @@ export function StepSlider({
       else runOnJS(preview)(undefined);
     });
   const tap = Gesture.Tap()
-    .enabled(!disabled && width > 0)
+    .enabled(width > 0)
     .onEnd((event) => {
       const next = nearest(event.x);
       position.set(
@@ -133,7 +131,6 @@ export function StepSlider({
         accessibilityRole="adjustable"
         accessibilityLabel={accessibilityLabel}
         accessibilityValue={{ text: valueLabel }}
-        accessibilityState={{ disabled }}
         accessibilityActions={[
           { name: 'increment', label: 'Increase' },
           { name: 'decrement', label: 'Decrease' },
@@ -143,7 +140,7 @@ export function StepSlider({
           if (nativeEvent.actionName === 'decrement') select(Math.max(0, index - 1));
         }}
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-        style={[s.touch, disabled && s.disabled]}
+        style={s.touch}
       >
         <View pointerEvents="none" style={s.track}>
           <Animated.View style={[s.fill, fillStyle]} />
@@ -213,7 +210,6 @@ const s = createAppStyles(
       borderColor: colors.control,
       overflow: 'hidden',
     },
-    disabled: { opacity: 0.45 },
     fill: {
       position: 'absolute',
       left: 0,
