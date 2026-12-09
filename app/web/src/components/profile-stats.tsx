@@ -318,8 +318,8 @@ function HorizontalBars({
   const peak = Math.max(0, ...rows.map((row) => row.value));
   const max = total ?? peak;
   return (
-    // The label column fits the card's longest label, so short labels leave the bars room.
-    <ul className="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)_minmax(2rem,max-content)] gap-x-3 gap-y-3">
+    // Fixed label and count columns, so stacked cards' bars start and end on the same lines.
+    <ul className="grid grid-cols-[5.5rem_minmax(0,1fr)_2.5rem] gap-x-3 gap-y-3">
       {rows.map((row) => {
         const fraction = max ? row.value / max : 0;
         return (
