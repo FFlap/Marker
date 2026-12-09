@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
  * panel, with fields one step above it.
  */
 const floatingClass =
-  "raised-surface z-50 overflow-hidden rounded-lg border border-line bg-surface shadow-lg focus:outline-none data-[state=closed]:animate-pop-out data-[state=open]:animate-pop-in";
+  "raised-surface z-50 overflow-hidden rounded-lg border border-line-strong/70 bg-surface shadow-lg focus:outline-none data-[state=closed]:animate-pop-out data-[state=open]:animate-pop-in";
 
 export const Menu = MenuPrimitive.Root;
 export const MenuTrigger = MenuPrimitive.Trigger;

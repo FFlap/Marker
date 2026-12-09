@@ -94,8 +94,10 @@ export function SettingsPage() {
       <PageHeader
         title={phonePage ? TITLES[requested] : "Settings"}
         back={phonePage ? "always" : "phone"}
-        // A category page goes back to the list; the list itself goes home.
-        backFallback={phonePage ? "/settings" : "/"}
+        // A category page always goes back to the list, however it was reached (one pane
+        // after another on a wide screen adds history); the list itself goes back home.
+        backFallback="/"
+        backTo={phonePage ? "/settings" : undefined}
         width="wide"
       />
       <Page className="pt-2">

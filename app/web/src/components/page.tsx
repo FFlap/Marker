@@ -36,7 +36,14 @@ export function Page({
   );
 }
 
-export function BackButton({ fallback = "/" }: { fallback?: RoutePath }) {
+export function BackButton({
+  fallback = "/",
+  to,
+}: {
+  fallback?: RoutePath;
+  /** Always goes here, rather than back through history. */
+  to?: RoutePath;
+}) {
   const navigate = useNavigate();
   const router = useRouter();
   return (
@@ -44,6 +51,10 @@ export function BackButton({ fallback = "/" }: { fallback?: RoutePath }) {
       aria-label="Go back"
       className="-ml-2.5"
       onClick={() => {
+        if (to) {
+          void navigate({ to });
+          return;
+        }
         if (router.history.canGoBack()) {
           router.history.back();
           return;
@@ -84,6 +95,7 @@ export function PageHeader({
   center,
   back,
   backFallback,
+  backTo,
   tab = false,
   className,
   width = "wide",
@@ -104,6 +116,8 @@ export function PageHeader({
   center?: ReactNode;
   back?: "always" | "phone";
   backFallback?: RoutePath;
+  /** Where Back always goes, for pages with one fixed parent. */
+  backTo?: RoutePath;
   tab?: boolean;
   className?: string;
   width?: "reading" | "wide";
@@ -132,7 +146,7 @@ export function PageHeader({
           {tab && <AccountMenu className="mr-1" />}
           {back && (
             <span className={cn(back === "phone" && "md:hidden")}>
-              <BackButton fallback={backFallback} />
+              <BackButton fallback={backFallback} to={backTo} />
             </span>
           )}
           <Title

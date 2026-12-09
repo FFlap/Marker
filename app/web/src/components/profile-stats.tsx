@@ -318,13 +318,14 @@ function HorizontalBars({
   const peak = Math.max(0, ...rows.map((row) => row.value));
   const max = total ?? peak;
   return (
-    <ul className="grid gap-3">
+    // The label column fits the card's longest label, so short labels leave the bars room.
+    <ul className="grid grid-cols-[minmax(0,max-content)_minmax(0,1fr)_minmax(2rem,max-content)] gap-x-3 gap-y-3">
       {rows.map((row) => {
         const fraction = max ? row.value / max : 0;
         return (
           <li
             key={row.label}
-            className="grid grid-cols-[92px_minmax(0,1fr)_40px] items-center gap-3"
+            className="col-span-3 grid grid-cols-subgrid items-center"
           >
             <span className="truncate text-meta font-medium text-fg-secondary">
               {row.label}
@@ -485,7 +486,8 @@ export function ProfileMetrics({
       <div
         className={cn(
           "grid grid-cols-2 gap-3",
-          activity.activeDays > 1 && "md:grid-cols-4",
+          // Four across only where each tile has room for its caption on one line.
+          activity.activeDays > 1 && "xl:grid-cols-4",
         )}
       >
         <StatTile
@@ -612,8 +614,10 @@ export function ProfileMetrics({
               )}
             </Card>
             <Card title="Ratings">
+              {/* Against the whole library, like the cards beside it, so 1 never looks bigger
+                  than 9. */}
               <HorizontalBars
-                total={rated || undefined}
+                total={titleCount}
                 rows={RATING_ROWS.map((row) => ({
                   label: row.label,
                   value: library.ratings[row.index],

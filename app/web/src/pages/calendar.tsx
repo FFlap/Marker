@@ -60,8 +60,6 @@ function CalendarDay({
   const capacity = Math.max(1, Math.floor((height - 48) / CHIP_HEIGHT));
   const overflow = list.length > capacity;
   const shown = overflow ? Math.max(0, capacity - 1) : list.length;
-  // With room for two lines each, titles wrap rather than cut off after a few letters.
-  const wrap = list.length * 2 <= capacity;
 
   return (
     <button
@@ -77,7 +75,7 @@ function CalendarDay({
       disabled={disabled}
       onClick={onSelect}
       className={cn(
-        "group flex min-h-[56px] min-w-0 flex-col items-stretch gap-1 overflow-hidden border-t border-line px-1 pb-1 pt-2.5 text-left transition-colors duration-fast sm:min-h-[108px] sm:px-2.5 sm:py-2 sm:[&:not(:nth-child(7n))]:border-r",
+        "group flex min-h-[56px] min-w-0 flex-col items-stretch gap-1 overflow-hidden border-t border-line px-1 pb-1 pt-2.5 text-left transition-colors duration-fast sm:min-h-[84px] lg:min-h-[108px] sm:px-2.5 sm:py-2 sm:[&:not(:nth-child(7n))]:border-r",
         // Phones mark the chosen day on its number; a filled square reads heavy without columns.
         // Today already wears its white circle, so choosing it adds no fill.
         selected && !today ? "sm:bg-surface" : "hover:bg-surface/60",
@@ -117,14 +115,8 @@ function CalendarDay({
                 className="flex min-w-0 items-start gap-1.5 text-meta font-medium text-fg"
               >
                 <span className="mt-[6.5px] size-[5px] shrink-0 rounded-full bg-fg" />
-                <span
-                  className={cn(
-                    "min-w-0",
-                    wrap ? "line-clamp-2 break-words" : "truncate",
-                  )}
-                >
-                  {event.title}
-                </span>
+                {/* One line each, so a long title or a busy day keeps the cell's rhythm. */}
+                <span className="min-w-0 truncate">{event.title}</span>
               </span>
             ))}
             {overflow && (

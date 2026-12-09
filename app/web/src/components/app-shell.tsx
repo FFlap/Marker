@@ -238,7 +238,7 @@ function Sidebar({
             username={profile?.username}
             url={profile?.avatarUrl}
             size={40}
-            className={cn("max-lg:!size-8", collapsed && "lg:!size-8")}
+            className={cn("max-lg:!size-7", collapsed && "lg:!size-7")}
           />
           <span
             className={cn("hidden min-w-0 lg:grid", collapsed && "lg:hidden")}

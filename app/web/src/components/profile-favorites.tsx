@@ -76,13 +76,16 @@ export function ProfileFavorites({
   const [search, setSearch] = useState("");
   // While the picker covers the page, a failure shows inside it instead of a toast behind it.
   const [pickerError, setPickerError] = useState<string>();
+  // Read when a save fails, which can be after the picker has closed.
+  const pickerOpen = useRef(false);
   const openPicker = (section: FavoriteSection | undefined) => {
+    pickerOpen.current = section !== undefined;
     setPickerError(undefined);
     setSearch("");
     setPickerType(section);
   };
   const reportFailure = (message: string) => {
-    if (pickerType) setPickerError(message);
+    if (pickerOpen.current) setPickerError(message);
     else toast.show(message);
   };
   const eligible = useQuery(

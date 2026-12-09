@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Bell, Clock3, Eye, Settings, Star } from "lucide-react";
+import { Clock3, Eye, Settings, Star } from "lucide-react";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@marker/shared/api";
@@ -8,7 +8,6 @@ import { Page, PageHeader } from "@/components/page";
 import { IconButton } from "@/components/ui/button";
 import {
   Avatar,
-  EmptyState,
   PosterImage,
   SectionHeading,
   Skeleton,
@@ -44,9 +43,6 @@ function detail(entry: Activity) {
 export function NotificationsPage() {
   const activity = useQuery(api.notifications.feed, {});
   const requests = useQuery(api.profiles.followRequests, {});
-  // Rows keep to a reading width; with nothing to read, the empty state centres on the whole
-  // page beneath the full-width header.
-  const empty = activity?.length === 0 && !requests?.length;
   return (
     <>
       <PageHeader
@@ -60,7 +56,7 @@ export function NotificationsPage() {
           </IconButton>
         }
       />
-      <Page width={empty ? "wide" : "reading"}>
+      <Page width="reading">
         <FollowRequestList className="mb-8" />
         {!!requests?.length && (
           <SectionHeading title="Activity" className="mb-2" />
@@ -133,12 +129,13 @@ export function NotificationsPage() {
             })}
           </ul>
         ) : (
-          <EmptyState
-            icon={Bell}
-            title="Nothing new yet"
-            detail="Activity from people you follow will appear here."
-            fill
-          />
+          // Where the first row would be, under the title, like the other in-page empty states.
+          <div className="grid gap-1 pt-1">
+            <p className="text-row-title text-fg">Nothing new yet</p>
+            <p className="text-body text-fg-muted">
+              Activity from people you follow will appear here.
+            </p>
+          </div>
         )}
       </Page>
     </>

@@ -268,6 +268,21 @@ export function AddTitleDialog({
     }
   }
 
+  const loadMoreButton = hasMore && (
+    <Button
+      variant="outline"
+      size="md"
+      className="mt-3 justify-self-center"
+      disabled={loadingMore}
+      onClick={loadMore}
+    >
+      {loadingMore
+        ? "Loading…"
+        : loadMoreFailed
+          ? "Couldn’t load more · Try again"
+          : "Load more"}
+    </Button>
+  );
   return (
     <Dialog
       open={open}
@@ -395,9 +410,11 @@ export function AddTitleDialog({
                   }
                 />
               ) : visible.length === 0 ? (
+                // A page can come back empty with more after it, so Load more stays offered.
                 <EmptyState
                   title="No matching titles"
                   detail="Check the spelling or try another name."
+                  action={loadMoreButton || undefined}
                 />
               ) : (
                 <div className="grid animate-fade-in gap-0.5">
@@ -425,21 +442,7 @@ export function AddTitleDialog({
                       />
                     );
                   })}
-                  {hasMore && (
-                    <Button
-                      variant="outline"
-                      size="md"
-                      className="mt-3 justify-self-center"
-                      disabled={loadingMore}
-                      onClick={loadMore}
-                    >
-                      {loadingMore
-                        ? "Loading…"
-                        : loadMoreFailed
-                          ? "Couldn’t load more · Try again"
-                          : "Load more"}
-                    </Button>
-                  )}
+                  {loadMoreButton}
                 </div>
               )}
             </div>

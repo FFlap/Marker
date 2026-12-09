@@ -237,6 +237,7 @@ export function PosterImage({
   const [failedSrc, setFailedSrc] = React.useState<string>();
   const failed = failedSrc !== undefined && failedSrc === src;
   const thumbnail = rounded === "xs";
+  const initial = title.match(/[\p{L}\p{N}]/u)?.[0]?.toLocaleUpperCase();
   return (
     <span
       className={cn(
@@ -251,9 +252,13 @@ export function PosterImage({
         aria-hidden="true"
         className="absolute inset-0 grid place-items-center px-3 text-center text-meta font-semibold text-fg-muted"
       >
-        {/* Too small for the title: a quiet film mark says there's no artwork yet. */}
+        {/* Too small for the whole title, a thumbnail shows its first letter instead. */}
         {thumbnail ? (
-          <Film className="size-4 text-fg-faint" strokeWidth={1.8} />
+          initial ? (
+            <span className="text-row-title text-fg-secondary">{initial}</span>
+          ) : (
+            <Film className="size-4 text-fg-faint" strokeWidth={1.8} />
+          )
         ) : (
           <span className="line-clamp-4">{title}</span>
         )}

@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Tags } from "lucide-react";
 import { PosterImage, Skeleton } from "@/components/ui/content";
+import { DEFAULT_DISPLAY, posterGrid } from "@/lib/display-preferences";
 import { cn } from "@/lib/utils";
 
 export type TagGalleryEntry = {
@@ -9,16 +10,24 @@ export type TagGalleryEntry = {
   posters: { key: string; title: string; posterPath?: string }[];
 };
 
-/** Back posters fan out behind the first; hovering spreads them a little further. */
-const FAN = [
-  "z-[3] group-hover/tag:-translate-y-1.5",
-  "z-[2] translate-x-[20%] rotate-[6deg] brightness-[0.65] group-hover/tag:translate-x-[25%] group-hover/tag:rotate-[7deg]",
-  "z-[1] -translate-x-[20%] -rotate-[6deg] brightness-[0.65] group-hover/tag:-translate-x-[25%] group-hover/tag:-rotate-[7deg]",
+/**
+ * Back posters peek out above the front one, each a little narrower and darker, like a stack
+ * seen from the front; hovering lifts them a touch further. They stay within the poster's
+ * column, so the grid is exactly the library's.
+ */
+const DECK = [
+  "relative z-[3] group-hover/tag:-translate-y-0.5",
+  "absolute inset-x-0 top-0 z-[2] origin-top -translate-y-[4.5%] scale-x-[0.9] scale-y-[0.9] brightness-[0.6] group-hover/tag:-translate-y-[5.5%]",
+  "absolute inset-x-0 top-0 z-[1] origin-top -translate-y-[9%] scale-x-[0.8] scale-y-[0.8] brightness-[0.4] group-hover/tag:-translate-y-[11%]",
 ] as const;
 
+/** The library's poster grid, with a taller row gap for each tile's name. */
+const grid = posterGrid(DEFAULT_DISPLAY.gridColumns);
+const gridClassName = cn(grid.className, "gap-y-6 sm:gap-y-8");
+
 /**
- * Tags as tiles of fanned posters with the tag's name under them. The front poster is most of
- * its tile and the fan stays inside it, so a lone poster and a full stack read as the same size.
+ * Tags as stacks of their posters with the tag's name under them. The front poster is as wide
+ * as a library poster and starts at the content edge, like every other grid.
  */
 export function TagGallery({
   entries,
@@ -32,7 +41,7 @@ export function TagGallery({
   };
 }) {
   return (
-    <div className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(theme(spacing.tag-tile),1fr))]">
+    <div className={gridClassName} style={grid.style}>
       {entries.map((entry) => {
         const posters = entry.posters.slice(0, 3);
         const target = link(entry);
@@ -43,35 +52,37 @@ export function TagGallery({
             to={target.to as "/tags/$tag"}
             params={target.params as { tag: string }}
             aria-label={`Open ${entry.label} tag`}
-            className="group/tag grid min-w-0 gap-3 rounded-lg"
+            className="group/tag grid min-w-0 content-start gap-3 rounded-sm"
           >
-            {/* The front poster is just under two thirds of the tile, so the fanned ones behind
-                it, corners and all, end at the tile's edges and line up with the content edge. */}
-            <span className="relative flex aspect-[6/7] items-end justify-center">
+            {/* Headroom above the front poster for the stack, so every tile's front poster
+                sits at the same height whether or not it has posters behind it. */}
+            <span className="block pt-[13.5%]">
               {posters.length ? (
-                posters.map((poster, index) => (
-                  <span
-                    key={poster.key}
-                    className={cn(
-                      "absolute bottom-1 w-[62%] transition-transform duration-slow ease-out",
-                      FAN[index],
-                    )}
-                  >
-                    <PosterImage
-                      path={poster.posterPath}
-                      title={poster.title}
-                      rounded="sm"
-                      className="bg-elevated shadow-md"
-                    />
-                  </span>
-                ))
+                <span className="relative block">
+                  {posters.map((poster, index) => (
+                    <span
+                      key={poster.key}
+                      className={cn(
+                        "block transition-transform duration-slow ease-out",
+                        DECK[index],
+                      )}
+                    >
+                      <PosterImage
+                        path={poster.posterPath}
+                        title={poster.title}
+                        rounded="sm"
+                        className="bg-elevated shadow-md"
+                      />
+                    </span>
+                  ))}
+                </span>
               ) : (
-                <span className="mb-10 grid size-16 place-items-center rounded-full border border-line-strong">
+                <span className="grid aspect-[2/3] place-items-center rounded-sm border border-line-strong">
                   <Tags className="size-6 text-fg-muted" strokeWidth={1.6} />
                 </span>
               )}
             </span>
-            <span className="truncate text-center text-row-title text-fg">
+            <span className="truncate text-row-title text-fg">
               {entry.label}
             </span>
           </Link>
@@ -83,14 +94,11 @@ export function TagGallery({
 
 export function TagGallerySkeleton({ count = 8 }: { count?: number }) {
   return (
-    <div
-      aria-hidden="true"
-      className="grid grid-cols-2 gap-x-5 gap-y-8 sm:grid-cols-[repeat(auto-fill,minmax(theme(spacing.tag-tile),1fr))]"
-    >
+    <div aria-hidden="true" className={gridClassName} style={grid.style}>
       {Array.from({ length: count }, (_, index) => (
-        <div key={index} className="grid justify-items-center gap-3">
-          <span className="flex aspect-[6/7] w-full items-end justify-center">
-            <Skeleton className="mb-1 aspect-[2/3] w-[62%] rounded-sm" />
+        <div key={index} className="grid content-start gap-3">
+          <span className="block pt-[13.5%]">
+            <Skeleton className="aspect-[2/3] w-full rounded-sm" />
           </span>
           <Skeleton className="h-4 w-20 rounded-full" />
         </div>
