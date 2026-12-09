@@ -33,7 +33,10 @@ const Settings = () => (
   </ToastProvider>
 );
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 beforeEach(() => {
   mocks.stored = { defaultView: "list" };
   mocks.save.mockReset().mockResolvedValue(undefined);
@@ -54,6 +57,31 @@ it("follows server preferences after an optimistic save completes", async () => 
   mocks.stored = { defaultView: "list" };
   rerender(<Settings />);
   expect(screen.getByRole("radio", { name: "List" })).toBeChecked();
+});
+
+it.each([
+  ["beside the list, choosing a category replaces the open pane", true, "", null],
+  [
+    "on a phone, a category opens as a page that goes back to the list",
+    false,
+    null,
+    "/settings",
+  ],
+] as const)("%s", (_name, wide, replace, parent) => {
+  vi.stubGlobal(
+    "matchMedia",
+    (query: string) =>
+      ({
+        matches: wide && query === "(min-width: 1024px)",
+        addEventListener: () => undefined,
+        removeEventListener: () => undefined,
+      }) as unknown as MediaQueryList,
+  );
+  router.params = wide ? { section: "preferences" } : {};
+  render(<Settings />);
+  const row = screen.getByRole("link", { name: /^Notifications/ });
+  expect(row.getAttribute("data-replace")).toBe(replace);
+  expect(row.getAttribute("data-parent")).toBe(parent);
 });
 
 it("reports failed sign-out and allows another attempt", async () => {

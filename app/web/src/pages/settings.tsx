@@ -160,7 +160,8 @@ function SettingsList({ active }: { active?: Section }) {
   // and the open one keeps a soft pill. Like every list's hover fill, the pill reaches into the
   // gutter so the rows' icons and text line up with the page title.
   const chevron = active === undefined;
-  // A category opened from the list as its own page goes back to this entry.
+  // A category opened from the list as its own page goes back to this entry. Beside the list,
+  // choosing another pane replaces the open one, so panes never pile up in history.
   const fromList = chevron ? { parent: "/settings" } : undefined;
   const selected = (section: Section) =>
     active === undefined ? undefined : active === section;
@@ -196,6 +197,7 @@ function SettingsList({ active }: { active?: Section }) {
         <ListRowLink
           to="/settings/$section"
           state={fromList}
+          replace={!chevron}
           params={{ section: "appearance" }}
           label="Appearance"
           icon={LayoutGrid}
@@ -212,6 +214,7 @@ function SettingsList({ active }: { active?: Section }) {
         <ListRowLink
           to="/settings/$section"
           state={fromList}
+          replace={!chevron}
           params={{ section: "preferences" }}
           label="Preferences"
           icon={SlidersVertical}
@@ -222,6 +225,7 @@ function SettingsList({ active }: { active?: Section }) {
         <ListRowLink
           to="/settings/$section"
           state={fromList}
+          replace={!chevron}
           params={{ section: "notifications" }}
           label="Notifications"
           icon={Bell}
@@ -240,6 +244,7 @@ function SettingsList({ active }: { active?: Section }) {
         <ListRowLink
           to="/settings/$section"
           state={fromList}
+          replace={!chevron}
           params={{ section: "about" }}
           label="About"
           icon={Info}

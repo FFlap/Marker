@@ -18,6 +18,8 @@ type LinkProps = Omit<React.ComponentProps<"a">, "children"> & {
   activeProps?: unknown;
   activeOptions?: unknown;
   preload?: unknown;
+  replace?: boolean;
+  state?: { parent?: string };
   children?: React.ReactNode | ((state: { isActive: boolean }) => React.ReactNode);
 };
 
@@ -30,6 +32,8 @@ export const Link = React.forwardRef<HTMLAnchorElement, LinkProps>(
       activeProps: _activeProps,
       activeOptions: _activeOptions,
       preload: _preload,
+      replace,
+      state,
       children,
       ...props
     },
@@ -40,7 +44,14 @@ export const Link = React.forwardRef<HTMLAnchorElement, LinkProps>(
       to,
     );
     return (
-      <a ref={ref} href={href} {...props}>
+      // How the link would navigate, for tests to check: replacing the entry, and its history state.
+      <a
+        ref={ref}
+        href={href}
+        data-replace={replace ? "" : undefined}
+        data-parent={state?.parent}
+        {...props}
+      >
         {typeof children === "function" ? children({ isActive: false }) : children}
       </a>
     );
