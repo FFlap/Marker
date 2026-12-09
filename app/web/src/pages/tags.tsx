@@ -46,7 +46,7 @@ export function TagsPage() {
           />
         }
       />
-      <Page className="pt-2">
+      <Page className="pt-4">
         {collections === undefined ? (
           <TagGallerySkeleton />
         ) : visible.length ? (

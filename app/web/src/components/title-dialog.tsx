@@ -386,8 +386,13 @@ export function AddTitleDialog({
               </fieldset>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
-              {/* The title and the field already say what to do, so nothing shows until a search. */}
-              {query.trim().length < 2 ? null : searching ? (
+              {/* Before a search, the app's prompt, so the dialog never looks half loaded. */}
+              {query.trim().length < 2 ? (
+                <EmptyState
+                  title="Find a title"
+                  detail="Search by name to add it to your library."
+                />
+              ) : searching ? (
                 <div className="grid gap-1 px-3 pt-1" aria-label="Searching">
                   {[0, 1, 2, 3, 4].map((key) => (
                     <div key={key} className="flex items-center gap-4 py-2.5">

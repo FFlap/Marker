@@ -32,7 +32,9 @@ export function StepSlider({
     onPreview?.(undefined);
   };
   return (
-    <div className={cn("grid gap-3", className)}>
+    // Inset from the section's edges, as in the app, so an end stop's thumb isn't lost on the
+    // track's rounded cap.
+    <div className={cn("grid gap-3 px-3", className)}>
       <SliderPrimitive.Root
         min={0}
         max={stops.length - 1}

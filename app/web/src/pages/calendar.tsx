@@ -77,7 +77,7 @@ function CalendarDay({
       disabled={disabled}
       onClick={onSelect}
       className={cn(
-        "group flex min-h-[56px] min-w-0 flex-col items-stretch gap-1 overflow-hidden border-t border-line px-1 pb-1 pt-2.5 text-left transition-colors duration-fast sm:min-h-[84px] lg:min-h-[108px] sm:px-2.5 sm:py-2 sm:[&:not(:nth-child(7n))]:border-r",
+        "group flex min-h-[56px] min-w-0 flex-col items-stretch gap-1 overflow-hidden border-t border-line px-1 pb-1 pt-2.5 text-left transition-colors duration-fast sm:min-h-[92px] lg:min-h-[108px] sm:px-2.5 sm:py-2 sm:[&:not(:nth-child(7n))]:border-r",
         // Phones mark the chosen day on its number; a filled square reads heavy without columns.
         // Today already wears its white circle, so choosing it adds no fill.
         selected && !today ? "sm:bg-surface" : "hover:bg-surface/60",

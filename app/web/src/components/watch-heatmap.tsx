@@ -102,6 +102,12 @@ export function WatchHeatmap({
       behavior: "smooth",
     });
   };
+  // A month that begins fewer than four weeks before the next shows no label, so a year
+  // starting late in a month doesn't open with two labels jammed together.
+  const months = heatmap.months.filter(
+    (month, index, all) =>
+      index === all.length - 1 || all[index + 1].week - month.week >= 4,
+  );
   const cells = heatmap.weeks.flat().filter((day) => day !== null);
   const selected = cells.find((day) => day.date === selectedDate);
   const caption = selected
@@ -192,7 +198,7 @@ export function WatchHeatmap({
                 className="mb-1 grid h-3.5 text-caption font-medium text-fg-secondary"
                 style={{ gridTemplateColumns: columns, columnGap: GAP }}
               >
-                {heatmap.months.map(({ week, label }) => (
+                {months.map(({ week, label }) => (
                   <span
                     key={week}
                     className="whitespace-nowrap"

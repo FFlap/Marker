@@ -71,6 +71,8 @@ export const sizes = {
   "header-md": "82px",
   /** The left column of show, movie and episode pages on wide screens. */
   "detail-aside": "280px",
+  /** An episode's left column: its still is landscape, so it takes more width than a poster. */
+  "detail-aside-wide": "360px",
   /** The narrowest tag tile on wider screens; the gallery fits as many as this allows. */
   "tag-tile": "200px",
   rail: "76px",

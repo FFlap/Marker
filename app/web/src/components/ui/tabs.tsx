@@ -54,7 +54,7 @@ export function UnderlineTabs<T extends string>({
       aria-label={label}
       tabIndex={-1}
       className={cn(
-        "relative grid border-b border-line md:flex md:gap-4",
+        "relative grid border-b border-line md:flex md:gap-8",
         className,
       )}
       style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
@@ -85,7 +85,7 @@ export function UnderlineTabs<T extends string>({
             onClick={() => onChange(tab.value)}
             className={cn(
               // Body size, like the app's tabs, so they read as navigation over the rows below.
-              "flex min-h-[50px] min-w-0 items-center justify-center text-body font-semibold transition-colors duration-base ease-out md:px-2",
+              "flex min-h-[50px] min-w-0 items-center justify-center text-body font-semibold transition-colors duration-base ease-out",
               selected ? "text-fg" : "text-fg-muted hover:text-fg-secondary",
             )}
           >

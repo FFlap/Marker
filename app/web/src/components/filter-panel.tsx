@@ -306,7 +306,8 @@ export function FilterPanel({
         aria-label={title}
         className="flex max-h-[min(560px,calc(100dvh-120px))] flex-col"
       >
-        <div className="flex min-h-14 items-center gap-1 px-3 pt-1">
+        {/* Phones set the panel as a card like the dialogs, so its text takes their wider inset. */}
+        <div className="flex min-h-14 items-center gap-1 px-3 pt-1 max-sm:px-[18px]">
           {current ? (
             <IconButton
               size="sm"
@@ -338,7 +339,7 @@ export function FilterPanel({
         </div>
         <div
           ref={views}
-          className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5"
+          className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-1.5 max-sm:px-3"
         >
           {current ? (
             <div key={current.key} className="animate-slide-in-right">
@@ -385,9 +386,9 @@ export function FilterPanel({
             </div>
           )}
         </div>
-        <div className="p-3">
+        <div className="px-[18px] py-3 max-sm:px-6">
           {/* Choices apply as they're made, so Done only closes. It is the panel's main action
-              at every size, as in the app. */}
+              at every size, as in the app, and shares the heading's and rows' edges. */}
           <PopoverClose asChild>
             <Button size="md" className="w-full">
               Done

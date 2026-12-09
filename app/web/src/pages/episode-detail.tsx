@@ -354,7 +354,7 @@ function EpisodeDetail({
         backFallback="/"
       />
       <Page className="pt-2">
-        <div className="grid gap-10 lg:grid-cols-[theme(spacing.detail-aside)_minmax(0,1fr)] lg:gap-14">
+        <div className="grid gap-10 lg:grid-cols-[theme(spacing.detail-aside-wide)_minmax(0,1fr)] lg:gap-14">
           {/* Tablets set the still beside the title, as the show page does with its poster. */}
           {(wide || phone) && (
             <div className="grid content-start gap-8">
