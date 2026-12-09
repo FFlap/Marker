@@ -78,3 +78,14 @@ export const sizes = {
   rail: "76px",
   "bottom-nav": "64px",
 };
+
+/** Every animation's timing: how long it takes, and how it starts and stops. */
+export const motion = {
+  duration: { fast: 140, base: 220, slow: 320 },
+  easing: {
+    /** Everything that enters or settles. */
+    out: "cubic-bezier(0.22, 1, 0.36, 1)",
+    /** Everything that leaves. */
+    in: "cubic-bezier(0.4, 0, 1, 1)",
+  },
+} as const;

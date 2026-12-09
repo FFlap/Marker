@@ -125,62 +125,43 @@ html.pointer-sorting * {
   user-select: none !important;
 }
 
+/* A title held on a touch screen lifts to be dragged, rather than selecting its text or
+   opening the browser's link preview. */
 [data-pointer-sortable-item] {
-  position: relative;
-  transition:
-    opacity 140ms ease-out,
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 140ms ease-out;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
+/* While a mouse drags, the titles it passes don't light up as if hovered. */
+html[data-sorting-pointer="mouse"] [data-pointer-sortable-item],
+html[data-sorting-pointer="mouse"] [data-sortable-fixed] {
+  pointer-events: none;
+}
+
+/* While a title is dragged, the others slide between their places. */
+html.pointer-sorting [data-pointer-sortable-item] {
+  transition: transform theme("transitionDuration.base")
+    theme("transitionTimingFunction.out");
+}
+
+/* The dragged title's place, held open while its lifted copy is away. */
 [data-sortable-active="true"] {
-  opacity: 0.4;
-  transform: scale(0.98);
+  visibility: hidden;
 }
 
-/* Where the dragged title will land: a line before the title it is over, or after it when
-   the title moves forward within its section. */
-[data-sortable-over="true"]:not([data-sortable-active="true"])::before {
-  content: "";
-  position: absolute;
-  z-index: 2;
-  left: 12px;
-  right: 12px;
-  top: -1px;
-  height: 2px;
-  border-radius: 999px;
-  background: rgb(var(--fg));
-}
-
-[data-sortable-after="true"]:not([data-sortable-active="true"])::before {
-  top: auto;
-  bottom: -1px;
-}
-
-[data-view="posters"][data-sortable-over="true"]:not(
-    [data-sortable-active="true"]
-  )::before {
-  left: -8px;
-  right: auto;
-  top: 0;
-  bottom: 0;
-  width: 2px;
-  height: auto;
-}
-
-[data-view="posters"][data-sortable-after="true"]:not(
-    [data-sortable-active="true"]
-  )::before {
-  left: auto;
-  right: -8px;
-}
-
-[data-pointer-sortable-group] {
-  transition: background-color 140ms ease-out;
-}
-
-[data-sortable-group-over="true"] {
-  background-color: rgb(var(--surface));
+/* The lifted copy of a dragged title, as in the app: raised off the page and outlined. */
+.sortable-ghost {
+  position: fixed;
+  z-index: 60;
+  padding: 4px;
+  border: 1px solid rgb(var(--fg));
+  border-radius: calc(theme("borderRadius.sm") + 5px);
+  background-color: rgb(var(--elevated));
+  box-shadow: theme("boxShadow.lg");
+  scale: 1.025;
+  pointer-events: none;
+  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {

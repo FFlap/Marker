@@ -91,9 +91,10 @@ type DragBindings = {
 };
 
 /**
- * One title in a library section, as a list row or a poster. The whole card opens the title;
- * with a mouse it can be dragged to reorder, right-clicked (or long-pressed) for its actions,
- * and hovering shows its ⋮ menu. Alt + ↑/↓ moves it with the keyboard.
+ * One title in a library section, as a list row or a poster. The whole card opens the title.
+ * It can be dragged to reorder (on a touch screen, held until it lifts), right-clicked for its
+ * actions (or held and let go), and hovering shows its ⋮ menu. Alt + ↑/↓ moves it with the
+ * keyboard.
  */
 const NO_ACTIONS: readonly (readonly MenuAction[])[] = [];
 const DEFAULT_SECTIONS = ["Watched", "Watching"] as const;
@@ -156,7 +157,6 @@ export function LibraryCard({
       <div
         {...drag?.itemProps}
         {...drag?.dragProps}
-        data-view={display.view}
         className={cn(
           // Positions the poster's menu, also on cards that can't be dragged.
           "group/card relative min-w-0",

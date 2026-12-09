@@ -1,6 +1,6 @@
 import type { Config } from "tailwindcss";
 import forms from "@tailwindcss/forms";
-import { sizes, typeScale } from "./src/lib/tokens";
+import { motion, sizes, typeScale } from "./src/lib/tokens";
 
 /**
  * Marker's one visual system, shared in spirit with the mobile app (`app/mobile/src/constants`).
@@ -100,16 +100,11 @@ export default {
         dialog: "480px",
         "dialog-wide": "560px",
       },
-      transitionTimingFunction: {
-        /** Everything that enters or settles. */
-        out: "cubic-bezier(0.22, 1, 0.36, 1)",
-        /** Everything that leaves. */
-        in: "cubic-bezier(0.4, 0, 1, 1)",
-      },
+      transitionTimingFunction: motion.easing,
       transitionDuration: {
-        fast: "140ms",
-        base: "220ms",
-        slow: "320ms",
+        fast: `${motion.duration.fast}ms`,
+        base: `${motion.duration.base}ms`,
+        slow: `${motion.duration.slow}ms`,
       },
       keyframes: {
         "fade-in": { from: { opacity: "0" }, to: { opacity: "1" } },

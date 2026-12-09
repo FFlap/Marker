@@ -26,6 +26,7 @@ import { useOperation } from "@/hooks/use-operation";
 import {
   usePointerSortable,
   type SortableLocation,
+  type SortableTarget,
 } from "@/hooks/use-pointer-sortable";
 import { DEFAULT_DISPLAY, posterGrid } from "@/lib/display-preferences";
 import { cn } from "@/lib/utils";
@@ -201,7 +202,9 @@ export function ProfileFavorites({
   };
 
   const sortable = usePointerSortable({
-    onMove: (source: SortableLocation, target: SortableLocation) => {
+    // Each shelf keeps its own kind of title.
+    crossGroups: false,
+    onMove: (source: SortableLocation, target: SortableTarget) => {
       if (source.group !== target.group) return;
       const section = sections.find(
         (entry) => entry.section === source.group,
@@ -505,7 +508,6 @@ function FavoriteCard({
     <div
       {...drag?.itemProps}
       {...drag?.dragProps}
-      data-view="posters"
       className="group/card relative min-w-0"
     >
       <Link

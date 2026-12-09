@@ -45,6 +45,7 @@ import { useOperation } from "@/hooks/use-operation";
 import {
   usePointerSortable,
   type SortableLocation,
+  type SortableTarget,
 } from "@/hooks/use-pointer-sortable";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useSessionLibraryView } from "@/hooks/use-session-library-view";
@@ -56,7 +57,6 @@ import {
   type LibraryFilters,
 } from "@/lib/library-filters";
 import { libraryStatusLabels, libraryStatuses } from "@/lib/library-status";
-import { cn } from "@/lib/utils";
 import type { WebLibraryItem } from "@/types";
 
 type Status = WebLibraryItem["status"];
@@ -174,6 +174,12 @@ function TagDetail({ tag }: { tag: string }) {
   const [filters, setFilters] = useState<LibraryFilters>(NO_FILTERS);
   const [orders, setOrders] = useState<Partial<Record<Status, string[]>>>({});
   const [moving, setMoving] = useState<string>();
+  /** A title moving to another section, shown in its new place while the move saves. */
+  const [placing, setPlacing] = useState<{
+    id: string;
+    status: Status;
+    index: number;
+  }>();
   const movePending = useRef(false);
   const [confirming, setConfirming] = useState<{
     item: RankedItem;
@@ -213,19 +219,28 @@ function TagDetail({ tag }: { tag: string }) {
     filters.status !== "all" ||
     filters.minimum > 0;
 
+  const statusOf = (item: RankedItem) =>
+    placing?.id === String(item._id) ? placing.status : item.status;
+
   const ordered = (status: Status, source: RankedItem[] = ranked) => {
-    const items = source.filter((item) => item.status === status);
+    const items = source.filter((item) => statusOf(item) === status);
     const order = orders[status];
-    if (!order) return items;
     const position = (id: string) => {
-      const index = order.indexOf(id);
+      const index = order?.indexOf(id) ?? -1;
       return index < 0 ? Number.MAX_SAFE_INTEGER : index;
     };
-    return items.toSorted(
-      (left, right) =>
-        position(String(left._id)) - position(String(right._id)) ||
-        left.rank - right.rank,
-    );
+    const inOrder = order
+      ? items.toSorted(
+          (left, right) =>
+            position(String(left._id)) - position(String(right._id)) ||
+            left.rank - right.rank,
+        )
+      : items;
+    if (placing?.status !== status) return inOrder;
+    const others = inOrder.filter((item) => String(item._id) !== placing.id);
+    const moved = inOrder.find((item) => String(item._id) === placing.id);
+    if (moved) others.splice(Math.min(placing.index, others.length), 0, moved);
+    return others;
   };
 
   const move = async (status: Status, from: number, to: number) => {
@@ -289,6 +304,7 @@ function TagDetail({ tag }: { tag: string }) {
     );
     movePending.current = true;
     setMoving(String(item._id));
+    setPlacing({ id: String(item._id), status, index: insertion });
     let saved = false;
     let placed = true;
     await runOperation.write(
@@ -337,6 +353,7 @@ function TagDetail({ tag }: { tag: string }) {
         settled: () => {
           movePending.current = false;
           setMoving(undefined);
+          setPlacing(undefined);
         },
       },
     );
@@ -354,16 +371,18 @@ function TagDetail({ tag }: { tag: string }) {
   };
 
   const sortable = usePointerSortable({
-    onMove: (source: SortableLocation, target: SortableLocation) => {
+    onMove: (source: SortableLocation, target: SortableTarget) => {
       const from = libraryStatuses.find((status) => status === source.group);
       const to = libraryStatuses.find((status) => status === target.group);
       if (!from || !to) return;
       if (from === to) {
-        void move(
-          from,
-          source.index,
-          Math.min(target.index, ordered(from).length - 1),
+        // Resolve the dragged title by id, as the section can change during the drag.
+        const section = ordered(from);
+        const index = section.findIndex(
+          (item) => String(item._id) === source.id,
         );
+        if (index >= 0)
+          void move(from, index, Math.min(target.index, section.length - 1));
         return;
       }
       const item = ranked.find((entry) => String(entry._id) === source.id);
@@ -532,11 +551,7 @@ function TagDetail({ tag }: { tag: string }) {
                             actions={actionsFor(item, 0, 0).slice(1)}
                             // Not draggable, but a title dropped on one lands at the top of the section.
                             drag={{
-                              itemProps: sortable.itemProps({
-                                group: status,
-                                id: `also-${item._id}`,
-                                index: 0,
-                              }),
+                              itemProps: sortable.fixedProps(),
                               dragProps: {},
                             }}
                           />
@@ -576,16 +591,15 @@ function TagDetail({ tag }: { tag: string }) {
                             />
                           );
                         })}
+                        {sortable.gap(status)}
+                      </LibraryGrid>
+                    ) : dropping ? (
+                      // Opens a place the size of the title, as a section with titles does.
+                      <LibraryGrid display={display}>
+                        {sortable.gap(status)}
                       </LibraryGrid>
                     ) : sortable.dragging ? (
-                      <p
-                        className={cn(
-                          "grid min-h-16 place-items-center rounded-md border border-dashed text-meta transition-colors duration-fast",
-                          dropping
-                            ? "border-fg text-fg"
-                            : "border-line-strong text-fg-muted",
-                        )}
-                      >
+                      <p className="grid min-h-16 place-items-center rounded-md border border-dashed border-line-strong text-meta text-fg-muted">
                         Drop here
                       </p>
                     ) : (
