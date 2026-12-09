@@ -310,8 +310,12 @@ export function ProfileFavorites({
                           }
                         : undefined
                     }
-                    onMove={(direction) =>
-                      void move(section, index, index + direction)
+                    // Off while a reorder saves, as dragging and the menu are.
+                    onMove={
+                      reordering
+                        ? undefined
+                        : (direction) =>
+                            void move(section, index, index + direction)
                     }
                     actions={[
                       [
@@ -504,20 +508,23 @@ function FavoriteCard({
     dragProps: Record<string, unknown>;
   };
   actions: readonly (readonly MenuAction[])[];
-  onMove: (direction: -1 | 1) => void;
+  onMove?: (direction: -1 | 1) => void;
 }) {
-  const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (!interactive || !event.altKey) return;
-    const direction =
-      event.key === "ArrowLeft" || event.key === "ArrowUp"
-        ? -1
-        : event.key === "ArrowRight" || event.key === "ArrowDown"
-          ? 1
-          : 0;
-    if (!direction) return;
-    event.preventDefault();
-    onMove(direction);
-  };
+  const onKeyDown =
+    interactive && onMove
+      ? (event: KeyboardEvent<HTMLElement>) => {
+          if (!event.altKey) return;
+          const direction =
+            event.key === "ArrowLeft" || event.key === "ArrowUp"
+              ? -1
+              : event.key === "ArrowRight" || event.key === "ArrowDown"
+                ? 1
+                : 0;
+          if (!direction) return;
+          event.preventDefault();
+          onMove(direction);
+        }
+      : undefined;
   const card = (
     <div
       {...drag?.itemProps}
@@ -530,7 +537,7 @@ function FavoriteCard({
         draggable={false}
         onKeyDown={onKeyDown}
         aria-keyshortcuts={
-          interactive ? "Alt+ArrowLeft Alt+ArrowRight" : undefined
+          onKeyDown ? "Alt+ArrowLeft Alt+ArrowRight" : undefined
         }
         className="block rounded-sm"
       >

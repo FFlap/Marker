@@ -172,4 +172,31 @@ describe("profile favorites", () => {
       }),
     );
   });
+
+  it("turns the reorder shortcut off until a save settles", async () => {
+    const save: { done?: () => void } = {};
+    mocks.reorder.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          save.done = resolve;
+        }),
+    );
+    renderFavorites(twoMovies);
+    const movies = screen.getByRole("region", { name: /^Movies/ });
+    fireEvent.keyDown(within(movies).getByRole("link", { name: "Heat" }), {
+      key: "ArrowRight",
+      altKey: true,
+    });
+    const heat = within(movies).getByRole("link", { name: "Heat" });
+    expect(heat).not.toHaveAttribute("aria-keyshortcuts");
+    fireEvent.keyDown(heat, { key: "ArrowLeft", altKey: true });
+    expect(mocks.reorder).toHaveBeenCalledTimes(1);
+    save.done?.();
+    await waitFor(() =>
+      expect(within(movies).getByRole("link", { name: "Heat" })).toHaveAttribute(
+        "aria-keyshortcuts",
+        "Alt+ArrowLeft Alt+ArrowRight",
+      ),
+    );
+  });
 });
