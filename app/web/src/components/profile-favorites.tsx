@@ -77,16 +77,21 @@ export function ProfileFavorites({
   const [search, setSearch] = useState("");
   // While the picker covers the page, a failure shows inside it instead of a toast behind it.
   const [pickerError, setPickerError] = useState<string>();
-  // Read when a save fails, which can be after the picker has closed.
-  const pickerOpen = useRef(false);
+  // Each opening of the picker is its own session. A save that fails shows inside the picker only
+  // while the session it started in is still open (not a later one), and as a toast otherwise.
+  const pickerSession = useRef<number | undefined>(undefined);
+  const pickerSessions = useRef(0);
   const openPicker = (section: FavoriteSection | undefined) => {
-    pickerOpen.current = section !== undefined;
+    pickerSessions.current += 1;
+    pickerSession.current =
+      section === undefined ? undefined : pickerSessions.current;
     setPickerError(undefined);
     setSearch("");
     setPickerType(section);
   };
-  const reportFailure = (message: string) => {
-    if (pickerOpen.current) setPickerError(message);
+  const reportFailure = (message: string, session: number | undefined) => {
+    if (session !== undefined && pickerSession.current === session)
+      setPickerError(message);
     else toast.show(message);
   };
   const eligible = useQuery(
@@ -99,7 +104,10 @@ export function ProfileFavorites({
   const removeFavorite = useMutation(api.profileFavorites.remove);
   const reorderFavorite = useMutation(api.profileFavorites.reorder);
   const [pendingId, setPendingId] = useState<string>();
+  // The ref turns away a second move in the same moment; the state locks the controls until the
+  // save settles.
   const reorderPending = useRef(false);
+  const [reordering, setReordering] = useState(false);
   const [orders, setOrders] = useState<
     Partial<Record<FavoriteSection, string[]>>
   >({});
@@ -138,6 +146,7 @@ export function ProfileFavorites({
     if (!moved) return;
     next.splice(to, 0, moved);
     reorderPending.current = true;
+    setReordering(true);
     setOrders((current) => ({
       ...current,
       [section]: next.map((favorite) => favorite._id),
@@ -157,6 +166,7 @@ export function ProfileFavorites({
         settled: () => {
           setOrders((current) => ({ ...current, [section]: undefined }));
           reorderPending.current = false;
+          setReordering(false);
         },
       },
     );
@@ -164,6 +174,7 @@ export function ProfileFavorites({
 
   const remove = async (favorite: Favorite) => {
     if (pendingId) return;
+    const session = pickerSession.current;
     setPendingId(favorite._id);
     setPickerError(undefined);
     await runOperation.write(
@@ -178,7 +189,7 @@ export function ProfileFavorites({
             ...current,
             [favoriteSection(favorite)]: undefined,
           })),
-        failure: () => reportFailure("Couldn’t remove this favorite"),
+        failure: () => reportFailure("Couldn’t remove this favorite", session),
         settled: () => setPendingId(undefined),
       },
     );
@@ -186,6 +197,7 @@ export function ProfileFavorites({
 
   const add = async (itemId: Id<"items">) => {
     if (pendingId || !pickerType) return;
+    const session = pickerSession.current;
     setPendingId(itemId);
     setPickerError(undefined);
     await runOperation.write(
@@ -195,7 +207,7 @@ export function ProfileFavorites({
       {
         success: () =>
           setOrders((current) => ({ ...current, [pickerType]: undefined })),
-        failure: () => reportFailure("Couldn’t add this favorite"),
+        failure: () => reportFailure("Couldn’t add this favorite", session),
         settled: () => setPendingId(undefined),
       },
     );
@@ -293,7 +305,7 @@ export function ProfileFavorites({
                             }),
                             dragProps: sortable.dragProps(
                               { group: section, id: favorite._id, index },
-                              Boolean(pendingId),
+                              Boolean(pendingId) || reordering,
                             ),
                           }
                         : undefined
@@ -309,6 +321,7 @@ export function ProfileFavorites({
                                 key: "left",
                                 label: "Move left",
                                 icon: ArrowLeft,
+                                disabled: reordering,
                                 onSelect: () =>
                                   void move(section, index, index - 1),
                               },
@@ -320,6 +333,7 @@ export function ProfileFavorites({
                                 key: "right",
                                 label: "Move right",
                                 icon: ArrowRight,
+                                disabled: reordering,
                                 onSelect: () =>
                                   void move(section, index, index + 1),
                               },

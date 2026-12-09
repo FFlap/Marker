@@ -8,7 +8,7 @@ import {
 } from "react";
 import { useClerk } from "@clerk/react";
 import { useQuery } from "convex/react";
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useParams, useRouterState } from "@tanstack/react-router";
 import {
   Bell,
   ChevronRight,
@@ -107,7 +107,10 @@ export function SettingsPage() {
             className={cn(phonePage && "hidden", "lg:block")}
           >
             <div className="lg:sticky lg:top-[calc(theme(spacing.header-md)+8px)]">
-              <SettingsList active={wide ? section : undefined} />
+              <SettingsList
+                active={wide ? section : undefined}
+                opened={requested !== undefined}
+              />
             </div>
           </nav>
           {section && (
@@ -144,7 +147,14 @@ const TEXT_SIZE_LABEL: Record<ListTextSize, string> = {
   large: "Large text",
 };
 
-function SettingsList({ active }: { active?: Section }) {
+function SettingsList({
+  active,
+  opened,
+}: {
+  active?: Section;
+  /** Whether a category is open in the address, rather than the list's own. */
+  opened: boolean;
+}) {
   const runOperation = useOperation();
   const toast = useToast();
   const { signOut } = useClerk();
@@ -160,9 +170,18 @@ function SettingsList({ active }: { active?: Section }) {
   // and the open one keeps a soft pill. Like every list's hover fill, the pill reaches into the
   // gutter so the rows' icons and text line up with the page title.
   const chevron = active === undefined;
-  // A category opened from the list as its own page goes back to this entry. Beside the list,
-  // choosing another pane replaces the open one, so panes never pile up in history.
-  const fromList = chevron ? { parent: "/settings" } : undefined;
+  const parent = useRouterState({
+    select: (state) => state.location.state.parent,
+  });
+  // A category opened from the list (as its own page, or the first pane chosen beside it) goes
+  // back to the list's entry. Choosing another pane replaces the open one, so panes never pile
+  // up in history, and keeps where the open one went back to.
+  const replace = !chevron && opened;
+  const fromList = replace
+    ? parent
+      ? { parent }
+      : undefined
+    : { parent: "/settings" };
   const selected = (section: Section) =>
     active === undefined ? undefined : active === section;
   return (
@@ -197,7 +216,7 @@ function SettingsList({ active }: { active?: Section }) {
         <ListRowLink
           to="/settings/$section"
           state={fromList}
-          replace={!chevron}
+          replace={replace}
           params={{ section: "appearance" }}
           label="Appearance"
           icon={LayoutGrid}
@@ -214,7 +233,7 @@ function SettingsList({ active }: { active?: Section }) {
         <ListRowLink
           to="/settings/$section"
           state={fromList}
-          replace={!chevron}
+          replace={replace}
           params={{ section: "preferences" }}
           label="Preferences"
           icon={SlidersVertical}
@@ -225,7 +244,7 @@ function SettingsList({ active }: { active?: Section }) {
         <ListRowLink
           to="/settings/$section"
           state={fromList}
-          replace={!chevron}
+          replace={replace}
           params={{ section: "notifications" }}
           label="Notifications"
           icon={Bell}
@@ -244,7 +263,7 @@ function SettingsList({ active }: { active?: Section }) {
         <ListRowLink
           to="/settings/$section"
           state={fromList}
-          replace={!chevron}
+          replace={replace}
           params={{ section: "about" }}
           label="About"
           icon={Info}

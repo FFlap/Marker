@@ -33,9 +33,11 @@ type Session = {
   startY: number;
   x: number;
   y: number;
-  /** Whether the pointer has moved since the press, which tells a drag from a held touch. */
+  /** Whether a finger moved past the slop since the press, which tells a drag from a hold. */
   moved: boolean;
   target: SortableTarget;
+  /** Where the pointer was when the target was last worked out. */
+  placed: { x: number; y: number };
   /** The height of the place the title takes, held open where it would land. */
   height: number;
   /** Each section's titles when the drag began, to tell whether another device changed them. */
@@ -201,9 +203,9 @@ function groupAt(x: number, y: number) {
 /**
  * The place in a section nearest the pointer. The places are where the section's titles sit in
  * the layout, which doesn't change while they slide, so the place under the pointer stays put.
- * `open` says the section already holds a place for the title: its own, or a gap.
+ * `own` says the section is the title's own, which already holds its place.
  */
-function indexAt(geometry: Geometry, x: number, y: number, open: boolean) {
+function indexAt(geometry: Geometry, x: number, y: number, own: boolean) {
   const origin = geometry.element.getBoundingClientRect();
   const px = x - origin.left;
   const py = y - origin.top;
@@ -228,15 +230,17 @@ function indexAt(geometry: Geometry, x: number, y: number, open: boolean) {
       nearestDistance = distance;
     }
   });
-  // Without a place held yet, the title goes after the last one only once the pointer passes
-  // that title's edge.
-  const last = slots[slots.length - 1];
+  // In another section, the title goes after the last one once the pointer passes that title's
+  // edge, whether or not the gap after it has opened yet.
+  const count = geometry.items.length;
+  const last = slots[count - 1];
   if (
-    !open &&
-    nearest === slots.length - 1 &&
+    !own &&
+    last &&
+    nearest >= count - 1 &&
     (py > last.y + last.height || (px > last.x + last.width && py >= last.y))
   )
-    return slots.length;
+    return count;
   return nearest;
 }
 
@@ -445,6 +449,7 @@ export function usePointerSortable({
   );
 
   const retarget = (session: Session) => {
+    session.placed = { x: session.x, y: session.y };
     const group = groupAt(session.x, session.y);
     // Between sections, the title keeps the place it last had.
     if (!group) return;
@@ -459,12 +464,7 @@ export function usePointerSortable({
     const geometry = geometries.current.get(group);
     if (!geometry) return;
     const own = group === source.group;
-    const index = indexAt(
-      geometry,
-      session.x,
-      session.y,
-      own || geometry.slots.length > geometry.items.length,
-    );
+    const index = indexAt(geometry, session.x, session.y, own);
     const previous = session.target;
     if (previous.group === group && previous.index === index) return;
     session.target = { group, index };
@@ -604,7 +604,9 @@ export function usePointerSortable({
   } => ({
     onDragStart: (event) => event.preventDefault(),
     onClickCapture: (event) => {
-      if (!suppressClick.current) return;
+      // Only the click a drag's own press makes; a key or assistive technology opening a title
+      // (a click with no detail) still opens it.
+      if (!suppressClick.current || event.detail === 0) return;
       event.preventDefault();
       event.stopPropagation();
     },
@@ -630,6 +632,7 @@ export function usePointerSortable({
         y: event.clientY,
         moved: false,
         target: { group: location.group, index: location.index },
+        placed: { x: event.clientX, y: event.clientY },
         height: 0,
         contents: new Map(),
       };
@@ -665,7 +668,7 @@ export function usePointerSortable({
         if (pointerEvent.cancelable) pointerEvent.preventDefault();
         session.x = pointerEvent.clientX;
         session.y = pointerEvent.clientY;
-        if (distance > DRAG_THRESHOLD) session.moved = true;
+        if (distance > TOUCH_SLOP) session.moved = true;
         placeGhost(session);
         schedule();
       };
@@ -679,9 +682,16 @@ export function usePointerSortable({
           Math.hypot(
             pointerEvent.clientX - session.startX,
             pointerEvent.clientY - session.startY,
-          ) <= DRAG_THRESHOLD;
-        // The title lands where it's let go, even before the next frame has moved it there.
-        if (dragging && !held) {
+          ) <= TOUCH_SLOP;
+        // The title lands where it's let go, even before the next frame has moved it there. A
+        // pointer still where the target was worked out keeps it, so a section that the page
+        // shifted under it isn't chosen instead of the one shown.
+        if (
+          dragging &&
+          !held &&
+          (pointerEvent.clientX !== session.placed.x ||
+            pointerEvent.clientY !== session.placed.y)
+        ) {
           session.x = pointerEvent.clientX;
           session.y = pointerEvent.clientY;
           retarget(session);

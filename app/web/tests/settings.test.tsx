@@ -42,6 +42,7 @@ beforeEach(() => {
   mocks.save.mockReset().mockResolvedValue(undefined);
   mocks.signOut.mockReset().mockResolvedValue(undefined);
   router.params = {};
+  router.state = {};
 });
 
 it("follows server preferences after an optimistic save completes", async () => {
@@ -60,14 +61,31 @@ it("follows server preferences after an optimistic save completes", async () => 
 });
 
 it.each([
-  ["beside the list, choosing a category replaces the open pane", true, "", null],
   [
-    "on a phone, a category opens as a page that goes back to the list",
-    false,
+    "beside the list, choosing a category replaces the open pane",
+    { wide: true, section: "preferences", state: {} },
+    "",
+    null,
+  ],
+  [
+    "beside the list, replacing a pane opened from the list keeps its way back",
+    { wide: true, section: "preferences", state: { parent: "/settings" } },
+    "",
+    "/settings",
+  ],
+  [
+    "beside the list with no category chosen, the first goes back to the list",
+    { wide: true, section: undefined, state: {} },
     null,
     "/settings",
   ],
-] as const)("%s", (_name, wide, replace, parent) => {
+  [
+    "on a phone, a category opens as a page that goes back to the list",
+    { wide: false, section: undefined, state: {} },
+    null,
+    "/settings",
+  ],
+] as const)("%s", (_name, { wide, section, state }, replace, parent) => {
   vi.stubGlobal(
     "matchMedia",
     (query: string) =>
@@ -77,7 +95,8 @@ it.each([
         removeEventListener: () => undefined,
       }) as unknown as MediaQueryList,
   );
-  router.params = wide ? { section: "preferences" } : {};
+  router.params = section ? { section } : {};
+  router.state = state;
   render(<Settings />);
   const row = screen.getByRole("link", { name: /^Notifications/ });
   expect(row.getAttribute("data-replace")).toBe(replace);

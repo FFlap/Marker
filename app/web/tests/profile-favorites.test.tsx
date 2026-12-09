@@ -87,6 +87,28 @@ describe("profile favorites", () => {
     expect(dialog.getByRole("button", { name: "Add Severance to favorites" })).toBeEnabled();
   });
 
+  it("shows a failed add from a closed picker as a toast, not in a picker opened since", async () => {
+    const save: { fail?: (error: Error) => void } = {};
+    mocks.add.mockImplementationOnce(
+      () =>
+        new Promise<void>((_resolve, reject) => {
+          save.fail = reject;
+        }),
+    );
+    renderFavorites(favorites);
+    fireEvent.click(screen.getByRole("button", { name: "Edit favorite TV shows" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Add Severance to favorites" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Edit favorite anime" }));
+    save.fail?.(new Error("offline"));
+    expect(await screen.findByText("Couldn’t add this favorite")).toBeInTheDocument();
+    expect(
+      within(screen.getByRole("dialog")).queryByText("Couldn’t add this favorite"),
+    ).not.toBeInTheDocument();
+  });
+
   it("keeps anime out of the TV picker", () => {
     renderFavorites(favorites);
     fireEvent.click(screen.getByRole("button", { name: "Edit favorite TV shows" }));

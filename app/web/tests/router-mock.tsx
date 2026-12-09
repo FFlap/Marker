@@ -9,6 +9,8 @@ export const router = {
   navigate: vi.fn<(options: unknown) => Promise<void>>(),
   params: {} as Record<string, string>,
   search: {} as Record<string, unknown>,
+  /** The current history entry's state. */
+  state: {} as { parent?: string },
 };
 
 type LinkProps = Omit<React.ComponentProps<"a">, "children"> & {
@@ -68,7 +70,7 @@ export const useParams = () => router.params;
 export const useSearch = () => router.search;
 export const useBlocker = () => ({ status: "idle", proceed: vi.fn<() => void>(), reset: vi.fn<() => void>() });
 export const useRouterState = ({ select }: { select?: (state: unknown) => unknown } = {}) => {
-  const state = { location: { pathname: "/", search: {} } };
+  const state = { location: { pathname: "/", search: {}, state: router.state } };
   return select ? select(state) : state;
 };
 export const Navigate = () => null;
