@@ -67,7 +67,7 @@ type Section = (typeof SECTIONS)[number];
 const TITLES: Record<Section, string> = {
   appearance: "Appearance",
   preferences: "Preferences",
-  notifications: "Notification settings",
+  notifications: "Notifications",
   about: "About",
 };
 
@@ -181,12 +181,13 @@ function SettingsList({ active }: { active?: Section }) {
             </span>
             <span className="text-meta text-fg-muted">Edit profile</span>
           </span>
-          {/* Always a chevron: unlike the sections, which open beside the list on wide
-              screens, this row leaves for its own page. */}
-          <ChevronRight
-            className="size-[18px] shrink-0 text-fg-muted transition-transform duration-fast group-hover:translate-x-0.5"
-            strokeWidth={1.8}
-          />
+          {/* Beside an open pane no row has a chevron, so a chevron means one thing. */}
+          {chevron && (
+            <ChevronRight
+              className="size-[18px] shrink-0 text-fg-muted transition-transform duration-fast group-hover:translate-x-0.5"
+              strokeWidth={1.8}
+            />
+          )}
         </Link>
       )}
       <ListGroup>

@@ -343,7 +343,9 @@ function EpisodeDetail({
           <Link
             to="/item/$itemId"
             params={{ itemId: String(itemId) }}
-            className="rounded-xs underline-offset-4 hover:underline"
+            // Full header size on phones, as in the app. Beside the still on wider screens,
+            // it steps down so the episode's own title is the one top heading.
+            className="rounded-xs underline-offset-4 hover:underline md:text-section-title-lg"
           >
             {show.item.title}
           </Link>

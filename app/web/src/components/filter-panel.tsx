@@ -319,7 +319,8 @@ export function FilterPanel({
           <h2
             className={cn(
               "flex-1 truncate text-dialog-title text-fg",
-              !current && "pl-2",
+              // Level with the rows' text below (their list's inset plus their own).
+              !current && "pl-1.5",
             )}
           >
             {current?.label ?? title}

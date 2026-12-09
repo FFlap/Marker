@@ -60,6 +60,8 @@ function CalendarDay({
   const capacity = Math.max(1, Math.floor((height - 48) / CHIP_HEIGHT));
   const overflow = list.length > capacity;
   const shown = overflow ? Math.max(0, capacity - 1) : list.length;
+  // With room for two lines each, titles wrap rather than cut off after a few letters.
+  const wrap = list.length * 2 <= capacity;
 
   return (
     <button
@@ -109,14 +111,16 @@ function CalendarDay({
           </span>
           <span aria-hidden="true" className="hidden min-w-0 gap-0.5 sm:grid">
             {list.slice(0, shown).map((event) => (
-              // A dot and the title, like the phone's dots: light enough for a busy month.
+              // Just the title, so a narrow cell gives it every pixel: two lines when the
+              // day has room, one with an ellipsis when it's busy.
               <span
                 key={event.id}
-                className="flex min-w-0 items-start gap-1.5 text-meta font-medium text-fg"
+                className={cn(
+                  "min-w-0 text-meta font-medium text-fg",
+                  wrap ? "line-clamp-2 break-words" : "truncate",
+                )}
               >
-                <span className="mt-[6.5px] size-[5px] shrink-0 rounded-full bg-fg" />
-                {/* One line each, so a long title or a busy day keeps the cell's rhythm. */}
-                <span className="min-w-0 truncate">{event.title}</span>
+                {event.title}
               </span>
             ))}
             {overflow && (

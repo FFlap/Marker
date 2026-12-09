@@ -422,6 +422,8 @@ function TagDetail({ tag }: { tag: string }) {
       title="Filter titles"
       label="Filter titles"
       sections={sections}
+      // In its own row it ends the row at the gutter, under the menu, as Library's does.
+      className={wide ? undefined : "-mr-2.5"}
     />
   );
   const openAdd = () =>
