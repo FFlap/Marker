@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import {
+  Link,
   useNavigate,
   useRouter,
   type RegisteredRouter,
@@ -10,6 +11,13 @@ import { IconButton } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 type RoutePath = keyof RegisteredRouter["routesByPath"] & string;
+
+declare module "@tanstack/history" {
+  interface HistoryState {
+    /** The fixed parent a page was opened from, so its Back can step back to it. */
+    parent?: string;
+  }
+}
 
 /** The column every page sits in, so titles and content start at the same place on each one. */
 const PAGE_COLUMN = "mx-auto w-full max-w-content px-5 sm:px-8 lg:px-12";
@@ -46,15 +54,35 @@ export function BackButton({
 }) {
   const navigate = useNavigate();
   const router = useRouter();
+  if (to)
+    return (
+      <IconButton asChild aria-label="Go back" className="-ml-2.5">
+        <Link
+          to={to}
+          // Swaps this page for its parent, so Back never alternates between the two.
+          replace
+          onClick={(event) => {
+            // Opened from that parent: step back to the entry already there instead.
+            if (
+              event.button === 0 &&
+              !(event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) &&
+              router.history.location.state.parent === to &&
+              router.history.canGoBack()
+            ) {
+              event.preventDefault();
+              router.history.back();
+            }
+          }}
+        >
+          <ArrowLeft strokeWidth={2} />
+        </Link>
+      </IconButton>
+    );
   return (
     <IconButton
       aria-label="Go back"
       className="-ml-2.5"
       onClick={() => {
-        if (to) {
-          void navigate({ to });
-          return;
-        }
         if (router.history.canGoBack()) {
           router.history.back();
           return;
