@@ -380,41 +380,40 @@ export function LoginPage() {
                 ? "Sign in."
                 : "Make it yours.";
   return (
-    <main className="relative grid min-h-[100dvh] overflow-hidden lg:grid-cols-[1.05fr_.95fr]">
-      <div className="quiet-grid pointer-events-none absolute inset-0 opacity-60" />
-      <section className="relative hidden border-r border-border p-12 lg:flex lg:flex-col lg:justify-center">
+    <main className="relative grid min-h-dvh bg-bg lg:grid-cols-[1.05fr_.95fr]">
+      <section className="relative hidden bg-surface p-12 lg:flex lg:flex-col lg:justify-center">
         <Brand className="absolute left-12 top-12" />
-        <div className="max-w-xl animate-fade-up">
-          <p className="text-7xl font-bold leading-[.92] tracking-[-.055em]">
+        <div className="max-w-xl animate-rise-in">
+          <p className="text-display text-fg">
             A quiet home
             <br />
             for everything
             <br />
-            <span className="text-muted-foreground">you watch.</span>
+            <span className="text-fg-muted">you watch.</span>
           </p>
-          <p className="mt-7 max-w-sm text-sm leading-6 text-muted-foreground">
+          <p className="mt-7 max-w-sm text-body text-fg-secondary">
             Rank the stories that stay with you. Keep the next episode close.
             Let the rest fall away.
           </p>
         </div>
       </section>
-      <section className="relative flex min-h-[100dvh] items-center justify-center px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] sm:p-10">
-        <div className="w-full max-w-md">
-          <Brand className="mb-14 lg:hidden" />
+      <section className="relative flex min-h-dvh items-center justify-center px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] sm:p-10">
+        <div className="w-full max-w-[400px] animate-rise-in">
+          <Brand className="mb-12 lg:hidden" />
           {flow !== "choose" && !verification && !recovery && (
             <button
               type="button"
-              className="mb-7 inline-flex min-h-11 items-center gap-2 text-xs font-semibold text-muted-foreground transition-colors hover:text-foreground"
+              className="-ml-1 mb-6 inline-flex min-h-10 items-center gap-2 rounded-full px-1 text-meta font-semibold text-fg-secondary transition-colors duration-fast hover:text-fg"
               disabled={busy}
               onClick={returnToChoices}
             >
-              <ArrowLeft className="size-4" /> Account options
+              <ArrowLeft className="size-4" strokeWidth={2} /> Account options
             </button>
           )}
-          <h1 className="text-5xl font-bold tracking-[-.04em]">{heading}</h1>
+          <h1 className="text-detail-title text-fg">{heading}</h1>
           {flow === "choose" && !verification && !recovery ? (
             <div className="mt-8 grid gap-3">
-              <p className="mb-3 max-w-sm text-sm leading-6 text-muted-foreground">
+              <p className="mb-3 max-w-sm text-body text-fg-secondary">
                 Sign in to pick up where you left off, or create an account to
                 start your watchlist.
               </p>
@@ -423,7 +422,7 @@ export function LoginPage() {
                 className="w-full"
                 onClick={() => chooseFlow("signIn")}
               >
-                <LogIn className="size-4" /> Log in
+                <LogIn /> Log in
               </Button>
               <Button
                 variant="outline"
@@ -431,7 +430,7 @@ export function LoginPage() {
                 className="w-full"
                 onClick={() => chooseFlow("signUp")}
               >
-                <UserPlus className="size-4" /> Sign up
+                <UserPlus /> Sign up
               </Button>
             </div>
           ) : (
@@ -448,16 +447,16 @@ export function LoginPage() {
                 </Button>
               )}
               {!verification && !recovery && (
-                <div className="my-6 flex items-center gap-3 text-[10px] uppercase tracking-[.14em] text-muted-foreground">
-                  <span className="h-px flex-1 bg-border" />
+                <div className="my-6 flex items-center gap-3 text-meta text-fg-muted">
+                  <span className="h-px flex-1 bg-line" />
                   or
-                  <span className="h-px flex-1 bg-border" />
+                  <span className="h-px flex-1 bg-line" />
                 </div>
               )}
               <form onSubmit={submit} className="grid gap-3">
                 {verification === "oauthUsername" ? (
                   <>
-                    <p className="mb-2 text-sm leading-6 text-muted-foreground">
+                    <p className="mb-2 text-body text-fg-secondary">
                       One last detail for your Marker profile.
                     </p>
                     <Input
@@ -473,7 +472,7 @@ export function LoginPage() {
                   </>
                 ) : enteringCode ? (
                   <>
-                    <p className="mb-2 text-sm leading-6 text-muted-foreground">
+                    <p className="mb-2 text-body text-fg-secondary">
                       {recovery === "code"
                         ? "Enter the six-digit password reset code Clerk sent you."
                         : "Enter the six-digit code Clerk sent to your email address."}
@@ -493,7 +492,7 @@ export function LoginPage() {
                   </>
                 ) : recovery === "password" ? (
                   <>
-                    <p className="mb-2 text-sm leading-6 text-muted-foreground">
+                    <p className="mb-2 text-body text-fg-secondary">
                       Use at least eight characters. You’ll be signed in when
                       it’s updated.
                     </p>
@@ -578,10 +577,7 @@ export function LoginPage() {
                   <div id="clerk-captcha" />
                 )}
                 {error && (
-                  <p
-                    role="alert"
-                    className="text-xs leading-5 text-destructive"
-                  >
+                  <p role="alert" className="text-meta text-danger">
                     {error}
                   </p>
                 )}
@@ -618,12 +614,12 @@ export function LoginPage() {
                     "Verify email"
                   ) : flow === "signIn" ? (
                     <>
-                      <LogIn className="size-4" /> Sign in
-                      <ArrowRight className="size-4" />
+                      <LogIn /> Sign in
+                      <ArrowRight />
                     </>
                   ) : (
                     <>
-                      <UserPlus className="size-4" /> Create account
+                      <UserPlus /> Create account
                     </>
                   )}
                 </Button>
@@ -631,7 +627,7 @@ export function LoginPage() {
               {!verification && !recovery && flow === "signIn" && (
                 <button
                   type="button"
-                  className="mt-4 min-h-11 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                  className="mt-4 min-h-10 rounded-full text-meta font-semibold text-fg-secondary transition-colors duration-fast hover:text-fg"
                   disabled={busy}
                   onClick={() => {
                     void signIn.reset();
@@ -645,7 +641,7 @@ export function LoginPage() {
               )}
               <button
                 type="button"
-                className="mt-6 min-h-11 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                className="mt-4 block min-h-10 rounded-full text-meta font-semibold text-fg-secondary transition-colors duration-fast hover:text-fg"
                 disabled={busy}
                 onClick={() => {
                   if (recovery) {
@@ -674,10 +670,6 @@ export function LoginPage() {
               </button>
             </>
           )}
-          <p className="mt-12 text-[10px] leading-5 text-muted-foreground">
-            By continuing, you agree to keep your watchlist exceptionally well
-            curated.
-          </p>
         </div>
       </section>
     </main>

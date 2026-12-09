@@ -1,54 +1,93 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { cn } from "@/lib/utils";
 
-export function ExpandableOverview({ text }: { text: string }) {
+/**
+ * A synopsis clamped to a few lines, ending in an ellipsis. The whole block expands
+ * and collapses it; nothing happens when it already fits.
+ */
+export function ExpandableOverview({
+  text,
+  lines = 4,
+  className,
+}: {
+  text: string;
+  lines?: number;
+  className?: string;
+}) {
   const [expanded, setExpanded] = useState(false);
-  const [truncated, setTruncated] = useState(false);
-  const ref = useRef<HTMLParagraphElement>(null);
-  const id = useId();
+  const [overflows, setOverflows] = useState(false);
+  // Becoming expandable moves the text into a button, which mounts a new paragraph; tracking the
+  // element itself (not a ref) re-measures that one instead of the detached old one.
+  const [element, setElement] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
-    const element = ref.current;
     if (!element) return undefined;
     const measure = () => {
-      const lineHeight = parseFloat(getComputedStyle(element).lineHeight);
-      setTruncated(element.scrollHeight > lineHeight * 3 + 1);
+      if (expanded) return;
+      setOverflows(element.scrollHeight > element.clientHeight + 1);
     };
     measure();
-    // A font swap can change wrapping without changing the clamped element's size.
     document.fonts?.addEventListener("loadingdone", measure);
     const observer =
       typeof ResizeObserver === "undefined"
         ? undefined
         : new ResizeObserver(measure);
     observer?.observe(element);
-    if (!observer) window.addEventListener("resize", measure);
     return () => {
       observer?.disconnect();
-      window.removeEventListener("resize", measure);
       document.fonts?.removeEventListener("loadingdone", measure);
     };
-  }, [text]);
+  }, [element, text, expanded]);
 
-  return (
-    <div className="mt-9">
-      <p
-        ref={ref}
-        id={id}
-        className={`text-[15px] leading-6 text-muted-foreground ${expanded ? "" : "line-clamp-3"}`}
-      >
-        {text}
-      </p>
-      {truncated && (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          aria-controls={id}
-          onClick={() => setExpanded(!expanded)}
-          className="mt-1 min-h-11 rounded-sm text-sm font-semibold hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        >
-          {expanded ? "Read less" : "Read more"}
-        </button>
+  // Inside the expand button the text is phrasing content, so a block span rather than a <p>.
+  const interactive = overflows || expanded;
+  const Text = interactive ? "span" : "p";
+  const body = (
+    <Text
+      ref={setElement}
+      className={cn(
+        "block whitespace-pre-line text-body text-fg-secondary",
+        !expanded && "overflow-hidden",
       )}
-    </div>
+      style={
+        expanded
+          ? undefined
+          : {
+              display: "-webkit-box",
+              WebkitBoxOrient: "vertical",
+              WebkitLineClamp: lines,
+            }
+      }
+    >
+      {text}
+    </Text>
+  );
+  if (!interactive) return <div className={className}>{body}</div>;
+  // No aria-label: the button is named by its own text, the synopsis and "Read more", so a
+  // screen reader still reads the synopsis.
+  return (
+    <button
+      type="button"
+      aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}
+      className={cn(
+        "-mx-2 block w-[calc(100%+16px)] rounded-md px-2 py-1 text-left transition-colors duration-fast hover:bg-surface",
+        className,
+      )}
+    >
+      {body}
+      <span className="mt-1.5 flex items-center gap-1 text-meta font-semibold text-fg">
+        {expanded ? "Read less" : "Read more"}
+        <ChevronDown
+          aria-hidden="true"
+          strokeWidth={2.4}
+          className={cn(
+            "size-3.5 transition-transform duration-base ease-out",
+            expanded && "rotate-180",
+          )}
+        />
+      </span>
+    </button>
   );
 }

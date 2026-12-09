@@ -1,333 +1,697 @@
-import { useTaskState } from "@/hooks/use-task-state";
-import { Effect } from "effect";
-import { sessionStep, saveProfile } from "@marker/shared/clientEffects";
-import { useOperation } from "@/hooks/use-operation";
-import { useState } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { useClerk } from "@clerk/react";
-import { useMutation, useQuery } from "convex/react";
-import type { FunctionArgs } from "convex/server";
+import { useQuery } from "convex/react";
+import { Link, useParams, useRouterState } from "@tanstack/react-router";
+import {
+  Bell,
+  ChevronRight,
+  Clock3,
+  Columns2,
+  ExternalLink,
+  Eye,
+  Grid3X3,
+  Info,
+  LayoutGrid,
+  List,
+  LogOut,
+  Rows2,
+  SlidersVertical,
+  Star,
+} from "lucide-react";
 import { api } from "@marker/shared/api";
-import { Page, PageHeader, SectionHeader } from "@/components/page";
-import { Button } from "@/components/ui/button";
+import { sessionStep } from "@marker/shared/clientEffects";
+import {
+  LibraryCard,
+  LibraryGrid,
+  type LibraryDisplay,
+} from "@/components/library-items";
+import { Page, PageHeader } from "@/components/page";
+import { Avatar, SectionHeading, Skeleton } from "@/components/ui/content";
+import {
+  ListGroup,
+  ListRowButton,
+  ListRowLink,
+  Radio,
+  RadioOption,
+  Segmented,
+  SwitchRow,
+} from "@/components/ui/controls";
+import { StepSlider } from "@/components/ui/step-slider";
+import { useToast } from "@/components/ui/toast";
+import { useLocalToday } from "@/hooks/use-local-today";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { useOperation } from "@/hooks/use-operation";
+import { useSettings } from "@/hooks/use-settings";
+import type {
+  GridColumns,
+  ListSpacing,
+  ListTextSize,
+  PosterLabels,
+} from "@/lib/display-preferences";
+import { cn } from "@/lib/utils";
 
-type Preferences = Required<Omit<FunctionArgs<typeof api.settings.setSettings>, "today">>;
-type FailedPreference = {
-  [K in keyof Preferences]: { key: K; value: Preferences[K] };
-}[keyof Preferences];
-
-const defaults: Preferences = {
-  defaultView: "list",
-  gridColumns: 3,
-  listTextSize: "medium",
-  listColumns: 1,
-  listSpacing: "standard",
-  posterLabels: "beside",
-  activityRatings: true,
-  activityWatching: true,
-  activityWatched: true,
-  confirmWatchedMove: true,
-  airingInWatching: true,
-  rateOnWatch: true,
+const SECTIONS = [
+  "appearance",
+  "preferences",
+  "notifications",
+  "about",
+] as const;
+type Section = (typeof SECTIONS)[number];
+const TITLES: Record<Section, string> = {
+  appearance: "Appearance",
+  preferences: "Preferences",
+  notifications: "Notifications",
+  about: "About",
 };
-const densityPreviewKeys = ["one", "two", "three", "four", "five"];
 
-function Segmented<T extends string | number>({
-  options,
-  value,
-  onChange,
-  disabled = false,
-}: {
-  options: Array<{ label: string; value: T }>;
-  value: T;
-  onChange: (value: T) => void;
-  disabled?: boolean;
-}) {
+// One settings state for the page: the list's summaries match the open pane, and a save
+// still pending when another category opens keeps its result and failure message.
+const PageSettings = createContext<ReturnType<typeof useSettings> | null>(null);
+function usePageSettings() {
+  const settings = useContext(PageSettings);
+  if (!settings) throw new Error("Settings panes render inside SettingsPage");
+  return settings;
+}
+
+/** Settings: a list of rows that open sub-pages; on wide screens the open one sits beside it. */
+export function SettingsPage() {
+  const settings = useSettings();
+  const params = useParams({ strict: false }) as { section?: string };
+  const requested = SECTIONS.find((section) => section === params.section);
+  const wide = useMediaQuery("(min-width: 1024px)");
+  // Wide screens always show a page beside the list.
+  const section = requested ?? (wide ? "appearance" : undefined);
+  const phonePage = requested && !wide;
   return (
-    <div className="grid grid-flow-col auto-cols-fr rounded-xl bg-card p-1">
-      {options.map((option) => (
-        <button
-          type="button"
-          key={String(option.value)}
-          aria-pressed={value === option.value}
-          disabled={disabled}
-          onClick={() => onChange(option.value)}
-          className={`min-h-11 rounded-lg border px-3 py-2 text-xs font-semibold transition disabled:opacity-50 sm:min-h-10 ${value === option.value ? "border-border bg-accent text-foreground shadow-sm" : "border-transparent text-muted-foreground hover:text-foreground"}`}
+    <PageSettings.Provider value={settings}>
+      <PageHeader
+        title={phonePage ? TITLES[requested] : "Settings"}
+        back={phonePage ? "always" : "phone"}
+        // A category page always goes back to the list, however it was reached (one pane
+        // after another on a wide screen adds history); the list itself goes back home.
+        backFallback="/"
+        backTo={phonePage ? "/settings" : undefined}
+        width="wide"
+      />
+      <Page className="pt-2">
+        <div className="grid gap-10 lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-14">
+          <nav
+            aria-label="Settings"
+            className={cn(phonePage && "hidden", "lg:block")}
+          >
+            <div className="lg:sticky lg:top-[calc(theme(spacing.header-md)+8px)]">
+              <SettingsList
+                active={wide ? section : undefined}
+                opened={requested !== undefined}
+              />
+            </div>
+          </nav>
+          {section && (
+            // Beside the list, every pane shares one width so switches and sliders sit near their
+            // labels; on its own (tablet, phone) a pane fills the column like any other page.
+            // The heading lines up with the list's first row, which sits 12px into its box.
+            <div
+              key={section}
+              className={cn(
+                "min-w-0 animate-rise-in lg:max-w-pane lg:pt-3",
+                !requested && "hidden lg:block",
+              )}
+            >
+              {wide && (
+                <h2 className="mb-6 text-section-title-lg text-fg">
+                  {TITLES[section]}
+                </h2>
+              )}
+              {section === "appearance" && <AppearanceSettings />}
+              {section === "preferences" && <PreferenceSettings />}
+              {section === "notifications" && <NotificationSettings />}
+              {section === "about" && <AboutSettings />}
+            </div>
+          )}
+        </div>
+      </Page>
+    </PageSettings.Provider>
+  );
+}
+
+const TEXT_SIZE_LABEL: Record<ListTextSize, string> = {
+  small: "Small text",
+  medium: "Standard text",
+  large: "Large text",
+};
+
+function SettingsList({
+  active,
+  opened,
+}: {
+  active?: Section;
+  /** Whether a category is open in the address, rather than the list's own. */
+  opened: boolean;
+}) {
+  const runOperation = useOperation();
+  const toast = useToast();
+  const { signOut } = useClerk();
+  const profile = useQuery(api.profiles.me, {});
+  const { current, loaded } = usePageSettings();
+  const [signingOut, setSigningOut] = useState(false);
+  const notificationsOn = [
+    current.activityRatings,
+    current.activityWatching,
+    current.activityWatched,
+  ].filter(Boolean).length;
+  // Beside an open pane the rows switch panes rather than opening pages, so they lose the chevron
+  // and the open one keeps a soft pill. Like every list's hover fill, the pill reaches into the
+  // gutter so the rows' icons and text line up with the page title.
+  const chevron = active === undefined;
+  const parent = useRouterState({
+    select: (state) => state.location.state.parent,
+  });
+  // A category opened from the list (as its own page, or the first pane chosen beside it) goes
+  // back to the list's entry. Choosing another pane replaces the open one, so panes never pile
+  // up in history, and keeps where the open one went back to.
+  const replace = !chevron && opened;
+  const fromList = replace
+    ? parent
+      ? { parent }
+      : undefined
+    : { parent: "/settings" };
+  const selected = (section: Section) =>
+    active === undefined ? undefined : active === section;
+  return (
+    <div className="grid gap-6">
+      {profile && (
+        <Link
+          to="/profile/edit"
+          aria-label={`Edit profile, @${profile.username}`}
+          className="group -mx-4 flex items-center gap-4 rounded-md px-4 py-3 transition-colors duration-fast hover:bg-surface"
         >
-          {option.label}
-        </button>
-      ))}
+          <Avatar
+            username={profile.username}
+            url={profile.avatarUrl}
+            size={48}
+          />
+          <span className="grid min-w-0 flex-1 gap-0.5">
+            <span className="truncate text-row-title text-fg">
+              @{profile.username}
+            </span>
+            <span className="text-meta text-fg-muted">Edit profile</span>
+          </span>
+          {/* Beside an open pane no row has a chevron, so a chevron means one thing. */}
+          {chevron && (
+            <ChevronRight
+              className="size-[18px] shrink-0 text-fg-muted transition-transform duration-fast group-hover:translate-x-0.5"
+              strokeWidth={1.8}
+            />
+          )}
+        </Link>
+      )}
+      <ListGroup>
+        <ListRowLink
+          to="/settings/$section"
+          state={fromList}
+          replace={replace}
+          params={{ section: "appearance" }}
+          label="Appearance"
+          icon={LayoutGrid}
+          selected={selected("appearance")}
+          chevron={chevron}
+          detail={
+            loaded
+              ? current.defaultView === "posters"
+                ? `Posters · ${current.gridColumns} per row`
+                : `List · ${TEXT_SIZE_LABEL[current.listTextSize]}`
+              : undefined
+          }
+        />
+        <ListRowLink
+          to="/settings/$section"
+          state={fromList}
+          replace={replace}
+          params={{ section: "preferences" }}
+          label="Preferences"
+          icon={SlidersVertical}
+          selected={selected("preferences")}
+          chevron={chevron}
+          detail="Watching and moving to Watched"
+        />
+        <ListRowLink
+          to="/settings/$section"
+          state={fromList}
+          replace={replace}
+          params={{ section: "notifications" }}
+          label="Notifications"
+          icon={Bell}
+          selected={selected("notifications")}
+          chevron={chevron}
+          detail={
+            !loaded
+              ? undefined
+              : notificationsOn === 3
+                ? "Following activity · All on"
+                : notificationsOn
+                  ? `Following activity · ${notificationsOn} of 3 on`
+                  : "Following activity · Off"
+          }
+        />
+        <ListRowLink
+          to="/settings/$section"
+          state={fromList}
+          replace={replace}
+          params={{ section: "about" }}
+          label="About"
+          icon={Info}
+          selected={selected("about")}
+          chevron={chevron}
+          detail="Chrome extension and data sources"
+        />
+      </ListGroup>
+      <ListGroup>
+        <ListRowButton
+          label={signingOut ? "Signing out…" : "Sign out"}
+          icon={LogOut}
+          tone="danger"
+          disabled={signingOut}
+          onClick={() => {
+            setSigningOut(true);
+            void runOperation(
+              sessionStep(() => signOut()),
+              {
+                settled: () => setSigningOut(false),
+                failure: () => toast.show("Couldn’t sign out"),
+              },
+            );
+          }}
+        />
+      </ListGroup>
     </div>
   );
 }
 
-function Toggle({
+function ControlGroup({
   label,
-  detail,
-  checked,
-  disabled,
-  onChange,
+  children,
+  hint,
 }: {
   label: string;
-  detail: string;
-  checked: boolean;
-  disabled: boolean;
-  onChange: (checked: boolean) => void;
+  children: ReactNode;
+  hint?: string;
 }) {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-label={label}
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className="flex min-h-16 w-full items-center gap-5 border-b border-border py-3 text-left disabled:opacity-50"
-    >
-      <span className="min-w-0 flex-1">
-        <strong className="block text-sm">{label}</strong>
-        <span className="mt-1 block text-xs text-muted-foreground">
-          {detail}
-        </span>
-      </span>
-      <span
-        className={`relative h-6 w-11 shrink-0 rounded-full p-[3px] transition ${checked ? "bg-foreground" : "bg-accent"}`}
-      >
-        <span
-          className={`block size-[18px] rounded-full transition-transform ${checked ? "translate-x-5 bg-background" : "bg-muted-foreground"}`}
-        />
-      </span>
-    </button>
+    <div className="grid gap-3">
+      {/* Section headings, as in the app: the controls outrank the preview above them. */}
+      <h3 className="text-section-title text-fg">{label}</h3>
+      {children}
+      {hint && <p className="text-meta text-fg-muted">{hint}</p>}
+    </div>
   );
 }
 
-export function SettingsPage() {
-  const runOperation = useOperation();
-  const stored = useQuery(api.settings.getSettings, {});
-  const save = useMutation(api.settings.setSettings);
-  const { signOut } = useClerk();
-  const [overrides, setOverrides] = useState<Partial<Preferences>>({});
-  const [saving, setSaving] = useState<keyof Preferences>();
-  const [error, setError] = useState("");
-  const { pending: signingOut, setPending: setSigningOut } = useTaskState();
-  const [signOutError, setSignOutError] = useState("");
-  const [failedPreference, setFailedPreference] = useState<FailedPreference>();
-  const current: Preferences = { ...defaults, ...stored, ...overrides };
+const TEXT_SIZES: ListTextSize[] = ["small", "medium", "large"];
+const TEXT_SIZE_STOPS = ["Small", "Standard", "Large"];
+const SPACINGS: ListSpacing[] = ["compact", "standard", "relaxed"];
+const SPACING_STOPS = ["Compact", "Standard", "Relaxed"];
+const GRID_COLUMNS: GridColumns[] = [3, 4, 5];
+const POSTER_LABELS: { value: PosterLabels; label: string }[] = [
+  { value: "beside", label: "Number beside title" },
+  { value: "onPoster", label: "Number on poster" },
+  { value: "hidden", label: "Posters only" },
+];
 
-  const update = async <K extends keyof Preferences>(
-    key: K,
-    value: Preferences[K],
-  ) => {
-    if (saving) return;
-    setOverrides({ [key]: value });
-    setSaving(key);
-    setError("");
-    await runOperation.write(
-      Effect.gen(function* () {
-        yield* saveProfile(() => save({ [key]: value }));
-      }),
-      {
-        success: () => {
-          setOverrides((old) => {
-            const next = { ...old };
-            delete next[key];
-            return next;
-          });
-          setFailedPreference(undefined);
-        },
-
-        failure: () => {
-          setFailedPreference({ key, value } as FailedPreference);
-          setError(
-            "Couldn’t save that preference. Your selection is kept locally so you can retry.",
-          );
-        },
-        settled: () => {
-          setSaving(undefined);
-        },
-      },
-    );
+function AppearanceSettings() {
+  const {
+    current,
+    loaded: settingsLoaded,
+    pending,
+    update,
+  } = usePageSettings();
+  const items = useQuery(api.library.items.listItems, {});
+  const loaded = settingsLoaded && items !== undefined;
+  // Slider drags change the preview at once and save once on release.
+  const [preview, setPreview] = useState<{
+    text?: ListTextSize;
+    spacing?: ListSpacing;
+    grid?: GridColumns;
+  }>({});
+  const display: LibraryDisplay = {
+    view: current.defaultView,
+    gridColumns: preview.grid ?? current.gridColumns,
+    listColumns: current.listColumns,
+    listTextSize: preview.text ?? current.listTextSize,
+    listSpacing: preview.spacing ?? current.listSpacing,
+    posterLabels: current.posterLabels,
   };
-
+  const watched = (items ?? [])
+    .filter((item) => item.status === "watched")
+    .toSorted((left, right) => left.rank - right.rank);
+  // More than fits: the box shows as many as the chosen sizes allow.
+  const sample = watched.slice(
+    0,
+    display.view === "list"
+      ? display.listColumns === 2
+        ? 16
+        : 8
+      : display.gridColumns * 2,
+  );
+  const list = display.view === "list";
+  const frame = useRef<HTMLDivElement>(null);
+  // The list fades out over its last whole rows, as in the app: rows the box would cut are
+  // hidden and the fade ends at the last one shown, so no row is ever sliced. Posters fade
+  // over the whole box, as a row of covers still reads with its foot cut.
+  useLayoutEffect(() => {
+    const element = frame.current;
+    const box = element?.parentElement;
+    const grid = element?.lastElementChild;
+    if (!element || !box || !grid) return undefined;
+    if (!list || typeof ResizeObserver === "undefined") {
+      element.style.height = "";
+      return undefined;
+    }
+    const measure = () => {
+      const limit = box.getBoundingClientRect().bottom + 0.5;
+      let end = 0;
+      for (const row of grid.children) {
+        if (!(row instanceof HTMLElement)) continue;
+        const bottom = row.getBoundingClientRect().bottom;
+        row.style.visibility = bottom > limit ? "hidden" : "";
+        if (bottom <= limit) end = Math.max(end, bottom);
+      }
+      element.style.height = end
+        ? `${end - element.getBoundingClientRect().top}px`
+        : "";
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  });
   return (
-    <Page width="compact">
-      <PageHeader title="Settings" />
-      {error && (
-        <div role="alert" className="mt-5 text-sm text-destructive">
-          <p>{error}</p>
-          {failedPreference ? (
-            <button
-              type="button"
-              disabled={Boolean(saving)}
-              className="mt-2 underline disabled:opacity-50"
-              onClick={() =>
-                void update(failedPreference.key, failedPreference.value)
-              }
-            >
-              Retry
-            </button>
-          ) : null}
-        </div>
-      )}
-      <div className="mt-6">
-        <section>
-          <div className="grid gap-7">
-            <div className="grid gap-3">
-              <div>
-                <h3 className="text-sm font-bold">Default view</h3>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Used across Library and Tags
-                </p>
-              </div>
-              <Segmented
-                disabled={Boolean(saving)}
-                options={[
-                  { label: "List", value: "list" },
-                  { label: "Posters", value: "posters" },
-                ]}
-                value={current.defaultView}
-                onChange={(value) => void update("defaultView", value)}
-              />
-            </div>
-            {current.defaultView === "posters" ? (
-              <div className="grid gap-3">
-                <div>
-                  <h3 className="text-sm font-bold">Grid scale</h3>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    Choose how many posters fit in each row
-                  </p>
-                </div>
-                <div className="grid grid-cols-3 gap-2">
-                  {([3, 4, 5] as const).map((value) => (
-                    <button
-                      type="button"
-                      key={value}
-                      aria-pressed={current.gridColumns === value}
-                      disabled={Boolean(saving)}
-                      onClick={() => void update("gridColumns", value)}
-                      className={`grid min-h-24 place-items-center gap-2 rounded-xl border p-3 transition ${current.gridColumns === value ? "border-foreground bg-card" : "border-border text-muted-foreground"}`}
-                    >
-                      <span
-                        className="flex w-full items-center justify-center gap-1"
-                        aria-hidden="true"
-                      >
-                        {densityPreviewKeys.slice(0, value).map((key) => (
-                          <span
-                            key={key}
-                            className={`aspect-[2/3] w-full max-w-4 rounded-sm ${current.gridColumns === value ? "bg-foreground" : "bg-muted-foreground"}`}
-                          />
-                        ))}
-                      </span>
-                      <span className="text-xs font-semibold">{value}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
+    // Hidden and out of reach until the library loads, so nothing can be changed unseen.
+    <div className={cn("grid gap-10", !loaded && "opacity-0")} inert={!loaded}>
+      <div>
+        {/* A fixed box, about six rows: enough to judge the look, and the controls below
+            never move as the preview changes. */}
+        <div
+          aria-hidden="true"
+          // A picture of the settings, not a list to use: its links can't be focused.
+          inert
+          className="pointer-events-none h-[252px] overflow-hidden"
+        >
+          <div ref={frame} className="fade-bottom max-h-full overflow-hidden">
+            <SectionHeading
+              title="Watched"
+              count={watched.length}
+              size={list && display.listTextSize === "large" ? "lg" : "md"}
+              className="mb-3"
+            />
+            {sample.length ? (
+              <LibraryGrid
+                display={display}
+                className={
+                  list
+                    ? undefined
+                    : "!grid-cols-[repeat(var(--cols),minmax(0,1fr))] !gap-x-3 !gap-y-4"
+                }
+              >
+                {sample.map((item, index) => (
+                  <LibraryCard
+                    key={item._id}
+                    item={item}
+                    display={display}
+                    rank={index + 1}
+                  />
+                ))}
+              </LibraryGrid>
             ) : (
-              <>
-                <div className="grid gap-3">
-                  <div>
-                    <h3 className="text-sm font-bold">Text size</h3>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Adjust title and rating readability
-                    </p>
-                  </div>
-                  <Segmented
-                    disabled={Boolean(saving)}
-                    options={[
-                      { label: "Small", value: "small" },
-                      { label: "Standard", value: "medium" },
-                      { label: "Large", value: "large" },
-                    ]}
-                    value={current.listTextSize}
-                    onChange={(value) => void update("listTextSize", value)}
+              <div className="grid gap-3">
+                {[0, 1, 2].map((index) => (
+                  <Skeleton
+                    key={index}
+                    className="h-4 rounded-full"
+                    style={{ width: `${70 - index * 12}%` }}
                   />
-                </div>
-                <div className="grid gap-3">
-                  <div>
-                    <h3 className="text-sm font-bold">List layout</h3>
-                    <p className="mt-1 text-xs leading-5 text-muted-foreground">
-                      Fit more titles without switching to posters
-                    </p>
-                  </div>
-                  <Segmented
-                    disabled={Boolean(saving)}
-                    options={[
-                      { label: "One column", value: 1 as const },
-                      { label: "Two columns", value: 2 as const },
-                    ]}
-                    value={current.listColumns}
-                    onChange={(value) => void update("listColumns", value)}
-                  />
-                </div>
-              </>
+                ))}
+              </div>
             )}
           </div>
-        </section>
-        <section className="mt-10 border-t border-border pt-7">
-          <SectionHeader title="NOTIFICATIONS" />
-          <p className="mt-4 text-[13px] leading-5 text-muted-foreground">
-            Choose which updates appear in the activity feed from people you
-            follow.
-          </p>
-          <div className="mt-3">
-            <Toggle
-              label="Ratings"
-              detail="Ratings shared by people you follow"
-              checked={current.activityRatings}
-              disabled={Boolean(saving)}
-              onChange={(value) => void update("activityRatings", value)}
-            />
-            <Toggle
-              label="Watching"
-              detail="When someone starts watching a title"
-              checked={current.activityWatching}
-              disabled={Boolean(saving)}
-              onChange={(value) => void update("activityWatching", value)}
-            />
-            <Toggle
-              label="Watched"
-              detail="Finished titles and watched episodes"
-              checked={current.activityWatched}
-              disabled={Boolean(saving)}
-              onChange={(value) => void update("activityWatched", value)}
-            />
-          </div>
-        </section>
-        <section className="mt-10 border-t border-border pt-7">
-          <SectionHeader title="EXTENSION SYNC" />
-          <p className="mt-4 text-[13px] leading-5 text-muted-foreground">
-            Install the Marker Chrome extension and sign in with this same
-            account to sync watch history automatically.
-          </p>
-        </section>
-        <section className="mt-11">
-          <div>
-            <Button
-              variant="destructive"
-              disabled={signingOut}
-              onClick={() => {
-                setSigningOut(true);
-                setSignOutError("");
-                void runOperation(
-                  sessionStep(() => signOut()),
-                  {
-                    settled: () => setSigningOut(false),
-                    failure: () =>
-                      setSignOutError("Couldn’t sign out. Please try again."),
-                  },
-                );
-              }}
-            >
-              {signingOut ? "Signing out…" : "Sign out"}
-            </Button>
-            {signOutError && (
-              <p role="alert" className="mt-3 text-sm text-destructive">
-                {signOutError}
-              </p>
-            )}
-          </div>
-        </section>
+        </div>
+        <p className="mt-3 text-meta text-fg-muted">
+          Your library and tags use this layout.
+        </p>
       </div>
-    </Page>
+      {/* Switches and sliders share one width cap, so none stretches across a tablet. */}
+      <div className="grid content-start gap-8 md:max-w-pane">
+        <ControlGroup label="Layout">
+          <Segmented
+            label="Layout"
+            options={[
+              { value: "list", label: "List", icon: List },
+              { value: "posters", label: "Posters", icon: Grid3X3 },
+            ]}
+            value={current.defaultView}
+            disabled={pending.has("defaultView")}
+            onChange={(value) => void update("defaultView", value)}
+          />
+        </ControlGroup>
+        {current.defaultView === "list" ? (
+          <>
+            <ControlGroup label="List text size">
+              <StepSlider
+                label="List text size"
+                stops={TEXT_SIZE_STOPS}
+                index={Math.max(0, TEXT_SIZES.indexOf(current.listTextSize))}
+                onPreview={(index) =>
+                  setPreview((value) => ({
+                    ...value,
+                    text: index === undefined ? undefined : TEXT_SIZES[index],
+                  }))
+                }
+                onChange={(index) =>
+                  void update("listTextSize", TEXT_SIZES[index]!)
+                }
+              />
+            </ControlGroup>
+            <ControlGroup label="List spacing">
+              <StepSlider
+                label="List spacing"
+                stops={SPACING_STOPS}
+                index={Math.max(0, SPACINGS.indexOf(current.listSpacing))}
+                onPreview={(index) =>
+                  setPreview((value) => ({
+                    ...value,
+                    spacing: index === undefined ? undefined : SPACINGS[index],
+                  }))
+                }
+                onChange={(index) =>
+                  void update("listSpacing", SPACINGS[index]!)
+                }
+              />
+            </ControlGroup>
+            <ControlGroup label="Columns">
+              <Segmented
+                label="Columns"
+                options={[
+                  { value: "1", label: "One column", icon: Rows2 },
+                  { value: "2", label: "Two columns", icon: Columns2 },
+                ]}
+                value={String(current.listColumns) as "1" | "2"}
+                disabled={pending.has("listColumns")}
+                onChange={(value) =>
+                  void update("listColumns", Number(value) as 1 | 2)
+                }
+              />
+            </ControlGroup>
+          </>
+        ) : (
+          <>
+            <ControlGroup
+              label="Posters per row"
+              hint="Wider screens keep this poster size and fit more in a row."
+            >
+              <StepSlider
+                label="Posters per row"
+                stops={GRID_COLUMNS.map(String)}
+                index={Math.max(0, GRID_COLUMNS.indexOf(current.gridColumns))}
+                onPreview={(index) =>
+                  setPreview((value) => ({
+                    ...value,
+                    grid: index === undefined ? undefined : GRID_COLUMNS[index],
+                  }))
+                }
+                onChange={(index) =>
+                  void update("gridColumns", GRID_COLUMNS[index]!)
+                }
+              />
+            </ControlGroup>
+            <ControlGroup label="Labels">
+              <div role="radiogroup" aria-label="Labels" className="-mx-4 grid">
+                {POSTER_LABELS.map((option) => {
+                  const selected = current.posterLabels === option.value;
+                  return (
+                    <RadioOption
+                      key={option.value}
+                      name="poster-labels"
+                      checked={selected}
+                      disabled={pending.has("posterLabels")}
+                      onSelect={() => void update("posterLabels", option.value)}
+                      className="flex min-h-12 items-center gap-3 rounded-md px-4 text-left transition-colors duration-fast hover:bg-surface"
+                    >
+                      <span className="flex-1 text-body font-medium text-fg">
+                        {option.label}
+                      </span>
+                      <Radio selected={selected} />
+                    </RadioOption>
+                  );
+                })}
+              </div>
+            </ControlGroup>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function PreferenceSettings() {
+  const { current, loaded, pending, update } = usePageSettings();
+  const today = useLocalToday();
+  return (
+    <ListGroup>
+      <SwitchRow
+        label="Ask before marking watched"
+        detail="When you move a title to Watched"
+        icon={Eye}
+        checked={current.confirmWatchedMove}
+        loading={!loaded}
+        disabled={pending.has("confirmWatchedMove")}
+        onCheckedChange={(value) => void update("confirmWatchedMove", value)}
+      />
+      <SwitchRow
+        label="Automatically add to Watching"
+        detail={
+          !loaded
+            ? undefined
+            : current.airingInWatching
+              ? "Watched shows with new episodes"
+              : "Use “Also in Watching” in Edit entry"
+        }
+        icon={Clock3}
+        checked={current.airingInWatching}
+        loading={!loaded}
+        disabled={pending.has("airingInWatching")}
+        onCheckedChange={(value) =>
+          void update("airingInWatching", value, { today })
+        }
+      />
+      <SwitchRow
+        label="Rate after marking watched"
+        detail="Open an episode’s rating and tags when you tick it"
+        icon={Star}
+        checked={current.rateOnWatch}
+        loading={!loaded}
+        disabled={pending.has("rateOnWatch")}
+        onCheckedChange={(value) => void update("rateOnWatch", value)}
+      />
+    </ListGroup>
+  );
+}
+
+function NotificationSettings() {
+  const { current, loaded, pending, update } = usePageSettings();
+  return (
+    <div className="grid gap-4">
+      <p className="text-body text-fg-secondary">
+        Choose what shows up from people you follow.
+      </p>
+      <ListGroup>
+        <SwitchRow
+          label="Ratings"
+          icon={Star}
+          checked={current.activityRatings}
+          loading={!loaded}
+          disabled={pending.has("activityRatings")}
+          onCheckedChange={(value) => void update("activityRatings", value)}
+        />
+        <SwitchRow
+          label="Started watching"
+          icon={Clock3}
+          checked={current.activityWatching}
+          loading={!loaded}
+          disabled={pending.has("activityWatching")}
+          onCheckedChange={(value) => void update("activityWatching", value)}
+        />
+        <SwitchRow
+          label="Finished titles and episodes"
+          icon={Eye}
+          checked={current.activityWatched}
+          loading={!loaded}
+          disabled={pending.has("activityWatched")}
+          onCheckedChange={(value) => void update("activityWatched", value)}
+        />
+      </ListGroup>
+    </div>
+  );
+}
+
+function SourceRow({
+  label,
+  detail,
+  href,
+}: {
+  label: string;
+  detail: string;
+  href: string;
+}) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      className="group flex items-start gap-3.5 rounded-md px-4 py-3.5 transition-colors duration-fast hover:bg-surface"
+    >
+      <span className="grid min-w-0 flex-1 gap-1">
+        <span className="text-row-title font-medium text-fg">{label}</span>
+        <span className="text-meta text-fg-muted">{detail}</span>
+      </span>
+      <ExternalLink
+        className="mt-1 size-4 shrink-0 text-fg-muted group-hover:text-fg"
+        strokeWidth={1.8}
+      />
+    </a>
+  );
+}
+
+function AboutSettings() {
+  return (
+    <div className="grid gap-9">
+      <section className="grid gap-2.5">
+        <h3 className="text-section-title text-fg">Chrome extension</h3>
+        <p className="text-body text-fg-secondary">
+          Install the Marker extension in Chrome and sign in with this account
+          to sync your watch history automatically.
+        </p>
+      </section>
+      <section className="grid gap-1.5">
+        <h3 className="text-section-title text-fg">Data sources</h3>
+        <div className="-mx-4 grid">
+          <SourceRow
+            label="TMDB"
+            href="https://www.themoviedb.org"
+            detail="Titles, posters, cast and artwork. This product uses the TMDB API but is not endorsed or certified by TMDB."
+          />
+          <SourceRow
+            label="TheTVDB"
+            href="https://thetvdb.com"
+            detail="Season and episode details for many series. Metadata provided by TheTVDB."
+          />
+        </div>
+      </section>
+    </div>
   );
 }

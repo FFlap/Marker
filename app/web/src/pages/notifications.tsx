@@ -1,10 +1,17 @@
-import { Bell, Clock3, Eye, Star } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Clock3, Eye, Settings, Star } from "lucide-react";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@marker/shared/api";
 import { FollowRequestList } from "@/components/follow-request-list";
-import { Page, PageHeader, SectionHeader } from "@/components/page";
-import { posterUrl } from "@/lib/utils";
+import { Page, PageHeader } from "@/components/page";
+import { IconButton } from "@/components/ui/button";
+import {
+  Avatar,
+  PosterImage,
+  SectionHeading,
+  Skeleton,
+} from "@/components/ui/content";
 
 type Activity = FunctionReturnType<typeof api.notifications.feed>[number];
 
@@ -16,114 +23,121 @@ function relativeTime(value: number) {
   return `${Math.floor(seconds / 86400)}d`;
 }
 
-function activityText(activity: Activity) {
-  if (activity.kind === "rating")
-    return (
-      <>
-        {activity.rating === undefined
-          ? `removed their rating for ${activity.title}`
-          : `rated ${activity.title} ${activity.rating.toFixed(1)}/5`}
-      </>
-    );
-  if (activity.kind === "status")
-    return (
-      <>
-        {activity.status === "watching"
-          ? `started watching ${activity.title}`
-          : `moved ${activity.title} to ${activity.status ?? "another list"}`}
-      </>
-    );
-  if (activity.kind === "finished") return <>finished {activity.title}</>;
-  const episodeLabel = activity.season !== undefined && activity.episode !== undefined
-    ? ` · S${activity.season} E${activity.episode}`
-    : "";
-  return (
-    <>
-      watched {activity.title}{episodeLabel}
-    </>
-  );
+function detail(entry: Activity) {
+  if (entry.kind === "rating")
+    return entry.rating === undefined
+      ? `removed their rating for ${entry.title}`
+      : `rated ${entry.title} ★ ${entry.rating.toFixed(1)}`;
+  if (entry.kind === "status")
+    return entry.status === "watching"
+      ? `started watching ${entry.title}`
+      : `moved ${entry.title} to ${entry.status ?? "another list"}`;
+  if (entry.kind === "finished") return `finished ${entry.title}`;
+  const episode =
+    entry.season !== undefined && entry.episode !== undefined
+      ? ` · S${entry.season} E${entry.episode}`
+      : "";
+  return `watched ${entry.title}${episode}`;
 }
 
 export function NotificationsPage() {
   const activity = useQuery(api.notifications.feed, {});
+  const requests = useQuery(api.profiles.followRequests, {});
   return (
-    <Page width="compact">
-      <PageHeader title="Notifications" />
-      <FollowRequestList compact />
-      <section className="mt-8">
-        <SectionHeader
-          title="FOLLOWING ACTIVITY"
-          action={
-            <span className="text-[10px] text-muted-foreground">
-              Manage in Settings
-            </span>
-          }
-        />
+    <>
+      <PageHeader
+        title="Notifications"
+        back="phone"
+        actions={
+          <IconButton aria-label="Notification settings" edge="end" asChild>
+            <Link to="/settings/$section" params={{ section: "notifications" }}>
+              <Settings strokeWidth={1.9} />
+            </Link>
+          </IconButton>
+        }
+      />
+      <Page width="reading">
+        <FollowRequestList className="mb-8" />
+        {!!requests?.length && (
+          <SectionHeading title="Activity" className="mb-2" />
+        )}
         {activity === undefined ? (
-          <div className="mt-4 grid gap-2">
-            {[0, 1, 2].map((key) => (
-              <div
-                key={key}
-                className="h-20 animate-pulse rounded-xl bg-card"
-              />
-            ))}
-          </div>
-        ) : activity?.length ? (
-          <div className="mt-4 divide-y divide-border">
-            {activity.map((entry) => (
-              <article
-                key={entry.id}
-                className="grid min-h-[76px] grid-cols-[40px_1fr_auto] items-center gap-3 py-3"
-              >
-                <div className="grid size-10 place-items-center overflow-hidden rounded-full bg-card text-xs font-bold">
-                  {entry.avatarUrl ? (
-                    <img
-                      src={entry.avatarUrl}
-                      alt=""
-                      className="size-full object-cover"
-                    />
-                  ) : (
-                    entry.actorUsername[0]?.toUpperCase()
-                  )}
+          <div aria-hidden="true" className="grid">
+            {Array.from({ length: 6 }, (_, index) => (
+              <div key={index} className="flex min-h-[76px] items-center gap-3">
+                <Skeleton className="size-10 rounded-full" />
+                <div className="grid flex-1 gap-2">
+                  <Skeleton className="h-3.5 w-3/5 rounded-full" />
+                  <Skeleton className="h-3 w-10 rounded-full" />
                 </div>
-                <p className="min-w-0 text-xs leading-[18px]">
-                  <strong>@{entry.actorUsername}</strong> {activityText(entry)}
-                  <span className="mt-1 block text-[10px] text-muted-foreground">
-                    {relativeTime(entry.occurredAt)}
-                  </span>
-                </p>
-                {entry.posterPath ? (
-                  <div className="h-[50px] w-[34px] overflow-hidden rounded-md bg-card">
-                    <img
-                      src={posterUrl(entry.posterPath)}
-                      alt={`${entry.title} poster`}
-                      className="size-full object-cover"
-                    />
-                  </div>
-                ) : (
-                  <span className="grid size-[34px] place-items-center rounded-full bg-card text-muted-foreground">
-                    {entry.kind === "rating" ? (
-                      <Star className="size-4" />
-                    ) : entry.kind === "status" ? (
-                      <Eye className="size-4" />
-                    ) : (
-                      <Clock3 className="size-4" />
-                    )}
-                  </span>
-                )}
-              </article>
+                <Skeleton className="aspect-[2/3] w-9 rounded-xs" />
+              </div>
             ))}
           </div>
+        ) : activity.length ? (
+          <ul className="-mx-3 grid">
+            {activity.map((entry) => {
+              const Icon =
+                entry.kind === "rating"
+                  ? Star
+                  : entry.kind === "status"
+                    ? Eye
+                    : Clock3;
+              return (
+                <li key={entry.id}>
+                  <Link
+                    to="/u/$username"
+                    params={{ username: entry.actorUsername }}
+                    className="flex min-h-[76px] items-center gap-3 rounded-md px-3 py-2 transition-colors duration-fast hover:bg-surface"
+                  >
+                    <Avatar
+                      username={entry.actorUsername}
+                      url={entry.avatarUrl}
+                      size={40}
+                    />
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <span className="text-body text-fg-secondary">
+                        <strong className="font-semibold text-fg">
+                          @{entry.actorUsername}
+                        </strong>{" "}
+                        {detail(entry)}
+                      </span>
+                      <time
+                        dateTime={new Date(entry.occurredAt).toISOString()}
+                        title={new Date(entry.occurredAt).toLocaleString()}
+                        className="text-meta text-fg-muted"
+                      >
+                        {relativeTime(entry.occurredAt)}
+                      </time>
+                    </span>
+                    {entry.posterPath ? (
+                      <PosterImage
+                        path={entry.posterPath}
+                        title={entry.title}
+                        rounded="xs"
+                        className="w-9 shrink-0"
+                      />
+                    ) : (
+                      <Icon
+                        className="size-4 shrink-0 text-fg-muted"
+                        strokeWidth={1.9}
+                      />
+                    )}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
         ) : (
-          <div className="mt-12 rounded-xl border border-dashed border-border p-10 text-center">
-            <Bell className="mx-auto size-5 text-muted-foreground" />
-            <p className="mt-4 text-sm font-semibold">Nothing new yet</p>
-            <p className="mt-1 text-xs text-muted-foreground">
+          // Where the first row would be, under the title, like the other in-page empty states.
+          <div className="grid gap-1 pt-1">
+            <p className="text-row-title text-fg">Nothing new yet</p>
+            <p className="text-body text-fg-muted">
               Activity from people you follow will appear here.
             </p>
           </div>
         )}
-      </section>
-    </Page>
+      </Page>
+    </>
   );
 }

@@ -1,13 +1,13 @@
-import { useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import {
   Bell,
+  BookOpen,
   CalendarDays,
-  ChevronLeft,
   Compass,
-  Library,
   ListVideo,
-  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
   Settings,
   Tags,
   UserRound,
@@ -15,202 +15,380 @@ import {
 import { useQuery } from "convex/react";
 import { api } from "@marker/shared/api";
 import { Brand } from "@/components/brand";
-import { Button } from "@/components/ui/button";
+import { Avatar } from "@/components/ui/content";
+import { IconButton } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuSeparator,
+  MenuTrigger,
+} from "@/components/ui/menu";
+import { cn } from "@/lib/utils";
 
-const destinations = [
-  { to: "/", label: "Library", icon: Library },
+type Destination = {
+  to:
+    | "/"
+    | "/episodes"
+    | "/tags"
+    | "/explore"
+    | "/notifications"
+    | "/calendar"
+    | "/settings";
+  label: string;
+  icon: typeof BookOpen;
+};
+
+/** The three tabs, as on the phone app. */
+const tabs: Destination[] = [
+  { to: "/", label: "Library", icon: BookOpen },
   { to: "/episodes", label: "Episodes", icon: ListVideo },
   { to: "/tags", label: "Tags", icon: Tags },
+];
+/** Everything else the phone app keeps in its account menu. */
+const more: Destination[] = [
   { to: "/explore", label: "Explore", icon: Compass },
   { to: "/notifications", label: "Notifications", icon: Bell },
   { to: "/calendar", label: "Calendar", icon: CalendarDays },
-  { to: "/settings", label: "Settings", icon: Settings },
-] as const;
+];
+const settings: Destination = {
+  to: "/settings",
+  label: "Settings",
+  icon: Settings,
+};
 
-const mobileDestinations = destinations.slice(0, 3);
+const isActive = (path: string, to: string) =>
+  to === "/"
+    ? path === "/" || path.startsWith("/item/")
+    : path === to || path.startsWith(`${to}/`);
 
-function Navigation({
-  mobile = false,
-  compact = false,
-  collapsed = false,
-  requestCount = 0,
+const SIDEBAR_KEY = "marker-sidebar-collapsed";
+
+function useCollapsedSidebar() {
+  const [collapsed, setCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem(SIDEBAR_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(SIDEBAR_KEY, collapsed ? "1" : "0");
+    } catch {
+      // Private windows can refuse storage; the sidebar just won't remember.
+    }
+  }, [collapsed]);
+  return [collapsed, setCollapsed] as const;
+}
+
+function SidebarLink({
+  destination,
+  path,
+  collapsed,
+  dot,
 }: {
-  mobile?: boolean;
-  compact?: boolean;
-  collapsed?: boolean;
-  requestCount?: number;
+  destination: Destination;
+  path: string;
+  collapsed: boolean;
+  dot?: boolean;
+}) {
+  const { to, label, icon: Icon } = destination;
+  const active = isActive(path, to);
+  return (
+    <Link
+      to={to}
+      // The rail hides the label, so the link carries its name itself.
+      aria-label={label}
+      title={collapsed ? label : undefined}
+      aria-current={active ? "page" : undefined}
+      className={cn(
+        "relative flex h-control-md items-center gap-3.5 rounded-full text-label transition-colors duration-fast",
+        // The rail shows icons only, centered; lg+ shows labels unless collapsed.
+        "justify-center px-0 lg:justify-start lg:px-4",
+        collapsed && "lg:justify-center lg:px-0",
+        // The current page takes the phone tab bar's soft pill; white stays for main actions.
+        active
+          ? "bg-elevated text-fg"
+          : "text-fg-secondary hover:bg-surface hover:text-fg",
+      )}
+    >
+      <Icon className="size-5 shrink-0" strokeWidth={active ? 2 : 1.8} />
+      <span
+        className={cn("hidden truncate lg:inline", collapsed && "lg:hidden")}
+      >
+        {label}
+      </span>
+      {dot && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "absolute size-1.5 rounded-full bg-fg",
+            "right-3 top-3 lg:right-4 lg:top-1/2 lg:-translate-y-1/2",
+            collapsed && "lg:right-3 lg:top-3 lg:translate-y-0",
+          )}
+        />
+      )}
+    </Link>
+  );
+}
+
+function Sidebar({
+  requestCount,
+  collapsed,
+  setCollapsed,
+}: {
+  requestCount: number;
+  collapsed: boolean;
+  setCollapsed: (update: (current: boolean) => boolean) => void;
 }) {
   const path = useRouterState({ select: (state) => state.location.pathname });
-  const visible = compact
-    ? mobileDestinations
-    : mobile
-      ? destinations.slice(3)
-      : destinations;
+  const profile = useQuery(api.profiles.me, {});
+  const profileActive = isActive(path, "/profile");
+  return (
+    <aside
+      aria-label="Main navigation"
+      className={cn(
+        // Short windows scroll the sidebar, so Settings and Profile stay reachable.
+        "fixed inset-y-0 left-0 z-30 hidden flex-col overflow-y-auto overscroll-contain border-r border-line bg-bg px-3 pb-4 pt-6 transition-[width] duration-slow ease-out md:flex",
+        "w-rail lg:w-sidebar",
+        collapsed && "lg:w-rail",
+      )}
+    >
+      <div
+        className={cn(
+          "mb-6 flex h-control-md items-center justify-center lg:justify-between lg:pl-2",
+          collapsed && "lg:justify-center lg:pl-0",
+        )}
+      >
+        <Link
+          to="/"
+          aria-label="Marker home"
+          className={cn("hidden lg:block", collapsed && "lg:hidden")}
+        >
+          <Brand />
+        </Link>
+        <Link
+          to="/"
+          aria-label="Marker home"
+          className={cn("lg:hidden", collapsed && "lg:block")}
+        >
+          <Brand compact />
+        </Link>
+        <IconButton
+          size="sm"
+          tone="muted"
+          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded
+          onClick={() => setCollapsed((current) => !current)}
+          className={cn("hidden lg:inline-grid", collapsed && "lg:hidden")}
+        >
+          <PanelLeftClose strokeWidth={1.8} />
+        </IconButton>
+      </div>
+      <nav aria-label="Destinations" className="grid gap-1">
+        {tabs.map((destination) => (
+          <SidebarLink
+            key={destination.to}
+            destination={destination}
+            path={path}
+            collapsed={collapsed}
+          />
+        ))}
+        <span aria-hidden="true" className="my-2.5 h-px bg-line" />
+        {more.map((destination) => (
+          <SidebarLink
+            key={destination.to}
+            destination={destination}
+            path={path}
+            collapsed={collapsed}
+            dot={destination.to === "/notifications" && requestCount > 0}
+          />
+        ))}
+      </nav>
+      <div className="mt-auto grid gap-1">
+        {collapsed && (
+          <IconButton
+            size="md"
+            tone="muted"
+            aria-label="Expand sidebar"
+            aria-expanded={false}
+            onClick={() => setCollapsed(() => false)}
+            className="mx-auto mb-2 hidden lg:inline-grid"
+          >
+            <PanelLeftOpen strokeWidth={1.8} />
+          </IconButton>
+        )}
+        <SidebarLink destination={settings} path={path} collapsed={collapsed} />
+        <Link
+          to="/profile"
+          aria-label="Profile"
+          title={collapsed ? "Profile" : undefined}
+          aria-current={profileActive ? "page" : undefined}
+          className={cn(
+            "mt-2 flex items-center gap-3 rounded-full transition-colors duration-fast",
+            // The sidebar adds the name beside the avatar; the rail shows the avatar alone.
+            "h-control-md justify-center lg:h-14 lg:justify-start lg:p-1.5 lg:pr-4",
+            collapsed && "lg:h-control-md lg:justify-center lg:p-0",
+            // Selected like every other destination, on the rail too: the soft pill.
+            profileActive ? "bg-elevated" : "hover:bg-surface",
+          )}
+        >
+          <Avatar
+            username={profile?.username}
+            url={profile?.avatarUrl}
+            size={40}
+            className={cn("max-lg:!size-7", collapsed && "lg:!size-7")}
+          />
+          <span
+            className={cn("hidden min-w-0 lg:grid", collapsed && "lg:hidden")}
+          >
+            <span className="truncate text-label text-fg">
+              @{profile?.username ?? "profile"}
+            </span>
+            <span className="text-caption text-fg-muted">View profile</span>
+          </span>
+        </Link>
+      </div>
+    </aside>
+  );
+}
+
+/** Phone widths: the avatar opens the rest of Marker, as the phone app's account menu does. */
+export function AccountMenu({ className }: { className?: string }) {
+  const profile = useQuery(api.profiles.me, {});
+  const requests = useQuery(api.profiles.followRequests, {});
+  return (
+    <Menu>
+      <MenuTrigger asChild>
+        <button
+          type="button"
+          aria-label="Open account menu"
+          className={cn(
+            "relative grid size-icon-md shrink-0 place-items-center rounded-full transition-opacity duration-fast hover:opacity-85 md:hidden",
+            className,
+          )}
+        >
+          <Avatar
+            username={profile?.username}
+            url={profile?.avatarUrl}
+            size={36}
+          />
+          {(requests?.length ?? 0) > 0 && (
+            <span
+              aria-hidden="true"
+              className="absolute right-0.5 top-0.5 size-2 rounded-full border-2 border-bg bg-fg"
+            />
+          )}
+        </button>
+      </MenuTrigger>
+      <MenuContent align="start" className="w-64">
+        <MenuItem asChild>
+          <Link to="/profile">
+            <UserRound />
+            <span className="grid min-w-0">
+              <span className="truncate">
+                @{profile?.username ?? "profile"}
+              </span>
+              <span className="text-caption font-normal text-fg-muted">
+                View profile
+              </span>
+            </span>
+          </Link>
+        </MenuItem>
+        <MenuSeparator />
+        {[...more, settings].map(({ to, label, icon: Icon }) => (
+          <MenuItem key={to} asChild>
+            <Link to={to}>
+              <Icon />
+              {label}
+              {to === "/notifications" && (requests?.length ?? 0) > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="ml-auto size-1.5 rounded-full bg-fg"
+                />
+              )}
+            </Link>
+          </MenuItem>
+        ))}
+      </MenuContent>
+    </Menu>
+  );
+}
+
+function BottomNav() {
+  const path = useRouterState({ select: (state) => state.location.pathname });
   return (
     <nav
-      aria-label={compact ? "Mobile navigation" : "Main navigation"}
-      className={
-        compact ? "grid grid-cols-3" : mobile ? "grid gap-2" : "grid gap-1"
-      }
+      aria-label="Tabs"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-bg/[.92] pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
     >
-      {visible.map(({ to, label, icon: Icon }) => {
-        const active = to === "/" ? path === "/" : path.startsWith(to);
-        const link = (
-          <Link
-            key={to}
-            to={to}
-            title={collapsed ? label : undefined}
-            className={`group relative flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition ${
-              compact
-                ? "flex-col justify-center gap-1 rounded-none py-2 text-[10px]"
-                : ""
-            } ${collapsed ? "mx-auto w-11 justify-center gap-0 px-0" : ""} ${
-              active
-                ? compact
-                  ? "text-foreground"
-                  : "bg-foreground text-background"
-                : "text-muted-foreground hover:bg-accent hover:text-foreground"
-            }`}
-          >
-            <Icon className="size-[18px]" strokeWidth={1.8} />
-            <span className={collapsed ? "sr-only" : undefined}>{label}</span>
-            {to === "/notifications" && requestCount > 0 && (
+      <div className="mx-auto grid h-bottom-nav max-w-[520px] grid-cols-3">
+        {tabs.map(({ to, label, icon: Icon }) => {
+          const active = isActive(path, to);
+          return (
+            <Link
+              key={to}
+              to={to}
+              aria-current={active ? "page" : undefined}
+              className="flex flex-col items-center justify-center gap-1"
+            >
               <span
-                className={
-                  collapsed
-                    ? "absolute right-1 top-1 size-2 rounded-full bg-destructive"
-                    : "ml-auto grid min-w-5 place-items-center rounded-full bg-destructive px-1.5 text-[10px] leading-5 text-white"
-                }
+                className={cn(
+                  "grid h-[30px] w-14 place-items-center rounded-full transition-colors duration-base",
+                  active ? "bg-elevated text-fg" : "text-fg-muted",
+                )}
               >
-                <span className="sr-only">
-                  {requestCount} follower {requestCount === 1 ? "request" : "requests"}
-                </span>
-                {!collapsed && (requestCount > 99 ? "99+" : requestCount)}
+                <Icon className="size-5" strokeWidth={active ? 2 : 1.8} />
               </span>
-            )}
-            {compact && active && (
-              <span className="absolute inset-x-5 bottom-0 h-0.5 rounded-full bg-foreground" />
-            )}
-          </Link>
-        );
-        return mobile ? (
-          <DialogClose asChild key={to}>
-            {link}
-          </DialogClose>
-        ) : (
-          link
-        );
-      })}
+              <span
+                className={cn(
+                  "text-nav-label",
+                  active ? "text-fg" : "text-fg-muted",
+                )}
+              >
+                {label}
+              </span>
+            </Link>
+          );
+        })}
+      </div>
     </nav>
   );
 }
 
+/** Whether the phone's bottom tabs show on this page (only on the three tabs). */
+export function useOnTab() {
+  const path = useRouterState({ select: (state) => state.location.pathname });
+  return path === "/" || path === "/episodes" || path === "/tags";
+}
+
 export function AppShell() {
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const profile = useQuery(api.profiles.me, {});
   const requests = useQuery(api.profiles.followRequests, {});
+  const onTab = useOnTab();
+  const [collapsed, setCollapsed] = useCollapsedSidebar();
   return (
-    <div className="min-h-[100dvh]">
-      <aside
-        data-collapsed={sidebarCollapsed}
-        className={`fixed inset-y-0 left-0 z-30 hidden overflow-hidden border-r border-border bg-background transition-[width] duration-300 ease-[cubic-bezier(.22,1,.36,1)] lg:block ${sidebarCollapsed ? "w-16" : "w-64"}`}
-      >
-        <button
-          type="button"
-          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-expanded={!sidebarCollapsed}
-          onClick={() => setSidebarCollapsed((current) => !current)}
-          className={`absolute top-5 z-10 grid size-9 place-items-center rounded-full border border-border bg-background text-muted-foreground transition-[left,right,background-color,color] duration-300 ease-[cubic-bezier(.22,1,.36,1)] hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${sidebarCollapsed ? "left-3.5" : "right-5"}`}
-        >
-          <ChevronLeft
-            className={`size-4 transition-transform duration-300 ease-[cubic-bezier(.22,1,.36,1)] ${sidebarCollapsed ? "rotate-180" : ""}`}
-          />
-        </button>
-        <div
-          className={`flex h-full flex-col py-5 ${sidebarCollapsed ? "w-16 px-2.5" : "w-64 px-5"}`}
-        >
-          <Brand
-            className={`mb-9 px-2 transition-opacity duration-150 ${sidebarCollapsed ? "pointer-events-none opacity-0" : ""}`}
-          />
-          <Navigation
-            collapsed={sidebarCollapsed}
-            requestCount={requests?.length ?? 0}
-          />
-          <div
-            className={`mt-auto transition-colors duration-200 ${sidebarCollapsed ? "mx-auto w-11 border-transparent bg-transparent p-0" : "rounded-xl border border-border bg-card p-3"}`}
-          >
-            <Link
-              to="/profile"
-              title={sidebarCollapsed ? "View Profile" : undefined}
-              className={`flex min-h-11 items-center rounded-lg transition hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${sidebarCollapsed ? "w-11 justify-center" : "gap-3 p-1"}`}
-            >
-              <div className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-foreground text-xs font-bold text-background">
-                {profile?.avatarUrl ? (
-                  <img
-                    src={profile.avatarUrl}
-                    alt=""
-                    className="size-full object-cover"
-                  />
-                ) : (
-                  (profile?.username?.[0] ?? "M").toUpperCase()
-                )}
-              </div>
-              <div className={sidebarCollapsed ? "sr-only" : "min-w-0"}>
-                <p className="truncate text-xs font-semibold">
-                  @{profile?.username ?? "profile"}
-                </p>
-                <p className="text-[10px] font-semibold text-muted-foreground">
-                  View Profile
-                </p>
-              </div>
-            </Link>
-          </div>
-        </div>
-      </aside>
-
-      <header className="sticky top-0 z-30 flex min-h-[calc(4rem+env(safe-area-inset-top))] items-center justify-between border-b border-border/75 bg-background/88 pb-0 pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] pt-[env(safe-area-inset-top)] backdrop-blur-xl lg:hidden">
-        <Brand />
-        <div>
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button size="icon" variant="outline" className="size-11 sm:size-9">
-                <Menu className="size-4" />
-                <span className="sr-only">Open navigation</span>
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sm:left-auto sm:right-4 sm:top-4 sm:translate-x-0 sm:translate-y-0">
-              <DialogTitle>Navigate Marker</DialogTitle>
-              <Navigation mobile requestCount={requests?.length ?? 0} />
-              <DialogClose asChild>
-                <Link
-                  to="/profile"
-                  className="flex min-h-11 items-center gap-3 rounded-xl border-t border-border px-3 pt-3 text-sm font-semibold text-muted-foreground hover:text-foreground"
-                >
-                  <UserRound className="size-[18px]" strokeWidth={1.8} />
-                  View Profile
-                </Link>
-              </DialogClose>
-            </DialogContent>
-          </Dialog>
-        </div>
-      </header>
-
+    <div
+      className="min-h-[100dvh]"
+      style={
+        { "--sidebar-width": collapsed ? "76px" : "248px" } as CSSProperties
+      }
+    >
+      <Sidebar
+        requestCount={requests?.length ?? 0}
+        collapsed={collapsed}
+        setCollapsed={setCollapsed}
+      />
       <main
-        data-sidebar-collapsed={sidebarCollapsed}
-        className={`transition-[margin] duration-300 ease-[cubic-bezier(.22,1,.36,1)] ${sidebarCollapsed ? "lg:ml-16" : "lg:ml-64"}`}
+        className={cn(
+          "min-h-[100dvh] transition-[padding] duration-slow ease-out md:pl-rail lg:pl-[var(--sidebar-width)]",
+          onTab &&
+            "pb-[calc(theme(spacing.bottom-nav)+env(safe-area-inset-bottom))] md:pb-0",
+        )}
       >
         <Outlet />
       </main>
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur-xl lg:hidden">
-        <Navigation compact />
-      </div>
+      {onTab && <BottomNav />}
     </div>
   );
 }

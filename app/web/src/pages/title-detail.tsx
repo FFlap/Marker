@@ -1,39 +1,56 @@
-import { ExpandableOverview } from "@/components/expandable-overview";
-import { castForDisplay } from "@marker/shared/castPresentation";
-import { CastPortrait } from "@/components/cast-portrait";
-import { touchMetadata } from "@marker/shared/clientEffects";
-import { useOperation } from "@/hooks/use-operation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useMutation, useQuery } from "convex/react";
 import {
   Navigate,
   useNavigate,
   useParams,
   useSearch,
 } from "@tanstack/react-router";
-import { ExternalLink, RefreshCw } from "lucide-react";
-import { useMutation, useQuery as useConvexQuery } from "convex/react";
+import { ChevronDown, Plus, RefreshCw } from "lucide-react";
 import { api } from "@marker/shared/api";
+import { castForDisplay } from "@marker/shared/castPresentation";
+import { touchMetadata } from "@marker/shared/clientEffects";
+import { ExpandableOverview } from "@/components/expandable-overview";
+import { Page, PageHeader } from "@/components/page";
+import {
+  CastSection,
+  DetailSection,
+  DetailSkeleton,
+  EpisodeRow,
+  EpisodeSkeletonRows,
+} from "@/components/title-parts";
 import { AddTitleDialog } from "@/components/title-dialog";
-import { parseTitlePreview, titleRuntime, type SearchResult } from "@/lib/catalog";
+import { Button, PhoneActionBar } from "@/components/ui/button";
+import { EmptyState, PosterImage, TagList } from "@/components/ui/content";
+import {
+  Menu,
+  MenuCheckItem,
+  MenuContent,
+  MenuTrigger,
+} from "@/components/ui/menu";
+import { useOperation } from "@/hooks/use-operation";
 import { useSeasonGuide } from "@/hooks/use-season-guide";
-import { Page, PageHeader, SectionHeader } from "@/components/page";
-import { Button } from "@/components/ui/button";
-import { posterUrl } from "@/lib/utils";
+import {
+  parseTitlePreview,
+  titleRuntime,
+  type SearchResult,
+} from "@/lib/catalog";
+import { displayEpisodeName, displayGenres } from "@/lib/text";
+import { useMediaQuery } from "@/hooks/use-media-query";
 
-/** Show catalog metadata and actions for adding a title to the library. */
+/** A title that isn't in your library yet: what it is, and adding it. */
 export function TitleDetailPage() {
+  const wide = useMediaQuery("(min-width: 1024px)");
+  const phone = useMediaQuery("(max-width: 639px)");
   const runOperation = useOperation();
+  const navigate = useNavigate();
   const { mediaType: rawMediaType, tmdbId: rawTmdbId } = useParams({
     from: "/app/title/$mediaType/$tmdbId",
   });
   const { preview: rawPreview } = useSearch({
     from: "/app/title/$mediaType/$tmdbId",
   });
-  const navigate = useNavigate();
-  const handleAdded = (itemId: string) => {
-    void navigate({ to: "/item/$itemId", params: { itemId } });
-  };
-  const mediaType =
+  const mediaType: "movie" | "tv" | undefined =
     rawMediaType === "movie" || rawMediaType === "tv"
       ? rawMediaType
       : undefined;
@@ -45,25 +62,19 @@ export function TitleDetailPage() {
       ? parsed
       : undefined;
   }, [mediaType, rawPreview, tmdbId]);
-  const existing = useConvexQuery(
-    api.library.items.getOwnedItemByTmdb,
-    mediaType && valid ? { mediaType, tmdbId } : "skip",
-  );
-  const titleView = useConvexQuery(
-    api.resolvedMetadata.reads.getTitleView,
-    mediaType && valid ? { mediaType, tmdbId } : "skip",
-  );
-  const titleRequestState = useConvexQuery(
+  const args = mediaType && valid ? { mediaType, tmdbId } : "skip";
+  const existing = useQuery(api.library.items.getOwnedItemByTmdb, args);
+  const titleView = useQuery(api.resolvedMetadata.reads.getTitleView, args);
+  const titleRequestState = useQuery(
     api.resolvedMetadata.reads.getTitleRequestState,
-    mediaType && valid ? { mediaType, tmdbId } : "skip",
+    args,
   );
   const touchTitle = useMutation(api.resolvedMetadata.touch.touchTitle);
   const detail = titleView?.title;
   const meta = detail ?? preview;
-  const visibleCast = castForDisplay(detail?.cast ?? [], detail?.genres ?? []);
   const [touchError, setTouchError] = useState(false);
   const refreshGeneration = useRef(0);
-  const [expandedEpisode, setExpandedEpisode] = useState<string>();
+  const [addOpen, setAddOpen] = useState(false);
   const guide = useSeasonGuide({
     mediaType,
     tmdbId: valid ? tmdbId : undefined,
@@ -72,10 +83,10 @@ export function TitleDetailPage() {
   });
   const { seasons, season, setSeason, episodes } = guide;
 
-  useEffect(() => {
+  const refresh = (force = false) => {
+    if (!mediaType || !valid) return;
     const generation = ++refreshGeneration.current;
     setTouchError(false);
-    if (!mediaType || !valid) return undefined;
     void runOperation(
       touchMetadata(() =>
         touchTitle({
@@ -83,6 +94,7 @@ export function TitleDetailPage() {
           tmdbId,
           ...(preview?.title && { title: preview.title }),
           ...(mediaType === "tv" && { season }),
+          ...(force && { force: true }),
         }),
       ),
       {
@@ -91,9 +103,14 @@ export function TitleDetailPage() {
         },
       },
     );
+  };
+  useEffect(() => {
+    refresh();
     return () => {
       refreshGeneration.current += 1;
     };
+    // `refresh` reads only these values.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [
     mediaType,
     preview?.title,
@@ -104,7 +121,7 @@ export function TitleDetailPage() {
     runOperation,
   ]);
 
-  if (existing) {
+  if (existing)
     return (
       <Navigate
         to="/item/$itemId"
@@ -112,358 +129,252 @@ export function TitleDetailPage() {
         replace
       />
     );
-  }
-
-  if (!valid) {
+  if (!valid)
     return (
-      <Page width="compact">
-        <PageHeader title="Details" back backFallback="/explore" />
-        <p className="mt-20 text-center text-sm text-muted-foreground">
-          Title not found.
-        </p>
-      </Page>
+      <>
+        <PageHeader title="Details" back="always" backFallback="/explore" />
+        <Page>
+          <EmptyState
+            title="Title not found"
+            detail="This title link is invalid."
+            fill
+          />
+        </Page>
+      </>
     );
-  }
 
-  const releaseDate =
-    detail?.releaseDate ?? detail?.firstAirDate ?? preview?.releaseDate;
-  const runtime = titleRuntime(detail, preview?.runtime);
   const titleFailed =
     !detail &&
     (touchError ||
       titleRequestState?.state === "failed" ||
       titleRequestState?.state === "notFound");
-  const selection: SearchResult | undefined = meta
-    ? {
-        id: tmdbId,
-        mediaType: mediaType!,
-        title: meta.title,
-        posterPath: meta.posterPath,
-        overview: meta.overview,
-        releaseDate: meta.releaseDate ?? detail?.firstAirDate,
-        runtime,
-        genres: detail?.genres ?? [],
-      }
-    : undefined;
+  if (!meta)
+    return (
+      <>
+        <PageHeader
+          title="Details"
+          titleHidden
+          back="always"
+          backFallback="/explore"
+        />
+        <Page>
+          {titleFailed ? (
+            <EmptyState
+              title="Title details couldn’t be loaded"
+              action={
+                <Button variant="outline" onClick={() => refresh(true)}>
+                  <RefreshCw strokeWidth={2} /> Retry
+                </Button>
+              }
+              className="py-24"
+            />
+          ) : (
+            <DetailSkeleton />
+          )}
+        </Page>
+      </>
+    );
+
+  const releaseDate =
+    detail?.releaseDate ?? detail?.firstAirDate ?? preview?.releaseDate;
+  const runtime = titleRuntime(detail, preview?.runtime);
+  const genres = detail?.genres ?? preview?.genres ?? [];
+  const visibleCast = castForDisplay(detail?.cast ?? [], genres);
+  const castLoading = !detail && !titleFailed;
+  const overview = meta.overview?.trim();
+  const selection: SearchResult = {
+    id: tmdbId,
+    mediaType: mediaType!,
+    title: meta.title,
+    posterPath: meta.posterPath,
+    overview: meta.overview,
+    releaseDate: meta.releaseDate ?? detail?.firstAirDate,
+    runtime,
+    genres,
+  };
+  const facts = [
+    releaseDate?.slice(0, 4),
+    mediaType === "movie" ? "Movie" : "TV show",
+    mediaType === "movie" && runtime ? `${runtime} min` : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const seasonName = (number: number) =>
+    seasons.find((entry) => entry.season === number)?.name ||
+    (number === 0 ? "Specials" : `Season ${number}`);
+  const addButton = (
+    <Button size="lg" className="w-full" onClick={() => setAddOpen(true)}>
+      <Plus strokeWidth={2.2} />
+      Add to library
+    </Button>
+  );
 
   return (
-    <Page width="wide" className="max-w-4xl">
-      <PageHeader title="Details" back backFallback="/explore" />
-      {!meta && titleFailed ? (
-        <div className="mt-16 text-center">
-          <p className="text-sm font-semibold">
-            Title details couldn’t be loaded
-          </p>
-          <Button
-            variant="outline"
-            className="mt-5"
-            onClick={() => {
-              if (!mediaType) return;
-              const generation = ++refreshGeneration.current;
-              setTouchError(false);
-              void runOperation(
-                touchMetadata(() =>
-                  touchTitle({
-                    mediaType,
-                    tmdbId,
-                    ...(preview?.title && { title: preview.title }),
-                    ...(mediaType === "tv" && { season }),
-                    force: true,
-                  }),
-                ),
-                {
-                  failure: () => {
-                    if (generation === refreshGeneration.current)
-                      setTouchError(true);
-                  },
-                },
-              );
-            }}
-          >
-            <RefreshCw className="size-4" /> Retry
-          </Button>
-        </div>
-      ) : !meta ? (
-        <div className="mt-8 h-80 animate-pulse rounded-2xl bg-card" />
-      ) : (
-        <>
-          <section className="mt-6 grid gap-6 sm:grid-cols-[180px_1fr] sm:items-center sm:gap-8 lg:grid-cols-[200px_1fr]">
-            <div className="aspect-[2/3] w-36 overflow-hidden rounded-xl bg-card sm:w-full">
-              {meta.posterPath && (
-                <img
-                  src={posterUrl(meta.posterPath)}
-                  alt={`${meta.title} poster`}
-                  className="size-full object-cover"
+    <>
+      <PageHeader
+        title={meta.title}
+        revealAfter={200}
+        back="always"
+        backFallback="/explore"
+      />
+      <Page className="pt-2">
+        <div className="grid gap-10 lg:grid-cols-[theme(spacing.detail-aside)_minmax(0,1fr)] lg:gap-14">
+          {wide && (
+            <aside>
+              <div className="sticky top-[calc(theme(spacing.header-md)+8px)] grid gap-6">
+                <PosterImage
+                  path={meta.posterPath}
+                  title={meta.title}
+                  rounded="md"
+                  eager
+                  className="shadow-lg"
                 />
-              )}
-            </div>
-            <div>
-              <h2 className="text-[29px] font-bold leading-[33px] tracking-[-.6px]">
-                {meta.title}
-              </h2>
-              <p className="mt-3 text-sm text-muted-foreground">
-                {releaseDate?.slice(0, 4)}
-              </p>
-              {detail?.genres?.length ? (
-                <div className="mt-5 flex flex-wrap gap-2.5">
-                  {detail.genres.map((genre) => (
-                    <span
-                      key={genre}
-                      className="inline-flex min-h-9 items-center rounded-full border border-border px-4 text-sm text-muted-foreground"
-                    >
-                      {genre}
-                    </span>
-                  ))}
-                </div>
-              ) : null}
-            </div>
-          </section>
-          {meta.overview && (
-            <ExpandableOverview
-              key={`${mediaType}:${tmdbId}:${meta.overview}`}
-              text={meta.overview}
-            />
-          )}
-          {titleFailed && (
-            <p className="mt-4 text-xs text-muted-foreground">
-              Current preview shown; full metadata couldn’t be refreshed.
-            </p>
-          )}
-          <section className="mt-10">
-            <SectionHeader title="Your entry" />
-            <div className="mt-5 flex flex-wrap items-center justify-between gap-4">
-              <p className="text-sm text-muted-foreground">
-                This title isn’t in your library yet.
-              </p>
-              {selection && (
-                <AddTitleDialog
-                  initialSelection={selection}
-                  onAdded={handleAdded}
-                >
-                  <Button variant="outline">Add Entry</Button>
-                </AddTitleDialog>
-              )}
-            </div>
-          </section>
-          {visibleCast.length ? (
-            <section className="mt-12">
-              <SectionHeader title="Cast" />
-              <div className="mt-4 flex gap-4 overflow-x-auto pb-2">
-                {visibleCast.map((person) => (
-                  <div
-                    key={`${person.name}:${person.character}`}
-                    className="w-24 shrink-0"
-                  >
-                    <CastPortrait person={person} />
-                    <strong className="mt-2 block truncate text-sm">
-                      {person.name}
-                    </strong>
-                    <span className="mt-1 block truncate text-xs text-muted-foreground">
-                      {person.character}
-                    </span>
-                  </div>
-                ))}
+                {addButton}
               </div>
-            </section>
-          ) : null}
-          {mediaType === "tv" && (
-            <section className="mt-12">
-              <SectionHeader title="Episodes" />
-              {seasons.length ? (
-                <>
-                  <select
-                    value={season}
-                    onChange={(event) => setSeason(Number(event.target.value))}
-                    className="mt-5 h-14 w-full rounded-[14px] border border-border bg-card px-5 text-base font-semibold"
-                    aria-label="Season"
-                  >
-                    {seasons.map((entry) => (
-                      <option key={entry.season} value={entry.season}>
-                        {entry.name || `Season ${entry.season}`}
-                      </option>
-                    ))}
-                  </select>
-                  <div className="mt-4 flex justify-end">
-                    {selection && (
-                      <AddTitleDialog
-                        initialSelection={selection}
-                        onAdded={handleAdded}
-                      >
-                        <Button variant="outline">Add to track</Button>
-                      </AddTitleDialog>
-                    )}
-                  </div>
-                </>
-              ) : detail ? (
-                <p className="mt-5 text-xs text-muted-foreground">
-                  Episode guide unavailable
-                </p>
-              ) : null}
-              {guide.failed ? (
-                <div className="mt-5 flex items-center justify-between gap-4 border-y border-border py-4">
-                  <p className="text-xs text-muted-foreground">
-                    Episodes couldn’t be loaded.
-                  </p>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      const generation = ++refreshGeneration.current;
-                      setTouchError(false);
-                      void runOperation(
-                        touchMetadata(() =>
-                          touchTitle({
-                            mediaType: "tv",
-                            tmdbId,
-                            title: meta.title,
-                            season,
-                            force: true,
-                          }),
-                        ),
-                        {
-                          failure: () => {
-                            if (generation === refreshGeneration.current)
-                              setTouchError(true);
-                          },
-                        },
-                      );
-                    }}
-                  >
-                    <RefreshCw className="size-4" /> Retry
-                  </Button>
-                </div>
-              ) : guide.loading ? (
-                <div className="mt-4 grid gap-2">
-                  {[0, 1, 2].map((key) => (
-                    <div
-                      key={key}
-                      className="h-20 animate-pulse rounded-xl bg-card"
-                    />
-                  ))}
-                </div>
-              ) : !episodes.length ? (
-                <div className="mt-8 rounded-xl border border-dashed border-border p-8 text-center">
-                  <p className="text-sm font-semibold">No episodes available</p>
-                </div>
-              ) : (
-                <div className="mt-2 divide-y divide-border">
-                  {episodes.map((episode) => {
-                    const key = `${episode.season}:${episode.episode}`;
-                    const expanded = expandedEpisode === key;
-                    return (
-                      <div key={key} className="py-3">
-                        <div className="grid min-h-28 w-full grid-cols-[96px_1fr_auto] items-center gap-4 py-4 sm:grid-cols-[112px_1fr_auto]">
-                          <span className="aspect-video overflow-hidden rounded-lg bg-card">
-                            {episode.imageUrl ? (
-                              <img
-                                src={episode.imageUrl}
-                                alt=""
-                                className="size-full object-cover"
-                              />
-                            ) : (
-                              <span className="grid size-full place-items-center text-xs font-semibold tabular-nums text-muted-foreground">
-                                EP {String(episode.episode).padStart(2, "0")}
-                              </span>
-                            )}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label={`View episode ${episode.episode}`}
-                            aria-expanded={expanded}
-                            onClick={() =>
-                              setExpandedEpisode(expanded ? undefined : key)
-                            }
-                            className="min-w-0 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          >
-                            <span className="flex items-baseline gap-2 text-xs text-muted-foreground">
-                              <strong className="text-foreground">
-                                EP {String(episode.episode).padStart(2, "0")}
-                              </strong>
-                              {episode.runtime ? (
-                                <span>{episode.runtime} min</span>
-                              ) : null}
-                            </span>
-                            <strong className="mt-1.5 block line-clamp-2 text-base">
-                              {episode.name}
-                            </strong>
-                            {episode.overview && !expanded ? (
-                              <span className="mt-1.5 line-clamp-2 text-sm leading-5 text-muted-foreground">
-                                {episode.overview}
-                              </span>
-                            ) : null}
-                          </button>
-                          {selection ? (
-                            <AddTitleDialog
-                              initialSelection={selection}
-                              onAdded={handleAdded}
-                            >
-                              <Button
-                                variant="outline"
-                                size="icon"
-                                aria-label={`Add title to track episode ${episode.episode}`}
-                                className="rounded-full text-muted-foreground"
-                              >
-                                +
-                              </Button>
-                            </AddTitleDialog>
-                          ) : (
-                            <span className="grid size-10 place-items-center rounded-full border border-border text-muted-foreground">
-                              +
-                            </span>
-                          )}
-                        </div>
-                        {expanded && (
-                          <div className="ml-[112px] pb-4 text-xs leading-5 text-muted-foreground sm:ml-32">
-                            {episode.overview && <p>{episode.overview}</p>}
-                            {episode.airDate && (
-                              <p className="mt-2">Aired {episode.airDate}</p>
-                            )}
-                            <p className="mt-2">
-                              Add this title to rate, tag, or mark individual
-                              episodes watched.
-                            </p>
-                            {selection && (
-                              <AddTitleDialog
-                                initialSelection={selection}
-                                onAdded={handleAdded}
-                              >
-                                <Button variant="outline" className="mt-3">
-                                  Add Entry
-                                </Button>
-                              </AddTitleDialog>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-              {guide.canLoadMore && (
-                <Button
-                  variant="outline"
-                  className="mt-5 w-full"
-                  onClick={guide.loadMore}
-                >
-                  Load more episodes
-                </Button>
-              )}
-              {detail?.metadataProvider === "tvdb" && (
-                <a
-                  href="https://thetvdb.com"
-                  target="_blank"
-                  rel="noreferrer"
-                  className="mt-6 inline-flex min-h-11 items-center gap-1 py-2 text-[10px] text-muted-foreground hover:text-foreground sm:min-h-0 sm:py-0"
-                >
-                  Season and episode metadata by TheTVDB · artwork by TMDB where
-                  available
-                  <ExternalLink className="size-3" />
-                </a>
-              )}
-            </section>
+            </aside>
           )}
-        </>
-      )}
-    </Page>
+          <div className="grid min-w-0 content-start gap-10">
+            <header className="grid gap-6">
+              <div className="flex items-start gap-5 sm:gap-7">
+                <PosterImage
+                  path={meta.posterPath}
+                  title={meta.title}
+                  rounded="sm"
+                  eager
+                  className="w-[118px] shrink-0 sm:w-[150px] lg:hidden"
+                />
+                <div className="grid min-w-0 gap-3">
+                  <h1 className="text-screen-title text-fg sm:text-detail-title">
+                    {meta.title}
+                  </h1>
+                  {facts && <p className="text-body text-fg-muted">{facts}</p>}
+                  {genres.length > 0 && (
+                    <TagList tags={displayGenres(genres)} className="mt-1" />
+                  )}
+                </div>
+              </div>
+              {!wide && !phone && (
+                <div className="max-w-[320px]">{addButton}</div>
+              )}
+            </header>
+            {(overview || titleFailed) && (
+              <div className="-mt-2 grid gap-3">
+                {overview && (
+                  <ExpandableOverview key={overview} text={overview} />
+                )}
+                {titleFailed && (
+                  <div className="flex items-center justify-between gap-4 rounded-md bg-surface px-4 py-3">
+                    <p className="text-meta text-fg-secondary">
+                      Title details couldn’t be loaded.
+                    </p>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => refresh(true)}
+                    >
+                      <RefreshCw strokeWidth={2} /> Retry
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+            <CastSection members={visibleCast} loading={castLoading} />
+            {mediaType === "tv" && (
+              <DetailSection title="Episodes">
+                {seasons.length > 0 && (
+                  <Menu modal={false}>
+                    <MenuTrigger asChild>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="max-w-full justify-self-start"
+                        aria-label={`Season, ${seasonName(season)}`}
+                      >
+                        <span className="truncate">{seasonName(season)}</span>
+                        <ChevronDown strokeWidth={2} />
+                      </Button>
+                    </MenuTrigger>
+                    <MenuContent
+                      align="start"
+                      className="max-h-[min(420px,60vh)] overflow-y-auto"
+                    >
+                      {seasons.map((entry) => (
+                        <MenuCheckItem
+                          key={entry.season}
+                          checked={entry.season === season}
+                          onSelect={() => setSeason(entry.season)}
+                        >
+                          {entry.name || `Season ${entry.season}`}
+                        </MenuCheckItem>
+                      ))}
+                    </MenuContent>
+                  </Menu>
+                )}
+                {guide.failed ? (
+                  <div className="flex items-center justify-between gap-4 rounded-md bg-surface px-4 py-3">
+                    <p className="text-meta text-fg-secondary">
+                      Episodes couldn’t be loaded.
+                    </p>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => refresh(true)}
+                    >
+                      <RefreshCw strokeWidth={2} /> Retry
+                    </Button>
+                  </div>
+                ) : guide.loading || !detail ? (
+                  <EpisodeSkeletonRows count={3} />
+                ) : episodes.length ? (
+                  <div className="grid">
+                    {episodes.map((episode) => (
+                      <EpisodeRow
+                        key={`${episode.season}:${episode.episode}`}
+                        episode={episode.episode}
+                        name={
+                          episode.name
+                            ? displayEpisodeName(episode.name)
+                            : `Episode ${episode.episode}`
+                        }
+                        runtime={episode.runtime}
+                        imageUrl={episode.imageUrl}
+                        overview={episode.overview}
+                      />
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-body text-fg-muted">
+                    No episodes available
+                  </p>
+                )}
+                {guide.canLoadMore && (
+                  <Button
+                    variant="outline"
+                    size="md"
+                    className="justify-self-center"
+                    onClick={guide.loadMore}
+                  >
+                    Load more episodes
+                  </Button>
+                )}
+              </DetailSection>
+            )}
+          </div>
+        </div>
+      </Page>
+      {phone && <PhoneActionBar>{addButton}</PhoneActionBar>}
+      <AddTitleDialog
+        initialSelection={selection}
+        open={addOpen}
+        onOpenChange={setAddOpen}
+        onAdded={(itemId) =>
+          void navigate({
+            to: "/item/$itemId",
+            params: { itemId },
+            replace: true,
+          })
+        }
+      />
+    </>
   );
 }

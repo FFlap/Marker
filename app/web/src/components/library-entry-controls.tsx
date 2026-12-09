@@ -1,9 +1,13 @@
-import { useId, useState } from "react";
-import { Star, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { useState, type ReactNode } from "react";
+import { Ban, Bookmark, Clock3, Eye, Tag, X } from "lucide-react";
+import { Chip } from "@/components/ui/content";
+import {
+  Segmented,
+  StarRating,
+  Stepper,
+  SwitchRow,
+} from "@/components/ui/controls";
 import { normalizeTag } from "@/lib/library-filters";
-import { libraryStatusOptions } from "@/lib/library-status";
 import type { WebLibraryItem } from "@/types";
 
 export type EntryDraft = {
@@ -11,8 +15,42 @@ export type EntryDraft = {
   rating?: number;
   timesWatched: number;
   tags: string[];
+  /** A watched show also listed under Watching (manual mode only). */
+  alsoWatching?: boolean;
 };
 const emptySuggestions: string[] = [];
+
+export const ENTRY_STATUS_OPTIONS = [
+  { value: "watched", label: "Watched", icon: Eye },
+  { value: "watching", label: "Watching", icon: Clock3 },
+  { value: "watchlist", label: "Watchlist", icon: Bookmark },
+  { value: "dropped", label: "Dropped", icon: Ban },
+] as const satisfies readonly {
+  value: WebLibraryItem["status"];
+  label: string;
+  icon: unknown;
+}[];
+
+/** A labelled block in an editing dialog. */
+export function ControlSection({
+  label,
+  children,
+  trailing,
+}: {
+  label: string;
+  children?: ReactNode;
+  trailing?: ReactNode;
+}) {
+  return (
+    <section className="grid gap-3">
+      <div className="flex min-h-control-sm items-center justify-between gap-3">
+        <h3 className="text-row-title text-fg">{label}</h3>
+        {trailing}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export function RatingControl({
   value,
@@ -21,144 +59,119 @@ export function RatingControl({
   value?: number;
   onChange: (value?: number) => void;
 }) {
-  const groupName = useId();
-  const starValue = value ?? 0;
   return (
-    <div>
-      <div className="mb-2.5 flex items-center justify-between">
-        <span className="text-[11px] font-semibold text-muted-foreground">
-          Your Rating
-        </span>
-        {value !== undefined ? (
-          <button
-            type="button"
-            onClick={() => onChange(undefined)}
-            className="text-xs text-muted-foreground hover:text-foreground"
-          >
-            Clear
-          </button>
-        ) : null}
-      </div>
-      <div
-        className="flex justify-center gap-1"
-        role="radiogroup"
-        aria-label="Current rating"
-      >
-        {Array.from({ length: 5 }, (_, index) => {
-          const fill = Math.max(0, Math.min(1, starValue - index));
-          const halfRating = index + 0.5;
-          const wholeRating = index + 1;
-          return (
-            <span
-              key={wholeRating}
-              className="relative flex size-11 items-center justify-center sm:size-8"
-            >
-              <span className="relative size-7" aria-hidden="true">
-                <Star
-                  className="absolute inset-0 size-7 text-muted-foreground"
-                  strokeWidth={1.6}
-                />
-                {fill > 0 ? (
-                  <span
-                    className="absolute inset-y-0 left-0 overflow-hidden"
-                    style={{ width: `${fill * 100}%` }}
-                  >
-                    <Star
-                      className="size-7 fill-foreground text-foreground"
-                      strokeWidth={1.6}
-                    />
-                  </span>
-                ) : null}
-              </span>
-              <input
-                type="radio"
-                name={groupName}
-                aria-label={`Rate ${halfRating} stars`}
-                checked={starValue === halfRating}
-                onChange={() => onChange(halfRating)}
-                className="absolute inset-y-0 left-0 z-10 h-full w-1/2 cursor-pointer opacity-0"
-              />
-              <input
-                type="radio"
-                name={groupName}
-                aria-label={`Rate ${wholeRating} ${wholeRating === 1 ? "star" : "stars"}`}
-                checked={starValue === wholeRating}
-                onChange={() => onChange(wholeRating)}
-                className="absolute inset-y-0 right-0 z-10 h-full w-1/2 cursor-pointer opacity-0"
-              />
-            </span>
-          );
-        })}
-      </div>
-    </div>
+    <ControlSection label="Rating">
+      <StarRating value={value} onChange={onChange} size="lg" />
+    </ControlSection>
   );
 }
 
+/** Tags: a filled field (Enter adds), chosen tags as outlined chips, then suggestions. */
 export function TagEditor({
   tags,
   suggestions = emptySuggestions,
   onChange,
+  onInputChange,
 }: {
   tags: string[];
   suggestions?: string[];
   onChange: (tags: string[]) => void;
+  onInputChange?: (value: string) => void;
 }) {
   const [tagText, setTagText] = useState("");
-  const selectedTags = new Set(tags.map(normalizeTag));
-  const addTag = (tagValue = tagText) => {
-    const tag = tagValue.trim();
-    if (tag && !selectedTags.has(normalizeTag(tag))) onChange([...tags, tag]);
-    setTagText("");
+  const selected = new Set(tags.map(normalizeTag));
+  const typed = normalizeTag(tagText);
+  // An entry holds at most 20 tags, as the server allows; a full one offers nothing to add.
+  const full = tags.length >= 20;
+  const offered = (full ? [] : suggestions)
+    .filter((tag) => !selected.has(normalizeTag(tag)))
+    .filter((tag) => !typed || normalizeTag(tag).includes(typed))
+    .slice(0, 6);
+  const setText = (value: string) => {
+    setTagText(value);
+    onInputChange?.(value);
+  };
+  const addTag = (value = tagText) => {
+    if (full) return;
+    const tag = value.trim();
+    if (tag && !selected.has(normalizeTag(tag))) onChange([...tags, tag]);
+    setText("");
   };
   return (
-    <div>
-      <span className="text-[11px] font-semibold text-muted-foreground">
-        Tags
-      </span>
-      <div className="mt-2 flex gap-2">
-        <Input
+    <ControlSection label="Tags">
+      <div className="group flex h-control-md items-center gap-2.5 rounded-full bg-field pl-4 pr-2 transition-colors duration-fast focus-within:bg-field-focus hover:bg-field-focus/60">
+        <Tag
+          className="size-4 shrink-0 text-fg-muted group-focus-within:text-fg"
+          strokeWidth={1.9}
+        />
+        <input
+          aria-label="Add a tag"
           value={tagText}
-          onChange={(event) => setTagText(event.target.value)}
+          maxLength={40}
+          onChange={(event) => setText(event.target.value)}
           onKeyDown={(event) => {
+            // Enter adds the tag; a comma is part of it, as the server allows.
             if (event.key === "Enter") {
               event.preventDefault();
               addTag();
             }
+            if (event.key === "Backspace" && !tagText && tags.length)
+              onChange(tags.slice(0, -1));
           }}
           placeholder="Add a tag"
+          className="h-full min-w-0 flex-1 bg-transparent text-body text-fg outline-none placeholder:text-fg-muted focus-visible:ring-0 focus-visible:ring-offset-0"
         />
-        <Button variant="ghost" onClick={() => addTag()}>
-          Add
-        </Button>
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        {tags.map((tag) => (
+        {tagText.trim() && !full && (
           <button
             type="button"
-            key={tag}
-            onClick={() =>
-              onChange(tags.filter((candidate) => candidate !== tag))
-            }
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-3 text-xs text-muted-foreground sm:min-h-9"
+            onClick={() => addTag()}
+            className="h-8 animate-fade-in rounded-full px-3 text-meta font-semibold text-fg transition-colors duration-fast hover:bg-line"
           >
-            {tag} <X className="size-3" />
+            Add
           </button>
-        ))}
-        {suggestions
-          .filter((tag) => !selectedTags.has(normalizeTag(tag)))
-          .slice(0, 5)
-          .map((tag) => (
+        )}
+      </div>
+      {tags.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {tags.map((tag) => (
             <button
               type="button"
               key={tag}
-              onClick={() => addTag(tag)}
-              className="min-h-11 rounded-full border border-border px-3 text-xs text-muted-foreground sm:min-h-9"
+              aria-label={`Remove ${tag} tag`}
+              onClick={() =>
+                onChange(tags.filter((candidate) => candidate !== tag))
+              }
+              className="inline-flex h-[30px] animate-fade-in items-center gap-1.5 rounded-full border border-line-strong pl-3 pr-2 text-meta font-medium text-fg transition-colors duration-fast hover:border-control"
             >
-              + {tag}
+              {tag}
+              <X className="size-3.5 text-fg-muted" strokeWidth={2.2} />
             </button>
           ))}
-      </div>
-    </div>
+        </div>
+      )}
+      {full && (
+        <p className="text-meta text-fg-muted">
+          An entry can have up to 20 tags. Remove one to add another.
+        </p>
+      )}
+      {offered.length > 0 && (
+        <div className="grid gap-2">
+          <span className="text-meta text-fg-muted">Suggested</span>
+          <div className="flex flex-wrap gap-1.5">
+            {offered.map((tag) => (
+              <Chip
+                key={tag}
+                variant="suggestion"
+                onClick={() => addTag(tag)}
+                aria-label={`Add ${tag} tag`}
+              >
+                {tag}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      )}
+    </ControlSection>
   );
 }
 
@@ -166,99 +179,90 @@ export function LibraryEntryControls({
   value,
   suggestions = emptySuggestions,
   onChange,
+  onTagInputChange,
+  mode = "update",
+  initialStatus,
+  offerAlsoWatching = false,
+  watchedHint,
 }: {
   value: EntryDraft;
   suggestions?: string[];
   onChange: (value: EntryDraft) => void;
+  onTagInputChange?: (value: string) => void;
+  mode?: "add" | "update";
+  /** The saved status, so the hint only shows when changing to Watched. */
+  initialStatus?: EntryDraft["status"];
+  offerAlsoWatching?: boolean;
+  watchedHint?: string;
 }) {
-  const statusGroupName = useId();
   const updateStatus = (status: EntryDraft["status"]) =>
     onChange({
       ...value,
       status,
+      alsoWatching: status === "watched" ? value.alsoWatching : undefined,
       timesWatched:
         status === "watched"
           ? Math.max(1, value.timesWatched)
-          : status === "watchlist" || status === "dropped"
+          : mode === "add" && (status === "watchlist" || status === "dropped")
             ? 0
             : value.timesWatched,
     });
 
   return (
-    <div className="grid gap-6">
-      <div className="grid gap-2.5">
-        <span className="text-[11px] font-semibold text-muted-foreground">
-          Status
-        </span>
-        <div
-          className="grid grid-cols-4 rounded-xl bg-card p-1"
-          role="radiogroup"
-          aria-label="Status"
-        >
-          {libraryStatusOptions.map((option) => (
-            <label key={option.value} className="relative cursor-pointer">
-              <input
-                type="radio"
-                name={statusGroupName}
-                value={option.value}
-                checked={value.status === option.value}
-                onChange={() => updateStatus(option.value)}
-                className="peer sr-only"
+    // A little tighter on phones, so the whole form fits above the dialog's footer.
+    <div className="grid gap-5 sm:gap-7">
+      <ControlSection label="Status">
+        <Segmented
+          label="Status"
+          options={ENTRY_STATUS_OPTIONS}
+          value={value.status}
+          onChange={updateStatus}
+        />
+        {value.status === "watched" &&
+          initialStatus !== "watched" &&
+          watchedHint && (
+            <p className="animate-fade-in text-meta text-fg-muted">
+              {watchedHint}
+            </p>
+          )}
+      </ControlSection>
+      {value.status === "watched" && (
+        <div className="-mt-2 grid animate-rise-in gap-1 sm:-mt-3">
+          {offerAlsoWatching && (
+            <div className="-mx-4">
+              <SwitchRow
+                label="Also in Watching"
+                detail="Turn off when you’re caught up"
+                checked={Boolean(value.alsoWatching)}
+                onCheckedChange={(alsoWatching) =>
+                  onChange({
+                    ...value,
+                    alsoWatching: alsoWatching || undefined,
+                  })
+                }
               />
-              <span className="grid min-h-11 place-items-center rounded-lg px-2 text-xs font-semibold text-muted-foreground transition hover:text-foreground peer-checked:bg-foreground peer-checked:text-background peer-focus-visible:ring-2 peer-focus-visible:ring-ring sm:min-h-10">
-                {option.label}
-              </span>
-            </label>
-          ))}
+            </div>
+          )}
+          <div className="flex min-h-control-md items-center justify-between gap-3">
+            <h3 className="text-row-title text-fg">Times watched</h3>
+            <Stepper
+              label="Times watched"
+              value={value.timesWatched}
+              min={1}
+              max={99}
+              onChange={(timesWatched) => onChange({ ...value, timesWatched })}
+            />
+          </div>
         </div>
-      </div>
-
+      )}
       <RatingControl
         value={value.rating}
         onChange={(rating) => onChange({ ...value, rating })}
       />
-
-      {value.status === "watched" ? (
-        <div className="flex items-center gap-3">
-          <span className="mr-auto text-[11px] font-semibold text-muted-foreground">
-            Times Watched
-          </span>
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Decrease times watched"
-            disabled={value.timesWatched <= 1}
-            onClick={() =>
-              onChange({
-                ...value,
-                timesWatched: Math.max(1, value.timesWatched - 1),
-              })
-            }
-          >
-            −
-          </Button>
-          <span className="min-w-10 text-center text-lg tabular-nums">
-            {value.timesWatched}
-          </span>
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Increase times watched"
-            onClick={() =>
-              onChange({
-                ...value,
-                timesWatched: Math.min(99, value.timesWatched + 1),
-              })
-            }
-          >
-            +
-          </Button>
-        </div>
-      ) : null}
-
       <TagEditor
         tags={value.tags}
         suggestions={suggestions}
+        onInputChange={onTagInputChange}
         onChange={(tags) => onChange({ ...value, tags })}
       />
     </div>
