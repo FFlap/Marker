@@ -38,7 +38,7 @@
     "bench:series-engine": "node scripts/benchmark-series-engine.mjs"
   },
   "dependencies": {
-    "convex": "1.42.1",
+    "convex": "1.48.0",
     "effect": "4.0.5"
   },
   "devDependencies": {

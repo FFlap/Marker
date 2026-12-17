@@ -9,7 +9,7 @@
     "@rn-primitives/dialog": "^1.5.2",
     "@rn-primitives/portal": "^1.5.2",
     "clsx": "^2.1.1",
-    "convex": "^1.42.1",
+    "convex": "^1.48.0",
     "effect": "4.0.5",
     "expo": "~57.0.12",
     "expo-auth-session": "~57.0.6",
