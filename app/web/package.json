@@ -20,7 +20,7 @@
     "@tanstack/react-router": "^1.131.35",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
-    "convex": "^1.42.1",
+    "convex": "^1.48.0",
     "effect": "4.0.5",
     "lucide-react": "^0.468.0",
     "react": "^19.2.3",
