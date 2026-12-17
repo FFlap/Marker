@@ -67,7 +67,6 @@ button {
   width: 46px;
   height: 46px;
   object-fit: contain;
-  filter: drop-shadow(0 0 12px rgb(244 117 33 / 22%));
 }
 
 h1,
