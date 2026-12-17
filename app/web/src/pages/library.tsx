@@ -9,7 +9,6 @@ import {
   LibraryCard,
   LibraryGrid,
   LibrarySkeleton,
-  type LibraryDisplay,
 } from "@/components/library-items";
 import { Page, PageHeader } from "@/components/page";
 import { AddTitleDialog } from "@/components/title-dialog";
@@ -26,8 +25,7 @@ import {
   type SortableLocation,
   type SortableTarget,
 } from "@/hooks/use-pointer-sortable";
-import { useSessionLibraryView } from "@/hooks/use-session-library-view";
-import { DEFAULT_DISPLAY, gridColumnsOf } from "@/lib/display-preferences";
+import { useLibraryDisplay } from "@/hooks/use-library-display";
 import {
   LIBRARY_SORTS,
   filterLibraryItems,
@@ -74,17 +72,8 @@ export function LibraryPage() {
   const moveItemToWatched = useAction(
     api.library.seasonWatched.moveItemToWatched,
   );
-  const { view, setView } = useSessionLibraryView(
-    settings?.defaultView ?? DEFAULT_DISPLAY.defaultView,
-  );
-  const display: LibraryDisplay = {
-    view,
-    gridColumns: gridColumnsOf(settings?.gridColumns),
-    listColumns: settings?.listColumns === 2 ? 2 : 1,
-    listTextSize: settings?.listTextSize ?? DEFAULT_DISPLAY.listTextSize,
-    listSpacing: settings?.listSpacing ?? DEFAULT_DISPLAY.listSpacing,
-    posterLabels: settings?.posterLabels ?? DEFAULT_DISPLAY.posterLabels,
-  };
+  const { display, setView } = useLibraryDisplay(settings);
+  const { view } = display;
   const today = useLocalToday();
   const automaticAiring = settings?.airingInWatching !== false;
 

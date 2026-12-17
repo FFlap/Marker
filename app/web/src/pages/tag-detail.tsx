@@ -23,7 +23,6 @@ import {
   LibraryCard,
   LibraryGrid,
   LibrarySkeleton,
-  type LibraryDisplay,
 } from "@/components/library-items";
 import { Page, PageHeader } from "@/components/page";
 import { Button, Fab, IconButton, TextAction } from "@/components/ui/button";
@@ -48,8 +47,7 @@ import {
   type SortableTarget,
 } from "@/hooks/use-pointer-sortable";
 import { useMediaQuery } from "@/hooks/use-media-query";
-import { useSessionLibraryView } from "@/hooks/use-session-library-view";
-import { DEFAULT_DISPLAY, gridColumnsOf } from "@/lib/display-preferences";
+import { useLibraryDisplay } from "@/hooks/use-library-display";
 import {
   filterLibraryItems,
   isAlsoWatching,
@@ -154,22 +152,13 @@ function TagDetail({ tag }: { tag: string }) {
   const moveItemToWatched = useAction(
     api.library.seasonWatched.moveItemToWatched,
   );
-  const { view, setView } = useSessionLibraryView(
-    settings?.defaultView ?? DEFAULT_DISPLAY.defaultView,
-  );
+  const { display, setView } = useLibraryDisplay(settings);
+  const { view } = display;
   // From tablet widths up the header holds the layout switch and Add title. The search and
   // filter join it only on wide screens: a tag's name can be long, so on tablets and phones
   // they take their own row beneath it.
   const roomy = useMediaQuery("(min-width: 768px)");
   const wide = useMediaQuery("(min-width: 1024px)");
-  const display: LibraryDisplay = {
-    view,
-    gridColumns: gridColumnsOf(settings?.gridColumns),
-    listColumns: settings?.listColumns === 2 ? 2 : 1,
-    listTextSize: settings?.listTextSize ?? DEFAULT_DISPLAY.listTextSize,
-    listSpacing: settings?.listSpacing ?? DEFAULT_DISPLAY.listSpacing,
-    posterLabels: settings?.posterLabels ?? DEFAULT_DISPLAY.posterLabels,
-  };
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<LibraryFilters>(NO_FILTERS);
   const [orders, setOrders] = useState<Partial<Record<Status, string[]>>>({});
