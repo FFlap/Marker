@@ -1,6 +1,10 @@
+import marker from "@/assets/marker.svg";
 import { cn } from "@/lib/utils";
 
-/** The Marker mark (a white rounded square with an underlined "m") and, unless compact, the name. */
+/**
+ * The Marker wordmark. `compact` clips it to the square mark at its start; the clip
+ * animates, so a collapsing sidebar trims the name away without moving the mark.
+ */
 export function Brand({
   className,
   compact = false,
@@ -9,24 +13,15 @@ export function Brand({
   compact?: boolean;
 }) {
   return (
-    <span className={cn("flex items-center gap-3", className)}>
-      <span className="relative grid size-9 shrink-0 place-items-center rounded-sm bg-fg text-bg">
-        <span
-          aria-hidden="true"
-          className="-translate-y-px text-section-title-lg leading-none"
-        >
-          m
-        </span>
-        <span
-          aria-hidden="true"
-          className="absolute bottom-1.5 h-0.5 w-3 rounded-full bg-bg"
-        />
-      </span>
-      {!compact && (
-        <span className="text-row-title font-bold tracking-[-0.03em] text-fg">
-          Marker
-        </span>
-      )}
-    </span>
+    <div className={cn("flex h-9 items-center", className)}>
+      <div
+        className={cn(
+          "overflow-hidden transition-[width] duration-slow ease-out",
+          compact ? "w-7" : "w-wordmark",
+        )}
+      >
+        <img src={marker} alt="Marker" className="h-7 w-auto max-w-none" />
+      </div>
+    </div>
   );
 }

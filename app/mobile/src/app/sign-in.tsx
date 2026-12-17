@@ -12,12 +12,11 @@ import * as Schema from 'effect/Schema';
 import { sessionStep, sessionResult, SessionError } from '@marker/shared/clientEffects';
 import { useOperation } from '@/hooks/use-operation';
 import { useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Pressable, Text, View, type TextInput } from 'react-native';
+import { Image, Pressable, Text, View, type TextInput } from 'react-native';
 import { useClerk, useSignIn, useSignUp } from '@clerk/expo';
 import { useSSO } from '@clerk/expo/experimental';
 import { useRouter } from 'expo-router';
 import ArrowLeft from 'lucide-react-native/icons/arrow-left';
-import Bookmark from 'lucide-react-native/icons/bookmark';
 import Eye from 'lucide-react-native/icons/eye';
 import EyeOff from 'lucide-react-native/icons/eye-off';
 import LogIn from 'lucide-react-native/icons/log-in';
@@ -484,9 +483,11 @@ export default function SignIn() {
           />
         )}
         {choosing && (
-          <View accessibilityElementsHidden importantForAccessibility="no" style={s.brandMark}>
-            <Bookmark size={26} color={colors.bg} fill={colors.bg} strokeWidth={2} />
-          </View>
+          <Image
+            accessible={false}
+            source={require('../../assets/images/splash-icon.png')}
+            style={s.brandMark}
+          />
         )}
         <Text style={s.logo}>{heading}</Text>
         {!!lede && <Text style={s.lede}>{lede}</Text>}
@@ -791,10 +792,6 @@ const s = createAppStyles(
     brandMark: {
       width: 56,
       height: 56,
-      borderRadius: radius.md,
-      backgroundColor: colors.text,
-      alignItems: 'center',
-      justifyContent: 'center',
       marginBottom: 20,
     },
     // Brand and both actions sit together, a little above center.
