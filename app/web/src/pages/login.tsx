@@ -14,7 +14,7 @@ import {
 import { useOperation } from "@/hooks/use-operation";
 import { useState } from "react";
 import { useSignIn, useSignUp } from "@clerk/react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, LogIn, UserPlus } from "lucide-react";
 import { Brand } from "@/components/brand";
 import { Button } from "@/components/ui/button";
@@ -87,23 +87,34 @@ function recoveryError(cause: unknown) {
 
 export function LoginPage() {
   const runOperation = useOperation();
-  const search = useSearch({ strict: false }) as { next?: string };
+  const search = useSearch({ strict: false }) as {
+    next?: string;
+    flow?: "signIn" | "signUp";
+  };
   const next = safeInternalPath(search.next);
   const { signIn } = useSignIn();
   const { signUp } = useSignUp();
   const navigate = useNavigate();
-  const [authScreen, setAuthScreen] = useState<AuthScreen>({
+  const [authScreen, setAuthScreen] = useState<AuthScreen>(() => ({
     state: "form",
-    flow: "choose",
-  });
+    flow: search.flow ?? "choose",
+  }));
   const chosenFlow = authScreen.flow;
   const chosenVerification =
     authScreen.state === "verification" ? authScreen.verification : null;
   const recovery = authScreen.state === "recovery" ? authScreen.stage : null;
-  const setFlow = (flow: AuthFlow) =>
+  // The address follows the chosen form, so a reload reopens the same one.
+  const setFlow = (flow: AuthFlow) => {
     setAuthScreen((current) =>
       transitionAuthScreen(current, { type: "choose", flow }),
     );
+    void navigate({
+      to: "/login",
+      search: { next: search.next, flow: flow === "choose" ? undefined : flow },
+      replace: true,
+      resetScroll: false,
+    });
+  };
   const setVerification = (verification: "signUp" | "clientTrust" | null) =>
     setAuthScreen((current) =>
       transitionAuthScreen(current, { type: "verify", verification }),
@@ -382,7 +393,13 @@ export function LoginPage() {
   return (
     <main className="relative grid min-h-dvh bg-bg lg:grid-cols-[1.05fr_.95fr]">
       <section className="relative hidden bg-surface p-12 lg:flex lg:flex-col lg:justify-center">
-        <Brand className="absolute left-12 top-12" />
+        <Link
+          to="/"
+          aria-label="Marker home"
+          className="absolute left-12 top-12 rounded-sm"
+        >
+          <Brand />
+        </Link>
         <div className="max-w-xl animate-rise-in">
           <p className="text-display text-fg">
             A quiet home
@@ -399,7 +416,13 @@ export function LoginPage() {
       </section>
       <section className="relative flex min-h-dvh items-center justify-center px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(1.25rem,env(safe-area-inset-top))] sm:p-10">
         <div className="w-full max-w-[400px] animate-rise-in">
-          <Brand className="mb-12 lg:hidden" />
+          <Link
+            to="/"
+            aria-label="Marker home"
+            className="mb-12 flex w-fit rounded-sm lg:hidden"
+          >
+            <Brand />
+          </Link>
           {flow !== "choose" && !verification && !recovery && (
             <button
               type="button"

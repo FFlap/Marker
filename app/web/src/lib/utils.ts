@@ -12,9 +12,9 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export const posterUrl = (path?: string) =>
+export const posterUrl = (path?: string, size: "w342" | "w500" = "w500") =>
   path && /^\/[A-Za-z0-9._/-]+$/u.test(path)
-    ? `https://image.tmdb.org/t/p/w500${path}`
+    ? `https://image.tmdb.org/t/p/${size}${path}`
     : undefined;
 
 export const safeInternalPath = (value: string | undefined) => {

@@ -158,8 +158,15 @@ const publicRoutes = [
 const loginRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/login",
-  validateSearch: (search: Record<string, unknown>) => ({
+  // `flow` opens the sign-in or sign-up form directly, from the landing page's buttons.
+  validateSearch: (
+    search: Record<string, unknown>,
+  ): { next?: string; flow?: "signIn" | "signUp" } => ({
     next: typeof search.next === "string" ? search.next : undefined,
+    flow:
+      search.flow === "signIn" || search.flow === "signUp"
+        ? search.flow
+        : undefined,
   }),
   component: LoginGate,
 });

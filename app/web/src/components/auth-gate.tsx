@@ -7,6 +7,7 @@ import { api } from "@marker/shared/api";
 import { safeInternalPath } from "@/lib/utils";
 import { useMarkerAccount } from "@/hooks/use-marker-account";
 import { AccountLinkError, AccountLoading } from "@/components/account-states";
+import { LandingPage } from "@/pages/landing";
 
 export function AuthGate(props: { children: ReactNode; setup?: boolean }) {
   const { userId } = useAuth();
@@ -49,6 +50,9 @@ function AccountGate({
   }
 
   const next = `${location.pathname}${location.searchStr}`;
+  // Signed-out visitors to the home page meet the landing page; signed-in people get their library.
+  if (access.state === "signedOut" && location.pathname === "/")
+    return <LandingPage />;
   if (access.state === "signedOut")
     return location.pathname === "/login" ? (
       <AccountLoading />

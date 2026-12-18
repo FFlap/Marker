@@ -91,6 +91,10 @@
     scrollbar-width: thin;
     scrollbar-color: rgb(var(--line-strong)) transparent;
   }
+  /* Keyboard focus and in-page jumps stop clear of the landing page's sticky header. */
+  html:has(.landing-page) {
+    scroll-padding-top: calc(theme("spacing.header") + theme("spacing.4"));
+  }
 }
 
 @layer components {
@@ -109,6 +113,55 @@
   /* A preview cut off by its frame: its last rows fade out instead of ending on a hard edge. */
   .fade-bottom {
     mask-image: linear-gradient(to bottom, black 72%, transparent 100%);
+  }
+  /* Landing sections drift up out of a soft blur the first time they scroll into view.
+     Large images (`data-media`) skip the blur, which is costly to paint at that size. */
+  .landing-reveal {
+    opacity: 0;
+    transform: translateY(28px);
+    filter: blur(6px);
+    transition-property: opacity, transform, filter;
+    transition-duration: theme("transitionDuration.reveal");
+    transition-timing-function: theme("transitionTimingFunction.out");
+    transition-delay: var(--reveal-delay, 0ms);
+  }
+  .landing-reveal[data-media] {
+    filter: none;
+  }
+  .landing-reveal[data-shown],
+  .landing-reveal:focus-within {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+  /* A control focused by keyboard shows at once, before its section has finished arriving. */
+  .landing-reveal:focus-within {
+    transition: none;
+  }
+  /* The landing screenshot leans back like a page on a desk, and lies flat as it scrolls up
+     (`--progress` runs from 0 to 1). */
+  .landing-tilt {
+    transform: rotateX(calc((1 - var(--progress, 1)) * 24deg))
+      scale(calc(0.92 + var(--progress, 1) * 0.08));
+    transform-origin: 50% 0;
+  }
+  /* Moves against the scroll by up to `--depth` while its parent passes through the screen. */
+  .landing-parallax {
+    transform: translateY(
+      calc((var(--progress, 0.5) - 0.5) * var(--depth, 0px))
+    );
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .landing-reveal {
+      opacity: 1;
+      transform: none;
+      filter: none;
+      transition-delay: 0ms;
+    }
+    .landing-tilt,
+    .landing-parallax {
+      transform: none;
+    }
   }
   /* Long text fades out over its last lines while clamped. */
   .no-scrollbar {

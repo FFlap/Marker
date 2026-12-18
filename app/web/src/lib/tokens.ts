@@ -6,11 +6,23 @@
 
 /** Every piece of text uses one of these named styles. */
 export const typeScale = {
-  /** Login hero only. */
+  /** The landing page's headline on wide screens. */
+  hero: [
+    "80px",
+    { lineHeight: "80px", letterSpacing: "-3.2px", fontWeight: "700" },
+  ],
+  /** The login hero, and the landing headline on tablets. */
   display: [
     "64px",
     { lineHeight: "64px", letterSpacing: "-2.4px", fontWeight: "700" },
   ],
+  /** Landing section headlines on wide screens, and its headline on phones. */
+  headline: [
+    "44px",
+    { lineHeight: "48px", letterSpacing: "-1.6px", fontWeight: "700" },
+  ],
+  /** The landing page's introductory copy. */
+  lead: ["19px", { lineHeight: "28px" }],
   "screen-title": [
     "28px",
     { lineHeight: "34px", letterSpacing: "-0.6px", fontWeight: "700" },
@@ -81,7 +93,8 @@ export const sizes = {
 
 /** Every animation's timing: how long it takes, and how it starts and stops. */
 export const motion = {
-  duration: { fast: 140, base: 220, slow: 320 },
+  /** `reveal`: landing sections settling in as they scroll into view. */
+  duration: { fast: 140, base: 220, slow: 320, reveal: 800 },
   easing: {
     /** Everything that enters or settles. */
     out: "cubic-bezier(0.22, 1, 0.36, 1)",

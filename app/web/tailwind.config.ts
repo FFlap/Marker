@@ -69,6 +69,8 @@ export default {
       lg: "20px",
       /** Dialogs. */
       xl: "28px",
+      /** A phone's screen on the landing page. */
+      device: "44px",
       /** Buttons, chips, search fields, segmented controls. */
       full: "9999px",
     },
@@ -99,12 +101,17 @@ export default {
         pane: "480px",
         dialog: "480px",
         "dialog-wide": "560px",
+        /** The landing page's large app screenshot, a step wider than its text. */
+        showcase: "1200px",
+        /** The drifting poster rows: wider screens fade them out at this width, before they run out. */
+        marquee: "1920px",
       },
       transitionTimingFunction: motion.easing,
       transitionDuration: {
         fast: `${motion.duration.fast}ms`,
         base: `${motion.duration.base}ms`,
         slow: `${motion.duration.slow}ms`,
+        reveal: `${motion.duration.reveal}ms`,
       },
       keyframes: {
         "fade-in": { from: { opacity: "0" }, to: { opacity: "1" } },
@@ -160,6 +167,26 @@ export default {
           from: { backgroundPosition: "200% 0" },
           to: { backgroundPosition: "-200% 0" },
         },
+        /** The landing headline and its first screen arriving out of a soft blur. */
+        "landing-in": {
+          from: {
+            opacity: "0",
+            transform: "translateY(20px)",
+            filter: "blur(8px)",
+          },
+          // `none`, not zero values, so nothing is left holding a layer once it has arrived.
+          to: { opacity: "1", transform: "none", filter: "none" },
+        },
+        /** The hero's screenshot rising into place; no blur, which is costly on an image that size. */
+        "landing-rise": {
+          from: { opacity: "0", transform: "translateY(24px)" },
+          to: { opacity: "1", transform: "none" },
+        },
+        /** A row of posters drifting sideways; the row holds two copies, so half a turn loops. */
+        marquee: {
+          from: { transform: "translateX(0)" },
+          to: { transform: "translateX(-50%)" },
+        },
       },
       animation: {
         "fade-in": "fade-in 220ms cubic-bezier(0.22, 1, 0.36, 1)",
@@ -175,6 +202,10 @@ export default {
         "toast-in": "toast-in 260ms cubic-bezier(0.22, 1, 0.36, 1)",
         "rise-in": "rise-in 320ms cubic-bezier(0.22, 1, 0.36, 1) both",
         shimmer: "shimmer 1.6s linear infinite",
+        "landing-in": "landing-in 900ms cubic-bezier(0.22, 1, 0.36, 1) both",
+        "landing-rise":
+          "landing-rise 700ms cubic-bezier(0.22, 1, 0.36, 1) both",
+        marquee: "marquee 90s linear infinite",
       },
     },
   },

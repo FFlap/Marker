@@ -27,11 +27,15 @@ vi.mock("convex/react", () => ({
   useQuery: () => (mocks.authenticated ? { username: "viewer" } : undefined),
 }));
 vi.mock("@/pages/login", () => ({ LoginPage: () => <h1>Login screen</h1> }));
+vi.mock("@/pages/library", () => ({ LibraryPage: () => <h1>Your library</h1> }));
 vi.mock("@/pages/extension-connect", () => ({
   ExtensionConnectPage: () => <h1>Extension connection</h1>,
 }));
 import { router } from "@/router";
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 it.each([
   [false, "/extension/connect", "/login", "Login screen"],
   [
@@ -79,4 +83,20 @@ it("resets item drafts when navigating directly between items", async () => {
   fireEvent.change(input, { target: { value: "first item edit" } });
   await testRouter.navigate({ to: "/item/$itemId", params: { itemId: "second" } });
   await waitFor(() => expect(screen.getByRole("textbox", { name: "Item draft" })).toHaveValue(""));
+});
+
+it.each([
+  ["the landing page to signed-out visitors", false, "Keep score of everything you watch."],
+  ["the library to signed-in people", true, "Your library"],
+] as const)("shows %s at /", async (_, authenticated, heading) => {
+  vi.stubGlobal("scrollTo", vi.fn<() => void>());
+  mocks.authenticated = authenticated;
+  const testRouter = createRouter({
+    routeTree: router.routeTree,
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+    scrollRestoration: false,
+  });
+  render(<RouterProvider router={testRouter} />);
+  expect(await screen.findByRole("heading", { level: 1, name: heading })).toBeInTheDocument();
+  expect(testRouter.state.location.pathname).toBe("/");
 });
