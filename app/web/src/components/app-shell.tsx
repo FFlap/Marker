@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import {
   Bell,
@@ -24,6 +24,8 @@ import {
   MenuSeparator,
   MenuTrigger,
 } from "@/components/ui/menu";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { sizes } from "@/lib/tokens";
 import { cn } from "@/lib/utils";
 
 type Destination = {
@@ -82,15 +84,41 @@ function useCollapsedSidebar() {
   return [collapsed, setCollapsed] as const;
 }
 
+/**
+ * A label beside a sidebar icon. It fades in place while the sidebar's edge clips it, and
+ * never wraps or re-truncates, so nothing in the row moves as the sidebar narrows.
+ */
+function SidebarLabel({
+  rail,
+  className,
+  children,
+}: {
+  rail: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      className={cn(
+        "shrink-0 whitespace-nowrap transition-opacity duration-base ease-out",
+        rail && "opacity-0",
+        className,
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
 function SidebarLink({
   destination,
   path,
-  collapsed,
+  rail,
   dot,
 }: {
   destination: Destination;
   path: string;
-  collapsed: boolean;
+  rail: boolean;
   dot?: boolean;
 }) {
   const { to, label, icon: Icon } = destination;
@@ -100,35 +128,27 @@ function SidebarLink({
       to={to}
       // The rail hides the label, so the link carries its name itself.
       aria-label={label}
-      title={collapsed ? label : undefined}
+      title={rail ? label : undefined}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "relative flex h-control-md items-center gap-3.5 rounded-full text-label transition-colors duration-fast",
-        // The rail shows icons only, centered; lg+ shows labels unless collapsed.
-        "justify-center px-0 lg:justify-start lg:px-4",
-        collapsed && "lg:justify-center lg:px-0",
+        // The same padding open or collapsed: the icon sits in the rail's center either way.
+        "relative flex h-control-md items-center gap-3.5 overflow-hidden rounded-full px-4 text-label transition-colors duration-fast",
         // The current page takes the phone tab bar's soft pill; white stays for main actions.
         active
           ? "bg-elevated text-fg"
           : "text-fg-secondary hover:bg-surface hover:text-fg",
       )}
     >
-      <Icon className="size-5 shrink-0" strokeWidth={active ? 2 : 1.8} />
-      <span
-        className={cn("hidden truncate lg:inline", collapsed && "lg:hidden")}
-      >
-        {label}
+      <span className="relative shrink-0">
+        <Icon className="size-5" strokeWidth={active ? 2 : 1.8} />
+        {dot && (
+          <span
+            aria-hidden="true"
+            className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-fg"
+          />
+        )}
       </span>
-      {dot && (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "absolute size-1.5 rounded-full bg-fg",
-            "right-3 top-3 lg:right-4 lg:top-1/2 lg:-translate-y-1/2",
-            collapsed && "lg:right-3 lg:top-3 lg:translate-y-0",
-          )}
-        />
-      )}
+      <SidebarLabel rail={rail}>{label}</SidebarLabel>
     </Link>
   );
 }
@@ -145,46 +165,65 @@ function Sidebar({
   const path = useRouterState({ select: (state) => state.location.pathname });
   const profile = useQuery(api.profiles.me, {});
   const profileActive = isActive(path, "/profile");
+  // Tablets always get the rail; wider screens get it when the sidebar is collapsed.
+  const wide = useMediaQuery("(min-width: 1024px)");
+  const rail = collapsed || !wide;
+  // Collapsed, the expand button sits over the mark and shows on hover or focus.
+  const markCovered = wide && collapsed;
   return (
     <aside
       aria-label="Main navigation"
       className={cn(
         // Short windows scroll the sidebar, so Settings and Profile stay reachable.
-        "fixed inset-y-0 left-0 z-30 hidden flex-col overflow-y-auto overscroll-contain border-r border-line bg-bg px-3 pb-4 pt-6 transition-[width] duration-slow ease-out md:flex",
-        "w-rail lg:w-sidebar",
-        collapsed && "lg:w-rail",
+        "fixed inset-y-0 left-0 z-30 hidden flex-col overflow-y-auto overflow-x-hidden overscroll-contain border-r border-line bg-bg px-3 pb-4 pt-6 transition-[width] duration-slow ease-out md:flex",
+        rail ? "w-rail" : "w-sidebar",
       )}
     >
-      <div
-        className={cn(
-          "mb-6 flex h-control-md items-center justify-center lg:justify-between lg:pl-2",
-          collapsed && "lg:justify-center lg:pl-0",
+      <div className="group/brand relative mb-6 flex h-control-md shrink-0 items-center">
+        <Link
+          to="/"
+          aria-label="Marker home"
+          aria-hidden={markCovered || undefined}
+          tabIndex={markCovered ? -1 : undefined}
+          className={cn(
+            // Centers the mark in the rail, so it stays put as the name is clipped away.
+            "rounded-sm pl-3 transition-opacity duration-fast",
+            markCovered &&
+              "group-hover/brand:opacity-0 group-has-[:focus-visible]/brand:opacity-0",
+          )}
+        >
+          <Brand compact={rail} />
+        </Link>
+        {wide && (
+          <IconButton
+            size="sm"
+            tone="muted"
+            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            aria-expanded={!collapsed}
+            onClick={() => setCollapsed((current) => !current)}
+            className={cn(
+              // Held to the sidebar's edge: collapsing carries it onto the mark.
+              "absolute right-[9px] top-1.5 transition-[background-color,color,opacity,transform]",
+              markCovered &&
+                "opacity-0 hover:opacity-100 focus-visible:opacity-100 group-hover/brand:opacity-100",
+            )}
+          >
+            <PanelLeftClose
+              strokeWidth={1.8}
+              className={cn(
+                "col-start-1 row-start-1 transition-opacity duration-base",
+                collapsed && "opacity-0",
+              )}
+            />
+            <PanelLeftOpen
+              strokeWidth={1.8}
+              className={cn(
+                "col-start-1 row-start-1 transition-opacity duration-base",
+                !collapsed && "opacity-0",
+              )}
+            />
+          </IconButton>
         )}
-      >
-        <Link
-          to="/"
-          aria-label="Marker home"
-          className={cn("hidden lg:block", collapsed && "lg:hidden")}
-        >
-          <Brand />
-        </Link>
-        <Link
-          to="/"
-          aria-label="Marker home"
-          className={cn("lg:hidden", collapsed && "lg:block")}
-        >
-          <Brand compact />
-        </Link>
-        <IconButton
-          size="sm"
-          tone="muted"
-          aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-expanded
-          onClick={() => setCollapsed((current) => !current)}
-          className={cn("hidden lg:inline-grid", collapsed && "lg:hidden")}
-        >
-          <PanelLeftClose strokeWidth={1.8} />
-        </IconButton>
       </div>
       <nav aria-label="Destinations" className="grid gap-1">
         {tabs.map((destination) => (
@@ -192,7 +231,7 @@ function Sidebar({
             key={destination.to}
             destination={destination}
             path={path}
-            collapsed={collapsed}
+            rail={rail}
           />
         ))}
         <span aria-hidden="true" className="my-2.5 h-px bg-line" />
@@ -201,35 +240,21 @@ function Sidebar({
             key={destination.to}
             destination={destination}
             path={path}
-            collapsed={collapsed}
+            rail={rail}
             dot={destination.to === "/notifications" && requestCount > 0}
           />
         ))}
       </nav>
       <div className="mt-auto grid gap-1">
-        {collapsed && (
-          <IconButton
-            size="md"
-            tone="muted"
-            aria-label="Expand sidebar"
-            aria-expanded={false}
-            onClick={() => setCollapsed(() => false)}
-            className="mx-auto mb-2 hidden lg:inline-grid"
-          >
-            <PanelLeftOpen strokeWidth={1.8} />
-          </IconButton>
-        )}
-        <SidebarLink destination={settings} path={path} collapsed={collapsed} />
+        <SidebarLink destination={settings} path={path} rail={rail} />
         <Link
           to="/profile"
           aria-label="Profile"
-          title={collapsed ? "Profile" : undefined}
+          title={rail ? "Profile" : undefined}
           aria-current={profileActive ? "page" : undefined}
           className={cn(
-            "mt-2 flex items-center gap-3 rounded-full transition-colors duration-fast",
-            // The sidebar adds the name beside the avatar; the rail shows the avatar alone.
-            "h-control-md justify-center lg:h-14 lg:justify-start lg:p-1.5 lg:pr-4",
-            collapsed && "lg:h-control-md lg:justify-center lg:p-0",
+            // The rail clips the name and keeps the avatar exactly where it was.
+            "mt-2 flex h-14 items-center gap-3 overflow-hidden rounded-full p-1.5 pr-4 transition-colors duration-fast",
             // Selected like every other destination, on the rail too: the soft pill.
             profileActive ? "bg-elevated" : "hover:bg-surface",
           )}
@@ -240,18 +265,14 @@ function Sidebar({
               username={profile.username}
               url={profile.avatarUrl}
               size={40}
-              className={cn("max-lg:!size-7", collapsed && "lg:!size-7")}
             />
           ) : (
-            <Skeleton
-              className={cn(
-                "size-10 shrink-0 rounded-full max-lg:size-7",
-                collapsed && "lg:size-7",
-              )}
-            />
+            <Skeleton className="size-10 shrink-0 rounded-full" />
           )}
-          <span
-            className={cn("hidden min-w-0 lg:grid", collapsed && "lg:hidden")}
+          {/* The width the name has in the open sidebar, so it never re-truncates while collapsing. */}
+          <SidebarLabel
+            rail={rail}
+            className="grid w-[calc(theme(spacing.sidebar)-99px)]"
           >
             {profile ? (
               <span className="truncate text-label text-fg">
@@ -263,7 +284,7 @@ function Sidebar({
               </span>
             )}
             <span className="text-caption text-fg-muted">View profile</span>
-          </span>
+          </SidebarLabel>
         </Link>
       </div>
     </aside>
@@ -391,7 +412,9 @@ export function AppShell() {
     <div
       className="min-h-[100dvh]"
       style={
-        { "--sidebar-width": collapsed ? "76px" : "248px" } as CSSProperties
+        {
+          "--sidebar-width": collapsed ? sizes.rail : sizes.sidebar,
+        } as CSSProperties
       }
     >
       <Sidebar

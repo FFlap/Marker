@@ -89,6 +89,8 @@ export const sizes = {
   "tag-tile": "200px",
   rail: "76px",
   "bottom-nav": "64px",
+  /** The wordmark's width at its 28px height; `size-7` clips it to the square mark. */
+  wordmark: "107px",
 };
 
 /** Every animation's timing: how long it takes, and how it starts and stops. */
