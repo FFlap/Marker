@@ -15,7 +15,7 @@ import {
 import { useQuery } from "convex/react";
 import { api } from "@marker/shared/api";
 import { Brand } from "@/components/brand";
-import { Avatar } from "@/components/ui/content";
+import { Avatar, Skeleton } from "@/components/ui/content";
 import { IconButton } from "@/components/ui/button";
 import {
   Menu,
@@ -234,18 +234,34 @@ function Sidebar({
             profileActive ? "bg-elevated" : "hover:bg-surface",
           )}
         >
-          <Avatar
-            username={profile?.username}
-            url={profile?.avatarUrl}
-            size={40}
-            className={cn("max-lg:!size-7", collapsed && "lg:!size-7")}
-          />
+          {/* Until the profile arrives, its avatar and name hold their places. */}
+          {profile ? (
+            <Avatar
+              username={profile.username}
+              url={profile.avatarUrl}
+              size={40}
+              className={cn("max-lg:!size-7", collapsed && "lg:!size-7")}
+            />
+          ) : (
+            <Skeleton
+              className={cn(
+                "size-10 shrink-0 rounded-full max-lg:size-7",
+                collapsed && "lg:size-7",
+              )}
+            />
+          )}
           <span
             className={cn("hidden min-w-0 lg:grid", collapsed && "lg:hidden")}
           >
-            <span className="truncate text-label text-fg">
-              @{profile?.username ?? "profile"}
-            </span>
+            {profile ? (
+              <span className="truncate text-label text-fg">
+                @{profile.username ?? "profile"}
+              </span>
+            ) : (
+              <span className="flex h-[1lh] items-center text-label">
+                <Skeleton className="h-3.5 w-24 rounded-full" />
+              </span>
+            )}
             <span className="text-caption text-fg-muted">View profile</span>
           </span>
         </Link>
@@ -269,11 +285,15 @@ export function AccountMenu({ className }: { className?: string }) {
             className,
           )}
         >
-          <Avatar
-            username={profile?.username}
-            url={profile?.avatarUrl}
-            size={36}
-          />
+          {profile ? (
+            <Avatar
+              username={profile.username}
+              url={profile.avatarUrl}
+              size={36}
+            />
+          ) : (
+            <Skeleton className="size-9 rounded-full" />
+          )}
           {(requests?.length ?? 0) > 0 && (
             <span
               aria-hidden="true"

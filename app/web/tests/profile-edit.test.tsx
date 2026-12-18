@@ -14,6 +14,8 @@ vi.mock("@/hooks/use-marker-account", () => ({
 vi.mock("convex/react", () => ({
   useQuery: () => mocks.profile,
   useMutation: () => mocks.save,
+  useConvex: () => ({}),
+  ConvexProvider: ({ children }: { children: ReactNode }) => children,
 }));
 vi.mock("@tanstack/react-router", () => import("./router-mock"));
 vi.mock("@marker/shared/api", () => ({

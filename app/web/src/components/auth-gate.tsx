@@ -1,17 +1,28 @@
 import { accountAccess } from "@marker/shared/lifecycle";
 import { useAuth } from "@clerk/react";
-import type { ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Navigate, useRouterState, useSearch } from "@tanstack/react-router";
-import { useQuery } from "convex/react";
+import { ConvexProvider, useConvex, useQuery } from "convex/react";
 import { api } from "@marker/shared/api";
 import { safeInternalPath } from "@/lib/utils";
 import { useMarkerAccount } from "@/hooks/use-marker-account";
 import { AccountLinkError, AccountLoading } from "@/components/account-states";
 import { LandingPage } from "@/pages/landing";
+import { hasSessionCookie } from "@/lib/session-cookie";
+import { startupClient } from "@/lib/startup-client";
 
 export function AuthGate(props: { children: ReactNode; setup?: boolean }) {
   const { userId } = useAuth();
-  return <AccountGate key={userId} {...props} />;
+  // Drafts reset when the account changes, so each account gets its own gate. The first account
+  // of the visit keeps the gate it started with, so whatever showed while Clerk loaded stays put.
+  const [firstUserId, setFirstUserId] = useState(userId);
+  if (!firstUserId && userId) setFirstUserId(userId);
+  return (
+    <AccountGate
+      key={userId && userId !== firstUserId ? userId : undefined}
+      {...props}
+    />
+  );
 }
 
 function AccountGate({
@@ -32,6 +43,9 @@ function AccountGate({
     api.profiles.me,
     !isAuthenticated || !accountReady ? "skip" : {},
   );
+  const { isLoaded: clerkLoaded, isSignedIn } = useAuth();
+  const convex = useConvex();
+  const standIn = useMemo(() => startupClient(convex), [convex]);
   const search = useSearch({ strict: false });
   const location = useRouterState({ select: (state) => state.location });
 
@@ -46,6 +60,14 @@ function AccountGate({
   if (access.state === "error")
     return <AccountLinkError onRetry={retryAccountLink} />;
   if (access.state === "loading") {
+    // Before Clerk loads, its cookie already tells a signed-out browser apart, so the home page
+    // can show the landing page at once instead of waiting.
+    if (!clerkLoaded && location.pathname === "/" && !hasSessionCookie())
+      return <LandingPage />;
+    // Someone who's probably signed in gets the app straight away, each page showing its loading
+    // state, while nothing reaches Convex until the account is ready.
+    if (!setup && (clerkLoaded ? isSignedIn : hasSessionCookie()))
+      return <ConvexProvider client={standIn}>{children}</ConvexProvider>;
     return <AccountLoading />;
   }
 
@@ -77,5 +99,6 @@ function AccountGate({
       />
     );
   }
-  return children;
+  // The same provider as while loading, so the page stays mounted as its queries go live.
+  return <ConvexProvider client={convex}>{children}</ConvexProvider>;
 }

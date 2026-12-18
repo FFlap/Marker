@@ -23,13 +23,11 @@ export function AccountLinkError({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+/** The brief wait while sign-in is checked: an empty screen, so the page simply appears. */
 export function AccountLoading() {
   return (
-    <div className="grid min-h-dvh place-items-center" aria-busy="true">
-      <span className="grid animate-fade-in justify-items-center gap-4">
-        <Brand compact className="animate-pulse" />
-        <span className="sr-only">Opening Marker…</span>
-      </span>
+    <div className="min-h-dvh" aria-busy="true">
+      <span className="sr-only">Opening Marker…</span>
     </div>
   );
 }
