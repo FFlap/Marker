@@ -45,13 +45,13 @@ export function LibraryGrid({
     return (
       <div
         className={cn(
-          "-mx-3 grid",
-          // One column keeps its text to reading width, so a rating sits near its title and lines
-          // up with the edge of every other page's content. The extra room is the row's gutters
-          // and its hover menu.
+          // The chosen columns on phones and tablets. Wider pages fit more, as they do posters,
+          // so a rating stays near its title; there the list reads down each column, so a ranked
+          // list keeps its order and "Move up" goes up. The gap holds a row's hover menu.
+          "-mx-3 grid lg:block lg:[&>*]:break-inside-avoid",
           display.listColumns === 2
-            ? "grid-cols-2 gap-x-2 sm:gap-x-6"
-            : "max-w-[calc(theme(maxWidth.reading)+56px)]",
+            ? "grid-cols-2 gap-x-2 sm:gap-x-6 lg:columns-[theme(spacing.row-tile-sm)]"
+            : "lg:columns-[theme(spacing.row-tile)] lg:gap-x-12",
           className,
         )}
       >
@@ -162,6 +162,11 @@ export function LibraryCard({
           "group/card relative min-w-0",
           display.view === "list" &&
             "flex items-center rounded-md pr-1 transition-colors duration-fast hover:bg-surface",
+          // The hover menu sits in the page's gutter, so ratings end on the page's right edge.
+          display.view === "list" &&
+            display.listColumns === 1 &&
+            actions.some((group) => group.length > 0) &&
+            "lg:[@media(hover:hover)]:-mr-8",
           drag && "cursor-default",
         )}
       >

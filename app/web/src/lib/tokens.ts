@@ -89,6 +89,8 @@ export const sizes = {
   "tag-tile": "200px",
   /** The narrowest list row worth putting beside another; wider pages fit two to a line. */
   "row-tile": "420px",
+  /** The same for a library list set to two columns, whose rows are only a title and rating. */
+  "row-tile-sm": "280px",
   rail: "76px",
   "bottom-nav": "64px",
   /** The wordmark's width at its 28px height; `size-7` clips it to the square mark. */

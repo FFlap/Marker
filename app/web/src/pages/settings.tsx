@@ -493,7 +493,10 @@ function AppearanceSettings() {
                 }
               />
             </ControlGroup>
-            <ControlGroup label="Columns">
+            <ControlGroup
+              label="Columns"
+              hint="Wider screens fit more columns."
+            >
               <Segmented
                 label="Columns"
                 options={[
