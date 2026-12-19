@@ -7,8 +7,6 @@ import {
   ArrowUp,
   EllipsisVertical,
   Globe2,
-  Grid3X3,
-  List,
   LockKeyhole,
   Plus,
 } from "lucide-react";
@@ -152,11 +150,11 @@ function TagDetail({ tag }: { tag: string }) {
   const moveItemToWatched = useAction(
     api.library.seasonWatched.moveItemToWatched,
   );
-  const { display, setView } = useLibraryDisplay(settings);
+  const display = useLibraryDisplay(settings);
   const { view } = display;
-  // From tablet widths up the header holds the layout switch and Add title. The search and
-  // filter join it only on wide screens: a tag's name can be long, so on tablets and phones
-  // they take their own row beneath it.
+  // From tablet widths up the header also adds titles. The search and filter join it only on
+  // wide screens: a tag's name can be long, so on tablets and phones they take their own row
+  // beneath it.
   const roomy = useMediaQuery("(min-width: 768px)");
   const wide = useMediaQuery("(min-width: 1024px)");
   const [search, setSearch] = useState("");
@@ -445,21 +443,7 @@ function TagDetail({ tag }: { tag: string }) {
         center={wide ? searchField : undefined}
         actions={
           <>
-            {roomy && (
-              <>
-                <IconButton
-                  aria-label={view === "list" ? "Show posters" : "Show list"}
-                  onClick={() => setView(view === "list" ? "posters" : "list")}
-                >
-                  {view === "list" ? (
-                    <Grid3X3 strokeWidth={1.9} />
-                  ) : (
-                    <List strokeWidth={1.9} />
-                  )}
-                </IconButton>
-                {wide && filterPanel}
-              </>
-            )}
+            {wide && filterPanel}
             {/* Last in the row on phones, where adding titles is the floating button. */}
             <VisibilityMenu
               tag={tag}

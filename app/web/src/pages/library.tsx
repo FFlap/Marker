@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Effect } from "effect";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { ArrowDown, ArrowUp, Grid3X3, List, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import { api } from "@marker/shared/api";
 import { saveLibrary } from "@marker/shared/clientEffects";
 import { FilterPanel, type FilterSection } from "@/components/filter-panel";
@@ -12,7 +12,7 @@ import {
 } from "@/components/library-items";
 import { Page, PageHeader } from "@/components/page";
 import { AddTitleDialog } from "@/components/title-dialog";
-import { Button, Fab, IconButton, TextAction } from "@/components/ui/button";
+import { Button, Fab, TextAction } from "@/components/ui/button";
 import { EmptyState, SectionHeading } from "@/components/ui/content";
 import { SearchField } from "@/components/ui/input";
 import type { MenuAction } from "@/components/ui/menu";
@@ -72,7 +72,7 @@ export function LibraryPage() {
   const moveItemToWatched = useAction(
     api.library.seasonWatched.moveItemToWatched,
   );
-  const { display, setView } = useLibraryDisplay(settings);
+  const display = useLibraryDisplay(settings);
   const { view } = display;
   const today = useLocalToday();
   const automaticAiring = settings?.airingInWatching !== false;
@@ -404,18 +404,6 @@ export function LibraryPage() {
         }
         actions={
           <>
-            {/* Phones keep the app's header (search and filters); the layout lives in Settings. */}
-            <IconButton
-              aria-label={view === "list" ? "Show posters" : "Show list"}
-              className="max-md:hidden"
-              onClick={() => setView(view === "list" ? "posters" : "list")}
-            >
-              {view === "list" ? (
-                <Grid3X3 strokeWidth={1.9} />
-              ) : (
-                <List strokeWidth={1.9} />
-              )}
-            </IconButton>
             <FilterPanel
               title="Sort and filter"
               label="Sort and filter"

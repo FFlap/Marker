@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "@marker/shared/api";
 import type { LibraryDisplay } from "@/components/library-items";
-import { useSessionLibraryView } from "@/hooks/use-session-library-view";
 import { DEFAULT_DISPLAY, gridColumnsOf } from "@/lib/display-preferences";
 
 type Settings = FunctionReturnType<typeof api.settings.getSettings>;
@@ -58,12 +57,11 @@ function rememberedLayout(): Partial<Layout> {
  * The library's layout from the person's display settings. Until those load, it's the layout
  * this browser showed last, so the loading placeholders already match what arrives.
  */
-export function useLibraryDisplay(settings: Settings | undefined) {
+export function useLibraryDisplay(
+  settings: Settings | undefined,
+): LibraryDisplay {
   const [remembered] = useState(rememberedLayout);
   const layout: Partial<Layout> = settings ?? remembered;
-  const { view, setView } = useSessionLibraryView(
-    layout.defaultView ?? DEFAULT_DISPLAY.defaultView,
-  );
   useEffect(() => {
     if (!settings) return;
     const { defaultView, gridColumns, listColumns, listTextSize } = settings;
@@ -84,13 +82,12 @@ export function useLibraryDisplay(settings: Settings | undefined) {
       // Private windows can refuse storage; the next visit just loads in the default layout.
     }
   }, [settings]);
-  const display: LibraryDisplay = {
-    view,
+  return {
+    view: layout.defaultView ?? DEFAULT_DISPLAY.defaultView,
     gridColumns: gridColumnsOf(layout.gridColumns),
     listColumns: layout.listColumns === 2 ? 2 : 1,
     listTextSize: layout.listTextSize ?? DEFAULT_DISPLAY.listTextSize,
     listSpacing: layout.listSpacing ?? DEFAULT_DISPLAY.listSpacing,
     posterLabels: layout.posterLabels ?? DEFAULT_DISPLAY.posterLabels,
   };
-  return { display, setView };
 }

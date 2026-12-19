@@ -30,7 +30,6 @@ function memoryStorage(): Storage {
 }
 beforeEach(() => {
   vi.stubGlobal("localStorage", memoryStorage());
-  vi.stubGlobal("sessionStorage", memoryStorage());
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -39,15 +38,15 @@ it("loads in the layout this browser showed last, then remembers the person's se
     ({ settings }: { settings?: Settings }) => useLibraryDisplay(settings),
     { initialProps: {} },
   );
-  expect(result.current.display.view).toBe("list");
+  expect(result.current.view).toBe("list");
   rerender({ settings: posters as unknown as Settings });
-  expect(result.current.display).toMatchObject({
+  expect(result.current).toMatchObject({
     view: "posters",
     gridColumns: 5,
   });
 
   const next = renderHook(() => useLibraryDisplay(undefined));
-  expect(next.result.current.display).toMatchObject({
+  expect(next.result.current).toMatchObject({
     view: "posters",
     gridColumns: 5,
     posterLabels: "hidden",
@@ -64,7 +63,7 @@ it("ignores a remembered layout it doesn't recognise", () => {
     }),
   );
   const { result } = renderHook(() => useLibraryDisplay(undefined));
-  expect(result.current.display).toMatchObject({
+  expect(result.current).toMatchObject({
     view: "list",
     gridColumns: 3,
     listTextSize: "medium",
