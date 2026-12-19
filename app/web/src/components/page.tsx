@@ -30,13 +30,13 @@ export function Page({
 }: {
   children: ReactNode;
   className?: string;
-  /** `reading` keeps lists and forms to a comfortable line length; `wide` is for grids. */
+  /** `reading` centers a form at a comfortable line length; everything else fills the column. */
   width?: "reading" | "wide";
 }) {
   return (
     <div className={cn(PAGE_COLUMN, "pb-28", className)}>
       {width === "reading" ? (
-        <div className="max-w-reading">{children}</div>
+        <div className="mx-auto max-w-reading">{children}</div>
       ) : (
         children
       )}
@@ -168,7 +168,7 @@ export function PageHeader({
             // Wider screens have no status bar above, so the title gets its own room; its centre
             // lines up with the sidebar's logo.
             "flex min-h-header items-center gap-2 md:min-h-header-md md:pt-2.5",
-            width === "reading" && "max-w-reading",
+            width === "reading" && "mx-auto max-w-reading",
           )}
         >
           {tab && <AccountMenu className="mr-1" />}

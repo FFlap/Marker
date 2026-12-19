@@ -97,7 +97,7 @@ export default {
         reading: "720px",
         /** A header's search field, the same on every page. */
         search: "320px",
-        /** A settings pane beside the settings list on wide screens, and the widest a switch or slider gets. */
+        /** The widest a switch between two views gets. */
         pane: "480px",
         dialog: "480px",
         "dialog-wide": "560px",

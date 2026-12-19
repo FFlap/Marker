@@ -114,13 +114,12 @@ export function SettingsPage() {
             </div>
           </nav>
           {section && (
-            // Beside the list, every pane shares one width so switches and sliders sit near their
-            // labels; on its own (tablet, phone) a pane fills the column like any other page.
-            // The heading lines up with the list's first row, which sits 12px into its box.
+            // Beside the list or on its own, a pane fills the column like any other page. The
+            // heading lines up with the list's first row, which sits 12px into its box.
             <div
               key={section}
               className={cn(
-                "min-w-0 animate-rise-in lg:max-w-pane lg:pt-3",
+                "min-w-0 animate-rise-in lg:pt-3",
                 !requested && "hidden lg:block",
               )}
             >
@@ -445,8 +444,7 @@ function AppearanceSettings() {
           Your library and tags use this layout.
         </p>
       </div>
-      {/* Switches and sliders share one width cap, so none stretches across a tablet. */}
-      <div className="grid content-start gap-8 md:max-w-pane">
+      <div className="grid content-start gap-8">
         <ControlGroup label="Layout">
           <Segmented
             label="Layout"

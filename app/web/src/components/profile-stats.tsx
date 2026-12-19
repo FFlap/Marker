@@ -441,7 +441,7 @@ export function ProfileMetrics({
         options={STATS_PERIODS}
         value={period}
         onChange={setPeriod}
-        // The same width cap as every switch and slider on tablet and desktop.
+        // Short labels: capped, so they stay close together on tablet and desktop.
         className="w-full md:max-w-pane"
       />
 

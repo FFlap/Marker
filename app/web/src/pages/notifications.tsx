@@ -56,7 +56,7 @@ export function NotificationsPage() {
           </IconButton>
         }
       />
-      <Page width="reading">
+      <Page>
         <FollowRequestList className="mb-8" />
         {!!requests?.length && (
           <SectionHeading title="Activity" className="mb-2" />
