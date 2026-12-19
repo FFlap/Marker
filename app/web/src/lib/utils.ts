@@ -1,13 +1,20 @@
-import { clsx, type ClassValue } from 'clsx';
-import { twMerge } from 'tailwind-merge';
+import { clsx, type ClassValue } from "clsx";
+import { extendTailwindMerge } from "tailwind-merge";
+import { sizes, typeScale } from "./tokens";
+
+const twMerge = extendTailwindMerge({
+  extend: {
+    theme: { text: Object.keys(typeScale), spacing: Object.keys(sizes) },
+  },
+});
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export const posterUrl = (path?: string) =>
+export const posterUrl = (path?: string, size: "w342" | "w500" = "w500") =>
   path && /^\/[A-Za-z0-9._/-]+$/u.test(path)
-    ? `https://image.tmdb.org/t/p/w500${path}`
+    ? `https://image.tmdb.org/t/p/${size}${path}`
     : undefined;
 
 export const safeInternalPath = (value: string | undefined) => {
@@ -19,18 +26,21 @@ export const safeInternalPath = (value: string | undefined) => {
     : false;
   if (
     !value ||
-    !value.startsWith('/') ||
-    value.startsWith('//') ||
-    value.includes('\\') ||
+    !value.startsWith("/") ||
+    value.startsWith("//") ||
+    value.includes("\\") ||
     hasControlCharacter
-  ) return '/';
+  )
+    return "/";
   try {
-    const pathname = decodeURIComponent(new URL(value, 'https://marker.invalid').pathname)
-      .replace(/\/+$/u, '')
+    const pathname = decodeURIComponent(
+      new URL(value, "https://marker.invalid").pathname,
+    )
+      .replace(/\/+$/u, "")
       .toLowerCase();
-    return pathname === '/login' || pathname === '/setup' ? '/' : value;
+    return pathname === "/login" || pathname === "/setup" ? "/" : value;
   } catch {
-    return '/';
+    return "/";
   }
 };
 

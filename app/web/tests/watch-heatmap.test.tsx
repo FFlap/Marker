@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WatchHeatmap } from "@/components/watch-heatmap";
@@ -31,6 +32,9 @@ beforeEach(() => {
   );
 });
 
+/** The day cells, not the arrows that page through the year. */
+const dayButtons = () => within(screen.getByRole("group")).getAllByRole("button");
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
@@ -46,7 +50,7 @@ it("supports touch selection, reactive counts, and one keyboard tab stop", () =>
   );
   const day = screen.getByRole("button", { name: "2 episodes on Oct 9, 2026" });
   expect(
-    screen.getAllByRole("button").filter((button) => button.tabIndex === 0),
+    dayButtons().filter((button) => button.tabIndex === 0),
   ).toHaveLength(1);
   fireEvent.click(day);
   expect(screen.getByText("2 episodes · Oct 9, 2026")).toBeInTheDocument();
@@ -85,31 +89,29 @@ it("moves keyboard focus by day and week, and clamps navigation at both ends", (
   fireEvent.keyDown(today, { key: "ArrowDown" });
   expect(today).toHaveFocus();
   fireEvent.keyDown(today, { key: "Home" });
-  expect(screen.getAllByRole("button")[0]).toHaveFocus();
+  expect(dayButtons()[0]).toHaveFocus();
   fireEvent.keyDown(document.activeElement!, { key: "ArrowLeft" });
-  expect(screen.getAllByRole("button")[0]).toHaveFocus();
+  expect(dayButtons()[0]).toHaveFocus();
   fireEvent.keyDown(document.activeElement!, { key: "End" });
   expect(today).toHaveFocus();
   expect(
-    screen.getAllByRole("button").filter((button) => button.tabIndex === 0),
+    dayButtons().filter((button) => button.tabIndex === 0),
   ).toEqual([today]);
 });
 
-it("keeps a usable tab stop after resize or midnight removes the selected day", () => {
+it("always shows the past year, and keeps a usable tab stop after midnight removes the selected day", () => {
   const view = render(<WatchHeatmap days={[]} today="2026-10-10" />);
-  fireEvent.click(screen.getAllByRole("button")[0]!);
+  const yearOfDays = dayButtons().length;
+  expect(yearOfDays).toBeGreaterThanOrEqual(365);
+  fireEvent.click(dayButtons()[0]!);
   width = 13;
   act(() => onResize());
-  expect(screen.getByText("0 episodes in the last 1 week")).toBeInTheDocument();
+  expect(dayButtons()).toHaveLength(yearOfDays);
+  view.rerender(<WatchHeatmap days={[]} today="2026-10-24" />);
   expect(
-    screen.getByRole("button", { name: "0 episodes on Oct 10, 2026" }).tabIndex,
+    screen.getByRole("button", { name: "0 episodes on Oct 24, 2026" }).tabIndex,
   ).toBe(0);
-  fireEvent.click(screen.getAllByRole("button")[0]!);
-  view.rerender(<WatchHeatmap days={[]} today="2026-10-11" />);
-  expect(screen.getAllByRole("button")).toHaveLength(1);
-  expect(
-    screen.getByRole("button", { name: "0 episodes on Oct 11, 2026" }).tabIndex,
-  ).toBe(0);
+  expect(dayButtons().filter((button) => button.tabIndex === 0)).toHaveLength(1);
   view.unmount();
   expect(disconnect).toHaveBeenCalledOnce();
 });
@@ -125,7 +127,8 @@ it("owns the observer for the mounted node through Strict Mode replay", () => {
   expect(disconnect).toHaveBeenCalledTimes(1);
   width = 13;
   act(() => onResize());
-  expect(screen.getByText("0 episodes in the last 1 week")).toBeInTheDocument();
+  expect(screen.getByText("Past year")).toBeInTheDocument();
+  expect(screen.getByText("0 episodes")).toBeInTheDocument();
   view.unmount();
   expect(disconnect).toHaveBeenCalledTimes(2);
 });

@@ -1,35 +1,55 @@
-import { useTaskState } from "@/hooks/use-task-state";
-import { Effect } from "effect";
-import { saveLibrary } from "@marker/shared/clientEffects";
-import { useOperation } from "@/hooks/use-operation";
 import { useMemo, useState } from "react";
-import { useNavigate, useParams } from "@tanstack/react-router";
-import { Check } from "lucide-react";
+import { Effect } from "effect";
 import { useMutation, useQuery } from "convex/react";
+import {
+  useBlocker,
+  useNavigate,
+  useParams,
+  useRouter,
+} from "@tanstack/react-router";
+import { Check } from "lucide-react";
 import { api } from "@marker/shared/api";
 import type { Id } from "@marker/shared/dataModel";
+import { saveLibrary } from "@marker/shared/clientEffects";
+import { compareTitles } from "@marker/shared/titles";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Page, PageHeader } from "@/components/page";
 import { Button } from "@/components/ui/button";
-import { SearchField } from "@/components/ui/search-field";
+import { EmptyState, PosterImage, Skeleton } from "@/components/ui/content";
+import { CheckOption } from "@/components/ui/controls";
+import { SearchField } from "@/components/ui/input";
+import { useToast } from "@/components/ui/toast";
+import { useOperation } from "@/hooks/use-operation";
+import { normalizeTag } from "@/lib/library-filters";
+import { libraryStatusLabels } from "@/lib/library-status";
+import { cn } from "@/lib/utils";
 import type { WebLibraryItem } from "@/types";
-import { posterUrl } from "@/lib/utils";
-import { compareTitles } from "@marker/shared/titles";
 
+const BATCH_SIZE = 100;
+/** The server's per-title tag limit. */
+const MAX_TAGS = 20;
+const plural = (count: number) =>
+  `${count} ${count === 1 ? "title" : "titles"}`;
+
+/** Pick which library titles carry a tag: tick to add, untick to remove, then save. */
 export function TagAddPage() {
   const runOperation = useOperation();
+  const toast = useToast();
+  const navigate = useNavigate();
+  const router = useRouter();
   const { tag } = useParams({ from: "/app/tags/$tag/add" });
   const items = useQuery(api.library.items.listItems, {});
   const addTagToItems = useMutation(api.library.items.addTagToItems);
-  const navigate = useNavigate();
+  const removeTagFromItems = useMutation(api.library.items.removeTagFromItems);
   const [search, setSearch] = useState("");
-  const [selected, setSelected] = useState<Set<Id<"items">>>(() => new Set());
-  const {
-    pending: saving,
-    error,
-    setPending: setSaving,
-    setError,
-  } = useTaskState();
-  const tagKey = tag.trim().toLocaleLowerCase();
+  // The membership wanted for each title touched. Adds and removes come from it against the
+  // live library, so a title can't be in both.
+  const [desired, setDesired] = useState<Map<string, boolean>>(new Map());
+  const [saving, setSaving] = useState(false);
+  // The server's locale-independent match, so this agrees with what a save changes.
+  const tagKey = normalizeTag(tag);
+  const isMember = (item: WebLibraryItem) =>
+    item.tags.some((entry) => normalizeTag(entry) === tagKey);
   const filtered = useMemo(() => {
     const query = search.trim().toLocaleLowerCase();
     return (items ?? [])
@@ -38,194 +58,258 @@ export function TagAddPage() {
       )
       .toSorted((left, right) => compareTitles(left.title, right.title));
   }, [items, search]);
-  const isMember = (item: WebLibraryItem) =>
-    item.tags.some((entry) => entry.trim().toLocaleLowerCase() === tagKey);
-  const toggle = (itemId: Id<"items">) => {
-    setSelected((current) => {
-      const next = new Set(current);
-      if (next.has(itemId)) next.delete(itemId);
-      else next.add(itemId);
-      return next;
-    });
+  const isChecked = (item: WebLibraryItem) =>
+    desired.get(String(item._id)) ?? isMember(item);
+  const added = new Set<string>();
+  const removed = new Set<string>();
+  for (const item of items ?? []) {
+    const want = desired.get(String(item._id));
+    if (want === undefined || want === isMember(item)) continue;
+    (want ? added : removed).add(String(item._id));
+  }
+  const changes = added.size + removed.size;
+  const memberCount = (items ?? []).filter(isMember).length;
+  const blocker = useBlocker({
+    shouldBlockFn: () => changes > 0 && !saving,
+    // Reloading asks only while there are changes to lose.
+    enableBeforeUnload: () => changes > 0 && !saving,
+    withResolver: true,
+  });
+
+  const summary = [
+    added.size ? `add ${plural(added.size)}` : undefined,
+    removed.size ? `remove ${plural(removed.size)}` : undefined,
+  ]
+    .filter(Boolean)
+    .join(", ");
+
+  const leave = () => {
+    if (router.history.canGoBack()) router.history.back();
+    else void navigate({ to: "/tags/$tag", params: { tag } });
   };
+
   const confirm = async () => {
-    if (!selected.size || saving) return;
+    if (!changes || saving) return;
     setSaving(true);
-    setError("");
-    let savedCount = 0;
-    // Titles already at the 20-tag limit: the server skips them and saves the rest.
+    const addIds = [...added] as Id<"items">[];
+    const removeIds = [...removed] as Id<"items">[];
     const full: string[] = [];
-    // Batches the server finished, so a failed save only retries what is left.
-    const done = new Set<Id<"items">>();
+    // Counted from what the server changed, which another tab may have done already.
+    let addedCount = 0;
+    let removedCount = 0;
+    const skippedNote = () => {
+      if (!full.length) return undefined;
+      const names =
+        full.length > 2
+          ? `${full.slice(0, 2).join(", ")} and ${full.length - 2} more`
+          : full.join(" and ");
+      return `${names} already ${full.length === 1 ? "has" : "have"} ${MAX_TAGS} tags`;
+    };
+    const landed = (ids: Id<"items">[]) =>
+      setDesired((current) => {
+        const next = new Map(current);
+        for (const id of ids) next.delete(String(id));
+        return next;
+      });
     await runOperation.write(
       Effect.gen(function* () {
-        const ids = [...selected];
-        const batches = Array.from(
-          { length: Math.ceil(ids.length / 100) },
-          (_, index) => ids.slice(index * 100, index * 100 + 100),
-        );
-        for (const itemIds of batches) {
+        for (let start = 0; start < addIds.length; start += BATCH_SIZE) {
+          const batch = addIds.slice(start, start + BATCH_SIZE);
           const result = yield* saveLibrary(() =>
-            addTagToItems({ tag, itemIds }),
+            addTagToItems({ tag, itemIds: batch }),
           );
-          savedCount += result.updated;
           full.push(...result.full);
-          for (const itemId of itemIds) done.add(itemId);
+          addedCount += result.updated;
+          landed(batch);
+        }
+        for (let start = 0; start < removeIds.length; start += BATCH_SIZE) {
+          const batch = removeIds.slice(start, start + BATCH_SIZE);
+          const result = yield* saveLibrary(() =>
+            removeTagFromItems({ tag, itemIds: batch }),
+          );
+          removedCount += result.updated;
+          landed(batch);
         }
       }),
       {
         success: () => {
-          if (!full.length) {
-            void navigate({ to: "/tags/$tag", params: { tag } });
-            return;
-          }
-          // Stay to say which titles were skipped; the saved ones are done.
-          setSelected(new Set());
-          setError(
-            `${savedCount ? `Added ${savedCount} to ${tag}. ` : ""}${fullNote(full)}`,
+          const saved = [
+            addedCount ? `Added ${plural(addedCount)} to ${tag}` : undefined,
+            removedCount
+              ? `removed ${plural(removedCount)}${addedCount ? "" : ` from ${tag}`}`
+              : undefined,
+          ]
+            .filter(Boolean)
+            .join(", ");
+          toast.show(
+            [
+              saved
+                ? saved[0]!.toUpperCase() + saved.slice(1)
+                : full.length
+                  ? undefined
+                  : `${tag} was already up to date`,
+              skippedNote(),
+            ]
+              .filter(Boolean)
+              .map((sentence) => `${sentence}.`)
+              .join(" "),
           );
           setSaving(false);
+          leave();
         },
-
         failure: () => {
-          // Keep only the unsaved titles selected, so trying again doesn't redo finished batches.
-          setSelected(
-            (current) => new Set([...current].filter((itemId) => !done.has(itemId))),
-          );
-          setError(
-            `${
-              savedCount
-                ? `${savedCount} ${savedCount === 1 ? "title was" : "titles were"} added to ${tag}, but the rest could not be saved.`
-                : `Couldn’t add titles to ${tag}.`
-            }${full.length ? ` ${fullNote(full)}` : ""}`,
+          // Titles skipped at the limit are already cleared, so say so now.
+          toast.show(
+            [`Some changes to ${tag} didn’t save. Try again`, skippedNote()]
+              .filter(Boolean)
+              .map((sentence) => `${sentence}.`)
+              .join(" "),
           );
           setSaving(false);
         },
       },
     );
   };
+
   return (
-    <Page width="compact">
-      <PageHeader title={`Add to ${tag}`} back backFallback="/tags" />
-      <SearchField
-        aria-label="Search your library"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
-        placeholder="Search your library"
-        className="mt-6 h-11 border-0 bg-card text-sm sm:h-9"
-      />
-      {items === undefined ? (
-        <div className="mt-8 grid gap-2">
-          {[0, 1, 2, 3].map((key) => (
-            <div key={key} className="h-20 animate-pulse rounded-xl bg-card" />
-          ))}
+    <>
+      <PageHeader title={`${tag} titles`} back="always" backFallback="/tags" />
+      <Page className={cn("pt-1", changes > 0 && "pb-40")}>
+        <div className="grid gap-2.5">
+          <SearchField
+            aria-label="Search your library"
+            placeholder="Search your library"
+            value={search}
+            onValueChange={setSearch}
+          />
+          {items !== undefined && (
+            <p className="px-1 text-meta text-fg-muted">
+              {memberCount + added.size - removed.size} of{" "}
+              {plural(items.length)} in {tag}
+            </p>
+          )}
         </div>
-      ) : (
-        <>
-          <div className="mt-6 border-b border-border pb-5">
-            <p className="text-[10px] font-bold uppercase tracking-[.11em] text-muted-foreground">
-              Your library
-            </p>
-            <p className="mt-2 max-w-[480px] text-sm leading-5">
-              Select every title you want to include. Existing members stay
-              checked.
-            </p>
-          </div>
-          {filtered.length ? (
-            <div className="divide-y divide-border">
+        <div className="mt-4">
+          {items === undefined ? (
+            <div aria-hidden="true" className="grid">
+              {Array.from({ length: 8 }, (_, index) => (
+                <div key={index} className="flex items-center gap-4 py-2.5">
+                  <Skeleton className="aspect-[2/3] w-11 rounded-xs" />
+                  <span className="grid flex-1 gap-2">
+                    <Skeleton className="h-4 w-1/2 rounded-full" />
+                    <Skeleton className="h-3 w-24 rounded-full" />
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : !filtered.length ? (
+            <EmptyState
+              title={
+                items.length ? "No matching titles" : "Your library is empty"
+              }
+              detail={
+                items.length
+                  ? "Try another search."
+                  : "Add titles to your library first."
+              }
+            />
+          ) : (
+            <div className="-mx-3 grid">
               {filtered.map((item) => {
-                const member = isMember(item);
-                const checked = member || selected.has(item._id);
+                const checked = isChecked(item);
+                // A title at the tag limit can't take this tag until one is removed.
+                const full =
+                  !checked && !isMember(item) && item.tags.length >= MAX_TAGS;
                 return (
-                  <label
+                  <CheckOption
                     key={item._id}
-                    className={`flex min-h-20 w-full cursor-pointer items-center gap-3 rounded-xl px-2 py-3 text-left ${checked ? "bg-card" : ""} ${member || saving ? "cursor-default opacity-60" : ""}`}
+                    checked={checked}
+                    disabled={saving}
+                    onToggle={() =>
+                      full
+                        ? toast.show(
+                            `${item.title} already has ${MAX_TAGS} tags`,
+                          )
+                        : setDesired((current) => {
+                            const next = new Map(current);
+                            // Back to how it is saved: nothing left to change.
+                            if (!checked === isMember(item))
+                              next.delete(String(item._id));
+                            else next.set(String(item._id), !checked);
+                            return next;
+                          })
+                    }
+                    className="flex min-h-[76px] w-full items-center gap-4 rounded-md px-3 py-2.5 text-left transition-colors duration-fast hover:bg-surface"
                   >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      disabled={member || saving}
-                      onChange={() => toggle(item._id)}
-                      aria-label={
-                        member
-                          ? `${item.title}, already in ${tag}`
-                          : `${checked ? "Remove" : "Add"} ${item.title}`
-                      }
-                      className="peer sr-only"
+                    <PosterImage
+                      path={item.posterPath}
+                      title={item.title}
+                      rounded="xs"
+                      className="w-11 shrink-0"
                     />
-                    <div className="aspect-[2/3] w-10 shrink-0 overflow-hidden rounded-md bg-card">
-                      {item.posterPath && (
-                        <img
-                          src={posterUrl(item.posterPath)}
-                          alt=""
-                          className="size-full object-cover"
-                        />
-                      )}
-                    </div>
-                    <span className="min-w-0 flex-1">
-                      <strong className="block truncate text-sm">
+                    <span className="grid min-w-0 flex-1 gap-0.5">
+                      <span className="line-clamp-2 text-row-title text-fg">
                         {item.title}
-                      </strong>
-                      <span className="mt-1 block text-[10px] uppercase tracking-[.1em] text-muted-foreground">
-                        {member
-                          ? `In ${tag}`
-                          : item.mediaType === "movie"
-                            ? "Movie"
-                            : "Series"}
+                      </span>
+                      <span className="text-meta text-fg-muted">
+                        {full
+                          ? `${MAX_TAGS} tags · Remove a tag first`
+                          : `${item.isAnime ? (item.mediaType === "movie" ? "Anime movie" : "Anime") : item.mediaType === "movie" ? "Movie" : "TV show"} · ${libraryStatusLabels[item.status]}`}
                       </span>
                     </span>
-                    <span
-                      className={`grid size-7 place-items-center rounded-full border peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background ${checked ? "border-foreground bg-foreground text-background" : "border-border"}`}
-                    >
-                      {checked && <Check className="size-4" />}
-                    </span>
-                  </label>
+                    {!full && (
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "grid size-[26px] shrink-0 place-items-center rounded-full border-1.5 transition-colors duration-base ease-out",
+                          checked
+                            ? "border-fg bg-fg text-bg"
+                            : "border-control",
+                        )}
+                      >
+                        <Check
+                          className={cn(
+                            "size-3.5 transition-transform duration-base ease-out",
+                            checked ? "scale-100" : "scale-0",
+                          )}
+                          strokeWidth={3}
+                        />
+                      </span>
+                    )}
+                  </CheckOption>
                 );
               })}
             </div>
-          ) : (
-            <div className="py-20 text-center">
-              <p className="text-sm font-semibold">
-                {items.length ? "No matching titles" : "Your library is empty"}
-              </p>
-              <p className="mt-2 text-xs text-muted-foreground">
-                {items.length
-                  ? "Try another search."
-                  : "Add titles to your library before building this tag."}
-              </p>
-            </div>
           )}
-        </>
+        </div>
+      </Page>
+      {changes > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 animate-rise-in border-t border-line bg-bg/[.92] pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:left-rail lg:left-[var(--sidebar-width)]">
+          <div className="mx-auto max-w-content px-5 sm:px-8 lg:px-12">
+            <div className="flex items-center gap-4 py-4">
+              <p className="min-w-0 flex-1 text-label text-fg-secondary">
+                {summary[0]!.toUpperCase() + summary.slice(1)}
+              </p>
+              <Button
+                size="lg"
+                disabled={saving}
+                onClick={() => void confirm()}
+              >
+                {saving ? "Saving…" : "Save changes"}
+              </Button>
+            </div>
+          </div>
+        </div>
       )}
-      <div className="sticky bottom-20 mt-8 flex items-center justify-between border-t border-border bg-background py-4 lg:bottom-0">
-        <span className="text-xs text-muted-foreground">
-          {selected.size} {selected.size === 1 ? "title" : "titles"} selected
-        </span>
-        <Button
-          disabled={!selected.size || saving}
-          onClick={() => void confirm()}
-        >
-          {saving
-            ? "Adding…"
-            : selected.size
-              ? `Add ${selected.size}`
-              : "Select titles"}
-        </Button>
-      </div>
-      {error && (
-        <p role="alert" className="mt-3 text-sm text-destructive">
-          {error}
-        </p>
-      )}
-    </Page>
+      <ConfirmDialog
+        open={blocker.status === "blocked"}
+        title="Discard changes?"
+        message={`Your changes to ${tag} haven’t been saved.`}
+        confirmLabel="Discard"
+        destructive
+        onCancel={() => blocker.reset?.()}
+        onConfirm={() => blocker.proceed?.()}
+      />
+    </>
   );
-}
-
-/** "A and B already have 20 tags." for titles the server skipped at the tag limit. */
-function fullNote(full: readonly string[]) {
-  const names =
-    full.length > 2
-      ? `${full.slice(0, 2).join(", ")} and ${full.length - 2} more`
-      : full.join(" and ");
-  return `${names} already ${full.length === 1 ? "has" : "have"} 20 tags.`;
 }

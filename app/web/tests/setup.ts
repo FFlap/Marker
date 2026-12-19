@@ -8,3 +8,10 @@ vi.mock("../src/hooks/operation-session", async (importOriginal) => {
   const session = new ClientWriteSession("test-session", () => "test-session");
   return { ...original, useWriteSession: () => session };
 });
+
+// jsdom has no layout: components that measure themselves get an observer that never fires.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+};

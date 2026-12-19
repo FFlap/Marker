@@ -19,14 +19,17 @@ const mocks = vi.hoisted(() => ({
   cast: [] as { name: string; character: string; profilePath?: string; characterImageUrl?: string }[],
   genres: [] as string[],
   loadMore: vi.fn<(count: number) => void>(),
+  settings: {} as Record<string, unknown>,
 }));
-vi.mock("@tanstack/react-router", () => ({
-  useParams: () => ({ itemId: mocks.itemId, mediaType: "tv", tmdbId: String(mocks.tmdbId) }),
-  useSearch: () => ({}),
-  Navigate: () => null,
-  useNavigate: () => mocks.navigate,
-  useRouter: () => ({ history: { canGoBack: () => false } }),
-}));
+vi.mock("@tanstack/react-router", async () => {
+  const mock = await import("./router-mock");
+  return {
+    ...mock,
+    useParams: () => ({ itemId: mocks.itemId, mediaType: "tv", tmdbId: String(mocks.tmdbId) }),
+    useNavigate: () => mocks.navigate,
+  };
+});
+vi.mock("@/components/app-shell", () => ({ AccountMenu: () => null }));
 vi.mock("convex/react", async () => {
   const { getFunctionName } = await import("convex/server");
   return {
@@ -52,6 +55,7 @@ vi.mock("convex/react", async () => {
       if (name === "resolvedMetadata/reads:getTitleView") return { title };
       if (name === "library/items:getOwnedItemByTmdb") return null;
       if (name === "library/items:listTagSuggestions") return [];
+      if (name === "settings:getSettings") return mocks.settings;
       if (name.endsWith("RequestState")) return mocks.request;
       if (name === "library/episodes:listEpisodes") return [];
       if (name === "library/episodes:listEpisodeProgress") return mocks.progress;
@@ -62,13 +66,26 @@ vi.mock("convex/react", async () => {
   };
 });
 import { ItemDetailPage } from "@/pages/item-detail";
+import { ToastProvider } from "@/components/ui/toast";
 import { TitleDetailPage } from "@/pages/title-detail";
+
+/** The first element comes before the second: the name people scan for leads. */
+const expectBefore = (first: HTMLElement, second: HTMLElement) =>
+  expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+async function pickSeason(name: string) {
+  fireEvent.keyDown(screen.getByRole("button", { name: /^Season,/ }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitemcheckbox", { name }));
+}
+
+const withToasts = (ui: React.ReactElement) => <ToastProvider>{ui}</ToastProvider>;
 
 afterEach(cleanup);
 beforeEach(() => {
   mocks.itemId = "owned-item";
   mocks.itemRemoved = false;
   mocks.itemStatus = "watching";
+  mocks.settings = {};
   mocks.navigate.mockReset().mockResolvedValue(undefined);
   mocks.tmdbId = 1;
   mocks.touch.mockReset().mockResolvedValue(undefined);
@@ -97,8 +114,7 @@ describe.each([
     expect(sources).toContain("https://artworks.thetvdb.com/character.jpg");
     expect(sources).not.toContain("https://image.tmdb.org/t/p/w500/other-actor.jpg");
     expect(sources).not.toContain("https://image.tmdb.org/t/p/w500/actor.jpg");
-    expect(screen.getByText("Animated character").tagName).toBe("STRONG");
-    expect(screen.getByText("Voice actor").tagName).toBe("SPAN");
+    expectBefore(screen.getByText("Animated character"), screen.getByText("Voice actor"));
     expect(screen.queryByText("Other character")).not.toBeInTheDocument();
     expect(screen.queryByText("Other actor")).not.toBeInTheDocument();
   });
@@ -113,8 +129,7 @@ describe.each([
     mocks.cast = [{ name: "Actor", character: "Role", profilePath: "/actor.jpg" }];
     const { container } = render(<DetailPage />);
     expect(container.querySelector('img[src="https://image.tmdb.org/t/p/w500/actor.jpg"]')).not.toBeNull();
-    expect(screen.getByText("Actor").tagName).toBe("STRONG");
-    expect(screen.getByText("Role").tagName).toBe("SPAN");
+    expectBefore(screen.getByText("Actor"), screen.getByText("Role"));
   });
   it.each(["season", "title", "leave and return"])("ignores a late retry failure after changing %s", async (change) => {
     let rejectRetry!: (error: Error) => void;
@@ -128,9 +143,8 @@ describe.each([
       mocks.tmdbId = 2;
       rerender(<DetailPage />);
     } else {
-      fireEvent.change(screen.getByRole("combobox", { name: "Season" }), { target: { value: "2" } });
-      if (change === "leave and return")
-        fireEvent.change(screen.getByRole("combobox", { name: "Season" }), { target: { value: "1" } });
+      await pickSeason("Season 2");
+      if (change === "leave and return") await pickSeason("Season 1");
     }
     await act(async () => { rejectRetry(new Error("Late failure")); });
     expect(screen.queryByText("Episodes couldn’t be loaded.")).not.toBeInTheDocument();
@@ -166,16 +180,15 @@ describe("item detail metadata lifecycle", () => {
   it("returns to the library when a reactive deletion unmounts the dialog before its mutation settles", async () => {
     let finishRemove!: () => void;
     mocks.mutation.mockReturnValueOnce(new Promise<void>((resolve) => { finishRemove = resolve; }));
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
-    const view = render(<ItemDetailPage />);
-    fireEvent.click(screen.getByRole("button", { name: "Edit library entry" }));
+    const view = render(withToasts(<ItemDetailPage />));
+    fireEvent.click(screen.getByRole("button", { name: "Edit entry" }));
     fireEvent.click(screen.getByRole("button", { name: "Remove from library" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Remove" }).at(-1)!);
     mocks.itemRemoved = true;
-    view.rerender(<ItemDetailPage />);
-    expect(screen.getByText("Title not found.")).toBeInTheDocument();
+    view.rerender(withToasts(<ItemDetailPage />));
+    expect(screen.getByText("Title not found")).toBeInTheDocument();
     await act(async () => { finishRemove(); });
     expect(mocks.navigate).toHaveBeenCalledWith({ to: "/" });
-    confirm.mockRestore();
   });
 
   it("surfaces a rejected refresh and retries it instead of showing an empty guide", async () => {
@@ -220,7 +233,7 @@ it("passes the local watch date when marking a season watched from title details
     { season: 1, episode: 1, name: "First" },
   ] }];
   render(<ItemDetailPage />);
-  fireEvent.click(screen.getByRole("button", { name: "Mark watched" }));
+  fireEvent.click(screen.getByRole("button", { name: "Mark season watched" }));
   await waitFor(() => expect(mocks.mutation).toHaveBeenCalledWith({
     itemId: "owned-item", season: 1, watched: true,
     activityDate: localDateKey(), orderEpoch: 1, metadataProvider: "tmdb",
@@ -235,7 +248,9 @@ it("offers unwatching an airing season once every aired episode is watched", asy
   mocks.progress = [{ season: 1, watchedCount: 1, total: 1, currentWatchedCount: 1, currentTotal: 2, identityStale: false }];
   mocks.upcoming = { upcoming: 1, watchedUpcoming: 0 };
   render(<ItemDetailPage />);
-  fireEvent.click(screen.getByRole("button", { name: "Mark unwatched" }));
+  fireEvent.click(screen.getByRole("button", { name: "Mark season unwatched" }));
+  expect(await screen.findByRole("heading", { name: "Mark season unwatched?" })).toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole("button", { name: "Mark unwatched" }).at(-1)!);
   await waitFor(() => expect(mocks.mutation).toHaveBeenCalledWith(expect.objectContaining({ season: 1, watched: false })));
 });
 
@@ -246,7 +261,7 @@ it("has nothing to mark before an airing season's first episode", () => {
   mocks.upcoming = { upcoming: 1, watchedUpcoming: 0 };
   render(<ItemDetailPage />);
   expect(screen.getByText("No episodes aired yet")).toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Mark watched" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Mark season watched" })).not.toBeInTheDocument();
 });
 
 it("keeps the season button disabled until its counts arrive", () => {
@@ -255,14 +270,35 @@ it("keeps the season button disabled until its counts arrive", () => {
   ] }];
   mocks.upcoming = undefined;
   render(<ItemDetailPage />);
-  expect(screen.getByRole("button", { name: "Mark watched" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Mark season watched" })).toBeDisabled();
 });
 
 it("doesn't mark newly aired episodes when an already watched show's entry is edited", async () => {
   mocks.itemStatus = "watched";
   render(<ItemDetailPage />);
-  fireEvent.click(screen.getByRole("button", { name: "Edit library entry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Edit entry" }));
   fireEvent.click(screen.getByRole("button", { name: "Save" }));
   await waitFor(() => expect(mocks.mutation).toHaveBeenCalledWith(expect.objectContaining({ status: "watched", tags: [] })));
   expect(mocks.mutation).not.toHaveBeenCalledWith(expect.objectContaining({ activityDate: expect.any(String) }));
+});
+
+it("doesn't move a show to Watched again when keeping it in Watching fails", async () => {
+  // Airing shows leave Watching by default, so the dialog offers keeping it there.
+  mocks.settings = { airingInWatching: false };
+  render(withToasts(<ItemDetailPage />));
+  fireEvent.click(screen.getByRole("button", { name: "Edit entry" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Watched" }));
+  fireEvent.click(screen.getByRole("switch", { name: "Also in Watching" }));
+  mocks.mutation
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new Error("Unavailable"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  expect(await screen.findByText("Marked watched, but keeping it in Watching didn’t save. Try again.")).toBeInTheDocument();
+  // The page's item still says Watching, as if its query hasn't caught up: the retry saves
+  // the fields as a Watched show's and doesn't move it again.
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() => expect(mocks.mutation).toHaveBeenLastCalledWith(expect.objectContaining({ status: "watched", alsoWatching: true })));
+  const moves = mocks.mutation.mock.calls.filter((call) => JSON.stringify(call).includes("activityDate"));
+  expect(moves).toHaveLength(1);
 });
