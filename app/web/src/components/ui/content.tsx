@@ -136,6 +136,25 @@ export const Chip = React.forwardRef<
 );
 Chip.displayName = "Chip";
 
+/**
+ * Rows with artwork (episodes, search results): one to a line on phones and tablets, two once
+ * the page has room for both, so the list fills the page instead of leaving half of it empty.
+ */
+export function RowGrid({
+  className,
+  ...props
+}: React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      className={cn(
+        "grid grid-cols-[repeat(auto-fill,minmax(min(100%,theme(spacing.row-tile)),1fr))] gap-x-12",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 export function EmptyState({
   title,
   detail,

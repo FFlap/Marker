@@ -87,6 +87,8 @@ export const sizes = {
   "detail-aside-wide": "360px",
   /** The narrowest tag tile on wider screens; the gallery fits as many as this allows. */
   "tag-tile": "200px",
+  /** The narrowest list row worth putting beside another; wider pages fit two to a line. */
+  "row-tile": "420px",
   rail: "76px",
   "bottom-nav": "64px",
   /** The wordmark's width at its 28px height; `size-7` clips it to the square mark. */

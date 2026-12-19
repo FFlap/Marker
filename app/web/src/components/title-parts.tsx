@@ -10,7 +10,12 @@ import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { IconButton } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { scrollFade, useScrollEdges } from "@/hooks/use-scroll-edges";
-import { SectionHeading, Skeleton, TagList } from "@/components/ui/content";
+import {
+  RowGrid,
+  SectionHeading,
+  Skeleton,
+  TagList,
+} from "@/components/ui/content";
 import { cn, posterUrl } from "@/lib/utils";
 
 /** A section of a detail page: heading, then its content. */
@@ -515,7 +520,7 @@ export function EpisodeRow({
 /** Rows shaped like episodes while a season loads. */
 export function EpisodeSkeletonRows({ count = 4 }: { count?: number }) {
   return (
-    <div aria-hidden="true" className="grid">
+    <RowGrid aria-hidden="true">
       {Array.from({ length: count }, (_, index) => (
         <div key={index} className="flex items-center gap-4 py-3">
           <Skeleton className="aspect-video w-[112px] rounded-sm sm:w-[148px]" />
@@ -526,7 +531,7 @@ export function EpisodeSkeletonRows({ count = 4 }: { count?: number }) {
           <Skeleton className="size-[26px] rounded-full sm:size-8" />
         </div>
       ))}
-    </div>
+    </RowGrid>
   );
 }
 

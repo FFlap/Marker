@@ -12,7 +12,7 @@ import {
   EpisodeRow,
   EpisodeSkeletonRows,
 } from "@/components/title-parts";
-import { EmptyState } from "@/components/ui/content";
+import { EmptyState, RowGrid } from "@/components/ui/content";
 import { SearchField } from "@/components/ui/input";
 import { TabPanel, UnderlineTabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
@@ -276,8 +276,7 @@ export function EpisodesPage() {
           />
         }
       />
-      {/* Rows of episodes: reading width, so the tick sits near its episode and the tabs end with them. */}
-      <Page width="reading">
+      <Page>
         <UnderlineTabs
           tabs={TABS}
           value={tab}
@@ -294,9 +293,9 @@ export function EpisodesPage() {
           className="pt-4"
         >
           {overview === undefined ? (
-            <EpisodeSkeletonRows count={6} />
+            <EpisodeSkeletonRows count={10} />
           ) : list.length ? (
-            <div className="grid">
+            <RowGrid>
               {list.map((episode) => {
                 const key = keyOf(episode);
                 return (
@@ -343,7 +342,7 @@ export function EpisodesPage() {
                   />
                 );
               })}
-            </div>
+            </RowGrid>
           ) : narrowed ? (
             <EmptyState
               fill
