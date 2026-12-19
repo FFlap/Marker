@@ -4,8 +4,15 @@ import type { FunctionReturnType } from "convex/server";
 import { Tags } from "lucide-react";
 import type { api } from "@marker/shared/api";
 import { Button } from "@/components/ui/button";
-import { Avatar, PosterImage, Skeleton } from "@/components/ui/content";
+import {
+  Avatar,
+  PosterImage,
+  RowGrid,
+  Skeleton,
+} from "@/components/ui/content";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import type { SearchResult } from "@/lib/catalog";
+import { cn } from "@/lib/utils";
 
 type Person = FunctionReturnType<typeof api.profiles.search>[number];
 type PublicTag = FunctionReturnType<typeof api.tags.searchPublic>[number];
@@ -13,18 +20,57 @@ type PublicTag = FunctionReturnType<typeof api.tags.searchPublic>[number];
 const rowClass =
   "-mx-3 flex min-h-[76px] items-center gap-4 rounded-md px-3 py-2.5 transition-colors duration-fast hover:bg-surface";
 
-/** A movie or show from search: opens your entry when it's in your library. */
-export function MediaResultRow({
+type MediaResult = {
+  item: SearchResult;
+  /** Your entry, when it's in your library. */
+  itemId?: string;
+  onOpen?: () => void;
+};
+
+/** Opens a movie or show from search: your entry when it's in your library, or its page. */
+function MediaResultLink({
   item,
   itemId,
   onOpen,
-}: {
-  item: SearchResult;
-  itemId?: string;
-  onOpen?: () => void;
-}) {
-  const content = (
-    <>
+  className,
+  children,
+}: MediaResult & { className: string; children: ReactNode }) {
+  return itemId ? (
+    <Link
+      to="/item/$itemId"
+      params={{ itemId }}
+      onClick={onOpen}
+      className={className}
+    >
+      {children}
+    </Link>
+  ) : (
+    <Link
+      to="/title/$mediaType/$tmdbId"
+      params={{ mediaType: item.mediaType, tmdbId: String(item.id) }}
+      search={{
+        preview: JSON.stringify({
+          id: item.id,
+          mediaType: item.mediaType,
+          title: item.title,
+          posterPath: item.posterPath,
+          overview: item.overview,
+          releaseDate: item.releaseDate,
+        }),
+      }}
+      onClick={onOpen}
+      className={className}
+    >
+      {children}
+    </Link>
+  );
+}
+
+/** A movie or show from search as a row, as in the app. */
+export function MediaResultRow(props: MediaResult) {
+  const { item, itemId } = props;
+  return (
+    <MediaResultLink {...props} className={rowClass}>
       <PosterImage
         path={item.posterPath}
         title={item.title}
@@ -45,36 +91,71 @@ export function MediaResultRow({
           {itemId && <span className="text-fg-secondary"> · In library</span>}
         </span>
       </span>
-    </>
+    </MediaResultLink>
   );
-  return itemId ? (
-    <Link
-      to="/item/$itemId"
-      params={{ itemId }}
-      onClick={onOpen}
-      className={rowClass}
+}
+
+/**
+ * Posters from tablet widths up: a fixed number to a line, so a section can show whole lines.
+ * `useResultColumns` gives the same number.
+ */
+const resultGrid = "grid grid-cols-5 gap-x-4 gap-y-7 xl:grid-cols-6 xl:gap-x-5";
+
+export function useResultColumns() {
+  return useMediaQuery("(min-width: 1280px)") ? 6 : 5;
+}
+
+export function MediaResultGrid({ children }: { children: ReactNode }) {
+  return <div className={resultGrid}>{children}</div>;
+}
+
+/** A movie or show from search as a poster, on screens with room for its artwork. */
+export function MediaResultCard({
+  markSaved = true,
+  ...props
+}: MediaResult & {
+  /** Off where every title shown is already in your library. */
+  markSaved?: boolean;
+}) {
+  const { item } = props;
+  const year = item.releaseDate?.slice(0, 4);
+  const saved = markSaved && props.itemId !== undefined;
+  return (
+    <MediaResultLink
+      {...props}
+      className="group/result grid min-w-0 content-start rounded-sm"
     >
-      {content}
-    </Link>
-  ) : (
-    <Link
-      to="/title/$mediaType/$tmdbId"
-      params={{ mediaType: item.mediaType, tmdbId: String(item.id) }}
-      search={{
-        preview: JSON.stringify({
-          id: item.id,
-          mediaType: item.mediaType,
-          title: item.title,
-          posterPath: item.posterPath,
-          overview: item.overview,
-          releaseDate: item.releaseDate,
-        }),
-      }}
-      onClick={onOpen}
-      className={rowClass}
-    >
-      {content}
-    </Link>
+      <PosterImage
+        path={item.posterPath}
+        title={item.title}
+        className="transition-[filter] duration-base ease-out group-hover/result:brightness-110"
+      />
+      <span className="mt-2.5 line-clamp-2 text-label text-fg">
+        {item.title}
+      </span>
+      {(year || saved) && (
+        <span className="truncate text-meta text-fg-muted">
+          {year}
+          {year && saved && " · "}
+          {saved && <span className="text-fg-secondary">In library</span>}
+        </span>
+      )}
+    </MediaResultLink>
+  );
+}
+
+/** Posters shaped like results while a search runs. */
+export function MediaResultGridSkeleton({ count }: { count: number }) {
+  return (
+    <div aria-hidden="true" className={resultGrid}>
+      {Array.from({ length: count }, (_, index) => (
+        <div key={index} className="grid content-start">
+          <Skeleton className="aspect-[2/3] rounded-sm" />
+          <Skeleton className="mt-3 h-3.5 w-4/5 rounded-full" />
+          <Skeleton className="mt-2 h-3 w-10 rounded-full" />
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -205,7 +286,7 @@ export function TagResultRow({
 /** Rows shaped like results while a search runs. */
 export function ResultSkeletonRows({ count = 4 }: { count?: number }) {
   return (
-    <div aria-hidden="true" className="grid">
+    <RowGrid aria-hidden="true">
       {Array.from({ length: count }, (_, index) => (
         <div
           key={index}
@@ -221,6 +302,22 @@ export function ResultSkeletonRows({ count = 4 }: { count?: number }) {
           </span>
         </div>
       ))}
+    </RowGrid>
+  );
+}
+
+/** The Movies and TV shows sections while a search of everything runs. */
+export function MediaSectionsSkeleton({ columns }: { columns: number }) {
+  return (
+    <div aria-hidden="true" className="grid gap-9">
+      {[0, 1].map((section) => (
+        <div key={section} className="grid gap-2.5">
+          <span className="flex min-h-8 items-center">
+            <Skeleton className="h-4 w-20 rounded-full" />
+          </span>
+          <MediaResultGridSkeleton count={columns} />
+        </div>
+      ))}
     </div>
   );
 }
@@ -228,19 +325,26 @@ export function ResultSkeletonRows({ count = 4 }: { count?: number }) {
 export function ResultSection({
   title,
   action,
+  posters = false,
   children,
 }: {
   title: string;
   action?: ReactNode;
+  /** Its results are posters rather than rows. */
+  posters?: boolean;
   children: ReactNode;
 }) {
   return (
-    <section className="grid gap-1">
+    <section className={cn("grid", posters ? "gap-2.5" : "gap-1")}>
       <div className="flex min-h-8 items-center justify-between gap-3">
         <h2 className="text-section-title text-fg">{title}</h2>
         {action}
       </div>
-      <div className="grid">{children}</div>
+      {posters ? (
+        <MediaResultGrid>{children}</MediaResultGrid>
+      ) : (
+        <RowGrid>{children}</RowGrid>
+      )}
     </section>
   );
 }

@@ -4,9 +4,9 @@ import { cn } from "@/lib/utils";
 
 /**
  * Tabs over a hairline, with a white bar that slides to the selection. Phones split the width
- * equally, like the app; wider screens keep each tab to its label so two tabs don't stretch
- * across the page. Labels keep their size and weight; only their color changes. Arrow keys
- * move between tabs.
+ * equally, like the app, or spread more than three tabs across it by their labels; wider
+ * screens keep each tab to its label so two tabs don't stretch across the page. Labels keep
+ * their size and weight; only their color changes. Arrow keys move between tabs.
  */
 export function UnderlineTabs<T extends string>({
   tabs,
@@ -31,12 +31,13 @@ export function UnderlineTabs<T extends string>({
   const refs = React.useRef<(HTMLButtonElement | null)[]>([]);
   const list = React.useRef<HTMLDivElement>(null);
   const roomy = useMediaQuery("(min-width: 768px)");
+  const many = tabs.length > 3;
   const [bar, setBar] = React.useState<{ left: number; width: number }>();
   React.useLayoutEffect(() => {
     const tab = refs.current[index];
     if (!list.current || !tab) return undefined;
     const measure = () => {
-      const width = roomy ? tab.offsetWidth : tab.offsetWidth * 0.6;
+      const width = roomy || many ? tab.offsetWidth : tab.offsetWidth * 0.6;
       setBar({ left: tab.offsetLeft + (tab.offsetWidth - width) / 2, width });
     };
     measure();
@@ -46,7 +47,7 @@ export function UnderlineTabs<T extends string>({
         : new ResizeObserver(measure);
     observer?.observe(list.current);
     return () => observer?.disconnect();
-  }, [index, roomy, tabs.length]);
+  }, [index, roomy, many]);
   return (
     <div
       ref={list}
@@ -54,7 +55,8 @@ export function UnderlineTabs<T extends string>({
       aria-label={label}
       tabIndex={-1}
       className={cn(
-        "relative grid border-b border-line md:flex md:gap-8",
+        "relative border-b border-line md:flex md:justify-start md:gap-8",
+        many ? "flex justify-between" : "grid",
         className,
       )}
       style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}

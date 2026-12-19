@@ -8,16 +8,23 @@ import { api } from "@marker/shared/api";
 import { saveProfile } from "@marker/shared/clientEffects";
 import { Page, PageHeader } from "@/components/page";
 import {
+  MediaResultCard,
+  MediaResultGrid,
+  MediaResultGridSkeleton,
   MediaResultRow,
+  MediaSectionsSkeleton,
   PersonResultRow,
   ResultSection,
   ResultSkeletonRows,
   TagResultRow,
+  useResultColumns,
 } from "@/components/result-rows";
 import { Button, IconButton, TextAction } from "@/components/ui/button";
-import { Chip, EmptyState } from "@/components/ui/content";
+import { EmptyState, RowGrid } from "@/components/ui/content";
 import { SearchField } from "@/components/ui/input";
+import { TabPanel, UnderlineTabs } from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/toast";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { useOperation } from "@/hooks/use-operation";
 import { usePendingTasks } from "@/hooks/use-pending-tasks";
 import { useTitleSearch } from "@/hooks/use-title-search";
@@ -60,6 +67,9 @@ export function ExplorePage() {
   const unfollow = useMutation(api.profiles.unfollow);
   const library = useQuery(api.library.items.listItems, {});
   const searchRef = useRef<HTMLInputElement>(null);
+  // Phones list titles in rows, as in the app; wider screens have the room to show posters.
+  const posters = useMediaQuery("(min-width: 768px)");
+  const columns = useResultColumns();
   // Explore opens to type into: focus the search once, like a search page.
   useEffect(() => searchRef.current?.focus(), []);
   useEffect(() => setRecent(readRecentSearches(userId)), [userId]);
@@ -80,7 +90,8 @@ export function ExplorePage() {
       ? { query: debounced }
       : "skip",
   );
-  const needsMedia = ready && filter !== "people" && filter !== "tags";
+  const searchesTitles = filter !== "people" && filter !== "tags";
+  const needsMedia = ready && searchesTitles;
   const {
     results: media,
     loading: mediaLoading,
@@ -168,15 +179,32 @@ export function ExplorePage() {
     );
   };
 
-  const mediaRows = (list: typeof media) =>
+  const MediaResult = posters ? MediaResultCard : MediaResultRow;
+  const mediaResults = (list: typeof media) =>
     list.map((item) => (
-      <MediaResultRow
+      <MediaResult
         key={`${item.mediaType}:${item.id}`}
         item={item}
         itemId={inLibrary.get(`${item.mediaType}:${item.id}`)}
         onOpen={remember}
       />
     ));
+  // A kind of title on its own fills two lines of posters; beside another, one each.
+  const posterLines = movies.length && shows.length ? 1 : 2;
+  const mediaPreview = posters ? columns * posterLines : PREVIEW;
+  // Before a search, wider screens show what you meant to watch next, in whole lines.
+  const saved = (library ?? [])
+    .filter(
+      (item) =>
+        item.status === "watchlist" &&
+        (filter === "all" || item.mediaType === filter),
+    )
+    .toSorted((left, right) => left.rank - right.rank);
+  const watchlist = saved.slice(
+    0,
+    columns * Math.min(2, Math.max(1, Math.floor(saved.length / columns))),
+  );
+  const showWatchlist = posters && watchlist.length > 0;
   const personRows = (list: Person[]) =>
     list.map((person) => (
       <PersonResultRow
@@ -203,195 +231,246 @@ export function ExplorePage() {
     </div>
   );
 
+  const searchField = (
+    <SearchField
+      aria-label="Search movies, TV shows, people, and tags"
+      placeholder="Search Marker"
+      value={query}
+      onValueChange={setQuery}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") saveRecent(withRecentSearch(recent, query));
+      }}
+      maxLength={TITLE_SEARCH_MAX_LENGTH}
+      ref={searchRef}
+      containerClassName="w-full md:max-w-search"
+    />
+  );
+
   return (
     <>
-      <PageHeader title="Explore" back="phone" />
-      {/* Results are rows, so they keep to reading width like the library list. */}
-      <Page className="pt-1" width="reading">
-        <div className="sticky top-header z-10 md:top-header-md -mx-5 grid gap-3 bg-bg/90 px-5 pb-3 pt-1 backdrop-blur-xl sm:-mx-8 sm:px-8 lg:-mx-12 lg:px-12">
-          <SearchField
-            aria-label="Search movies, TV shows, people, and tags"
-            placeholder="Search Marker"
-            value={query}
-            onValueChange={setQuery}
-            onKeyDown={(event) => {
-              if (event.key === "Enter")
-                saveRecent(withRecentSearch(recent, query));
-            }}
-            maxLength={TITLE_SEARCH_MAX_LENGTH}
-            ref={searchRef}
-          />
-          <fieldset className="no-scrollbar -mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 sm:gap-2">
-            <legend className="sr-only">Show</legend>
-            {FILTERS.map((option) => (
-              <Chip
-                key={option.value}
-                selected={filter === option.value}
-                onClick={() => setFilter(option.value)}
-              >
-                {option.label}
-              </Chip>
-            ))}
-          </fieldset>
-        </div>
-        <div
+      <PageHeader
+        title="Explore"
+        back="phone"
+        // Beside the title, as on every other page; phones keep it on its own line, as in the app.
+        center={posters ? searchField : undefined}
+      />
+      <Page>
+        {!posters && (
+          <div className="sticky top-header z-10 -mx-5 bg-bg/90 px-5 pb-2 pt-1 backdrop-blur-xl sm:-mx-8 sm:px-8">
+            {searchField}
+          </div>
+        )}
+        <UnderlineTabs
+          tabs={FILTERS}
+          value={filter}
+          onChange={setFilter}
+          label="Show"
+          idPrefix="explore"
+        />
+        <TabPanel
           key={`${filter}:${ready}`}
-          className="mt-4 animate-rise-in"
-          aria-live="polite"
+          idPrefix="explore"
+          value={filter}
+          tabs={FILTERS}
+          onChange={setFilter}
+          className="pt-5"
         >
-          {!ready ? (
-            recent.length ? (
-              <ResultSection
-                title="Recent searches"
-                action={
-                  <TextAction
-                    className="text-fg-secondary"
-                    onClick={() => {
-                      const cleared = recent;
-                      saveRecent([]);
-                      toast.show("Recent searches cleared", {
-                        action: {
-                          label: "Undo",
-                          onPress: () =>
-                            saveRecent(
-                              restoredRecentSearches(
-                                readRecentSearches(userId),
-                                cleared,
-                              ),
-                            ),
-                        },
-                      });
-                    }}
-                  >
-                    Clear
-                  </TextAction>
-                }
-              >
-                {recent.map((entry) => (
-                  <div
-                    key={entry}
-                    className="group -mx-3 flex items-center rounded-md transition-colors duration-fast hover:bg-surface"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setQuery(entry)}
-                      aria-label={`Search for ${entry}`}
-                      className="flex min-h-12 min-w-0 flex-1 items-center gap-3.5 px-3 text-left"
-                    >
-                      <Clock
-                        className="size-[17px] shrink-0 text-fg-muted"
-                        strokeWidth={1.8}
-                      />
-                      <span className="truncate text-body text-fg">
-                        {entry}
-                      </span>
-                    </button>
-                    <IconButton
-                      size="sm"
-                      tone="muted"
-                      aria-label={`Remove ${entry} from recent searches`}
-                      className="mr-1"
-                      onClick={() =>
-                        saveRecent(recent.filter((value) => value !== entry))
+          <div aria-live="polite">
+            {!ready ? (
+              recent.length || showWatchlist ? (
+                <div className="grid gap-9">
+                  {recent.length > 0 && (
+                    <ResultSection
+                      title="Recent searches"
+                      action={
+                        <TextAction
+                          className="text-fg-secondary"
+                          onClick={() => {
+                            const cleared = recent;
+                            saveRecent([]);
+                            toast.show("Recent searches cleared", {
+                              action: {
+                                label: "Undo",
+                                onPress: () =>
+                                  saveRecent(
+                                    restoredRecentSearches(
+                                      readRecentSearches(userId),
+                                      cleared,
+                                    ),
+                                  ),
+                              },
+                            });
+                          }}
+                        >
+                          Clear
+                        </TextAction>
                       }
                     >
-                      <X strokeWidth={2} />
-                    </IconButton>
-                  </div>
-                ))}
-              </ResultSection>
-            ) : (
-              <EmptyState
-                title="Search Marker"
-                detail="Find movies, TV shows, people and public tags."
-              />
-            )
-          ) : loading ? (
-            <ResultSkeletonRows count={6} />
-          ) : !hasResults ? (
-            mediaError && needsMedia ? (
-              searchFailed
-            ) : (
-              <EmptyState title="No results" detail="Try a different search." />
-            )
-          ) : filter === "all" ? (
-            <div className="grid gap-9">
-              {mediaError && searchFailed}
-              {mediaLoading && <ResultSkeletonRows count={2} />}
-              {mediaSections.map(
-                (section) =>
-                  section.items.length > 0 && (
-                    <ResultSection
-                      key={section.type}
-                      title={section.title}
-                      action={seeAll(section.type)}
-                    >
-                      {mediaRows(section.items.slice(0, PREVIEW))}
+                      {recent.map((entry) => (
+                        <div
+                          key={entry}
+                          className="group -mx-3 flex items-center rounded-md transition-colors duration-fast hover:bg-surface"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setQuery(entry)}
+                            aria-label={`Search for ${entry}`}
+                            className="flex min-h-12 min-w-0 flex-1 items-center gap-3.5 px-3 text-left"
+                          >
+                            <Clock
+                              className="size-[17px] shrink-0 text-fg-muted"
+                              strokeWidth={1.8}
+                            />
+                            <span className="truncate text-body text-fg">
+                              {entry}
+                            </span>
+                          </button>
+                          <IconButton
+                            size="sm"
+                            tone="muted"
+                            aria-label={`Remove ${entry} from recent searches`}
+                            className="mr-1"
+                            onClick={() =>
+                              saveRecent(
+                                recent.filter((value) => value !== entry),
+                              )
+                            }
+                          >
+                            <X strokeWidth={2} />
+                          </IconButton>
+                        </div>
+                      ))}
                     </ResultSection>
-                  ),
-              )}
-              {visiblePeople.length > 0 && (
-                <ResultSection
-                  title="People"
-                  action={
-                    visiblePeople.length > PREVIEW
-                      ? seeAll("people")
-                      : undefined
-                  }
-                >
-                  {personRows(visiblePeople.slice(0, PREVIEW))}
-                </ResultSection>
-              )}
-              {visibleTags.length > 0 && (
-                <ResultSection
-                  title="Tags"
-                  action={
-                    visibleTags.length > PREVIEW ? seeAll("tags") : undefined
-                  }
-                >
-                  {visibleTags.slice(0, PREVIEW).map((tag) => (
-                    <TagResultRow
-                      key={tag.tag.toLocaleLowerCase()}
-                      tag={tag}
-                      onOpen={remember}
-                    />
-                  ))}
-                </ResultSection>
-              )}
-            </div>
-          ) : filter === "people" ? (
-            <div className="grid">{personRows(visiblePeople)}</div>
-          ) : filter === "tags" ? (
-            <div className="grid">
-              {visibleTags.map((tag) => (
-                <TagResultRow
-                  key={tag.tag.toLocaleLowerCase()}
-                  tag={tag}
-                  onOpen={remember}
+                  )}
+                  {showWatchlist && (
+                    <ResultSection title="On your watchlist" posters>
+                      {watchlist.map((item) => (
+                        <MediaResultCard
+                          key={item._id}
+                          item={{ ...item, id: item.tmdbId }}
+                          itemId={String(item._id)}
+                          markSaved={false}
+                        />
+                      ))}
+                    </ResultSection>
+                  )}
+                </div>
+              ) : posters && searchesTitles && library === undefined ? (
+                <MediaResultGridSkeleton count={columns * 2} />
+              ) : (
+                <EmptyState
+                  title="Search Marker"
+                  detail="Find movies, TV shows, people and public tags."
                 />
-              ))}
-            </div>
-          ) : (
-            <div className="grid">
-              {mediaRows(visibleMedia)}
-              {mediaHasMore && (
-                <Button
-                  variant="outline"
-                  size="md"
-                  className="mt-4 justify-self-center"
-                  disabled={mediaLoadingMore}
-                  onClick={loadMoreMedia}
-                >
-                  {mediaLoadingMore
-                    ? "Loading…"
-                    : mediaLoadMoreFailed
-                      ? "Couldn’t load more · Try again"
-                      : "Load more"}
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
+              )
+            ) : loading ? (
+              posters && filter === "all" ? (
+                <MediaSectionsSkeleton columns={columns} />
+              ) : posters && needsMedia ? (
+                <MediaResultGridSkeleton count={columns * 2} />
+              ) : (
+                <ResultSkeletonRows count={6} />
+              )
+            ) : !hasResults ? (
+              mediaError && needsMedia ? (
+                searchFailed
+              ) : (
+                <EmptyState
+                  title="No results"
+                  detail="Try a different search."
+                />
+              )
+            ) : filter === "all" ? (
+              <div className="grid gap-9">
+                {mediaError && searchFailed}
+                {mediaLoading &&
+                  (posters ? (
+                    <MediaResultGridSkeleton count={columns} />
+                  ) : (
+                    <ResultSkeletonRows count={2} />
+                  ))}
+                {mediaSections.map(
+                  (section) =>
+                    section.items.length > 0 && (
+                      <ResultSection
+                        key={section.type}
+                        title={section.title}
+                        action={seeAll(section.type)}
+                        posters={posters}
+                      >
+                        {mediaResults(section.items.slice(0, mediaPreview))}
+                      </ResultSection>
+                    ),
+                )}
+                {visiblePeople.length > 0 && (
+                  <ResultSection
+                    title="People"
+                    action={
+                      visiblePeople.length > PREVIEW
+                        ? seeAll("people")
+                        : undefined
+                    }
+                  >
+                    {personRows(visiblePeople.slice(0, PREVIEW))}
+                  </ResultSection>
+                )}
+                {visibleTags.length > 0 && (
+                  <ResultSection
+                    title="Tags"
+                    action={
+                      visibleTags.length > PREVIEW ? seeAll("tags") : undefined
+                    }
+                  >
+                    {visibleTags.slice(0, PREVIEW).map((tag) => (
+                      <TagResultRow
+                        key={tag.tag.toLocaleLowerCase()}
+                        tag={tag}
+                        onOpen={remember}
+                      />
+                    ))}
+                  </ResultSection>
+                )}
+              </div>
+            ) : filter === "people" ? (
+              <RowGrid>{personRows(visiblePeople)}</RowGrid>
+            ) : filter === "tags" ? (
+              <RowGrid>
+                {visibleTags.map((tag) => (
+                  <TagResultRow
+                    key={tag.tag.toLocaleLowerCase()}
+                    tag={tag}
+                    onOpen={remember}
+                  />
+                ))}
+              </RowGrid>
+            ) : (
+              <div className="grid">
+                {posters ? (
+                  <MediaResultGrid>
+                    {mediaResults(visibleMedia)}
+                  </MediaResultGrid>
+                ) : (
+                  mediaResults(visibleMedia)
+                )}
+                {mediaHasMore && (
+                  <Button
+                    variant="outline"
+                    size="md"
+                    className="mt-4 justify-self-center"
+                    disabled={mediaLoadingMore}
+                    onClick={loadMoreMedia}
+                  >
+                    {mediaLoadingMore
+                      ? "Loading…"
+                      : mediaLoadMoreFailed
+                        ? "Couldn’t load more · Try again"
+                        : "Load more"}
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+        </TabPanel>
       </Page>
     </>
   );
