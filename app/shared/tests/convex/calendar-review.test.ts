@@ -1290,4 +1290,204 @@ describe('calendar review regressions', () => {
     expect(result.events).toMatchObject([{ tmdbId: 1, date: '2026-10-20' }]);
     expect(result.failedTitles.count).toBe(60);
   });
+
+  it('does not commit stale pending-catalog TV events as resolved progress before TV discovery replaces them', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    const t = convexTest({ schema, modules, transactionLimits: true });
+    await t.run(async (ctx) => {
+      const userId = await ctx.db.insert('users', { clerkId: 'stale-pending-tv' });
+      for (let id = 1; id <= 61; id++) {
+        await ctx.db.insert('items', {
+          userId,
+          mediaType: 'tv',
+          tmdbId: id,
+          title: `Show ${id}`,
+          normalizedTitle: `show ${id}`,
+          status: 'watching',
+          isAnime: false,
+          timesWatched: 0,
+          tags: [],
+          rank: id,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      await ctx.db.insert('items', {
+        userId,
+        mediaType: 'movie',
+        tmdbId: 8001,
+        title: 'Fresh Movie',
+        normalizedTitle: 'fresh movie',
+        status: 'watchlist',
+        isAnime: false,
+        timesWatched: 0,
+        tags: [],
+        rank: 99,
+        createdAt: now,
+        updatedAt: now,
+      });
+      // Seed a STALE TV catalog containing Show 1 with a fresh saved schedule, plus a fresh movie schedule.
+      await seedCalendarCatalog(ctx, {
+        month: '2026-10',
+        region: 'tv',
+        version: 'stale-tv-v1',
+        refreshedAt: now - 7 * 60 * 60_000,
+        candidates: [{ mediaType: 'tv', tmdbId: 1 }],
+      });
+      await seedCalendarSchedule(ctx, {
+        key: 'CA:2026-10:tv:1:',
+        month: '2026-10',
+        refreshedAt: now,
+        events: [{ id: 'episode:1:1:1:2026-10-05', date: '2026-10-05', kind: 'episode' }],
+      });
+      await seedCalendarSchedule(ctx, {
+        key: 'CA:2026-10:movie:8001:',
+        month: '2026-10',
+        refreshedAt: now,
+        events: [{ id: 'movie:8001:2026-10-19', date: '2026-10-19', kind: 'movie' }],
+      });
+    });
+    // Hold an active TV discovery lease so poll 1 sees TV pending.
+    await t.mutation(internal.calendarCatalog.claim, {
+      month: '2026-10',
+      region: 'tv',
+      token: 'tv-refresh-lease',
+      schedule: false,
+    });
+    let polls = 0;
+    const asUser = t.withIdentity({ subject: 'stale-pending-tv' });
+    const loadPromise = loadCalendarPages(
+      async (args) => {
+        polls += 1;
+        if (polls === 2) {
+          // New TV catalog drops Show 1 completely.
+          await t.mutation(internal.calendarRefresh.checkpoint, {
+            month: '2026-10',
+            region: 'tv',
+            token: 'tv-refresh-lease',
+            feed: 0,
+            page: 1,
+            totalPages: 1,
+            candidates: [],
+            scheduleNext: false,
+          });
+        }
+        return asUser.action(api.calendar.upcoming, args);
+      },
+      range,
+      () => {},
+    );
+    await vi.advanceTimersByTimeAsync(1_000);
+    const completed = await loadPromise;
+    expect(polls).toBe(2);
+    expect(completed.events).toMatchObject([{ tmdbId: 8001, date: '2026-10-19' }]);
+    expect(completed.events.some((e) => e.tmdbId === 1)).toBe(false);
+  });
+
+  it('scopes skipRefresh to loaded media types when TV overflows 500 events while movie discovery is pending', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    const t = convexTest({ schema, modules, transactionLimits: true });
+    await t.run(async (ctx) => {
+      const userId = await ctx.db.insert('users', { clerkId: 'overflow-pending-movie' });
+      for (let id = 1; id <= 21; id++) {
+        await ctx.db.insert('items', {
+          userId,
+          mediaType: 'tv',
+          tmdbId: id,
+          title: `Show ${id}`,
+          normalizedTitle: `show ${id}`,
+          status: 'watching',
+          isAnime: false,
+          timesWatched: 0,
+          tags: [],
+          rank: id,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+      for (let id = 5001; id <= 5061; id++) {
+        await ctx.db.insert('items', {
+          userId,
+          mediaType: 'movie',
+          tmdbId: id,
+          title: `Movie ${id}`,
+          normalizedTitle: `movie ${id}`,
+          status: 'watchlist',
+          isAnime: false,
+          timesWatched: 0,
+          tags: [],
+          rank: 100 + id,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    });
+    // Hold movie discovery lease during the initial TV overflow call.
+    await t.mutation(internal.calendarCatalog.claim, {
+      month: '2026-10',
+      region: 'movie:CA',
+      token: 'movie-overflow-lease',
+      schedule: false,
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) => {
+        if (input.includes('/movie/5001')) {
+          return new Response(
+            JSON.stringify({
+              results: [
+                {
+                  iso_3166_1: 'CA',
+                  release_dates: [{ type: 3, release_date: '2026-10-21T00:00:00Z' }],
+                },
+              ],
+            }),
+          );
+        }
+        if (input.includes('/season/1')) {
+          return new Response(
+            JSON.stringify({
+              episodes: Array.from({ length: 24 }, (_, i) => ({
+                air_date: '2026-10-12',
+                season_number: 1,
+                episode_number: i + 1,
+              })),
+            }),
+          );
+        }
+        return new Response(
+          JSON.stringify({ seasons: [{ season_number: 1, air_date: '2026-10-01' }] }),
+        );
+      }),
+    );
+    const asUser = t.withIdentity({ subject: 'overflow-pending-movie' });
+    let callCount = 0;
+    const completed = await loadCalendarPages(
+      async (args) => {
+        callCount += 1;
+        if (callCount === 2) {
+          // Movie discovery completes before the movie continuation page runs.
+          await t.mutation(internal.calendarRefresh.checkpoint, {
+            month: '2026-10',
+            region: 'movie:CA',
+            token: 'movie-overflow-lease',
+            feed: 0,
+            endFeed: 1,
+            page: 1,
+            endPage: 1,
+            totalPages: 1,
+            candidates: [{ mediaType: 'movie', tmdbId: 5001 }],
+            scheduleNext: false,
+          });
+        }
+        return asUser.action(api.calendar.upcoming, args);
+      },
+      range,
+      () => {},
+    );
+    expect(completed.events).toHaveLength(21 * 24 + 1);
+    expect(completed.events.some((e) => e.tmdbId === 5001 && e.date === '2026-10-21')).toBe(true);
+  });
 });

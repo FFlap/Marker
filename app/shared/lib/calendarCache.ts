@@ -151,8 +151,8 @@ export class CalendarCache {
         const cached = yield* Effect.tryPromise({
           try: (signal) => fetchCached(args, { signal }),
           catch: (cause) => new CalendarRequestError({ cause }),
-        });
-        if (cached.complete) {
+        }).pipe(Effect.catchTag('CalendarRequestError', () => Effect.succeed(undefined)));
+        if (cached?.complete) {
           const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
           const needsRefresh =
             cached.oldestRefreshedAt !== null &&

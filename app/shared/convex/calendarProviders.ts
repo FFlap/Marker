@@ -426,7 +426,6 @@ export const loadTitleSchedulesEffect = Effect.fnUntraced(function* (
   cachedOnly: boolean,
 ) {
   if (!items.length) return { results: [], retryAfterMs: undefined };
-  const request = createRequestEffect(ctx, Math.min(25, items.length) || 1);
   const snapshots: SnapshotMap = new Map();
   const pendingWrites: PendingSnapshotWrite[] = [];
   const keys = items.map(({ item }) =>
@@ -454,6 +453,19 @@ export const loadTitleSchedulesEffect = Effect.fnUntraced(function* (
 
   let retryAfterMs: number | undefined;
   const now = yield* Clock.currentTimeMillis;
+  // Size the shared budget reservation from actual cache-missing snapshots so cached
+  // titles do not pre-allocate deployment-wide TMDB capacity unnecessarily.
+  let uncachedCount = 0;
+  for (const snapshot of snapshots.values()) {
+    if (
+      !snapshot ||
+      isTruncatedSnapshot(snapshot.value) ||
+      snapshot.refreshedAt <= now - CALENDAR_TTL_MS
+    ) {
+      uncachedCount += 1;
+    }
+  }
+  const request = createRequestEffect(ctx, Math.min(25, Math.max(1, uncachedCount)));
   const working: WorkingTitle[] = items.map(({ item, hasSavedSchedule }) => {
     const entry: WorkingTitle = {
       item,

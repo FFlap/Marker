@@ -257,11 +257,11 @@ export const upcoming = action({
     const resolvedMedia = isResolvedMediaPoll ? cursor.resolvedMedia : undefined;
     const alreadyLoadedKeys = new Set<string>();
     const carriedFailedByKey = new Map<string, string>();
+    const fastPathLoadedMedia = new Set<'tv' | 'movie'>();
     let carriedCatalogFailureCount = 0;
     let carriedCatalogPending = false;
     let carriedPendingMedia: 'tv' | 'movie' | undefined;
     let carriedRetryAfterMs: number | undefined;
-    let fastPathCompletedMonthRefresh = false;
     let overflowTvVersion: string | undefined;
     let overflowMovieVersion: string | undefined;
 
@@ -279,6 +279,7 @@ export const upcoming = action({
         const now = Date.now();
         const staleCutoff = now - CALENDAR_TTL_MS;
         const catalogsToEnsure: ('tv' | 'movie')[] = [];
+        const failedMediaTypes = new Set<'tv' | 'movie'>();
         if (!cachedOnly) {
           if (
             resolvedMedia !== 'tv' &&
@@ -299,7 +300,6 @@ export const upcoming = action({
           const outcomes = await Promise.allSettled(
             catalogsToEnsure.map((mediaType) => ensureMonth(ctx, month, region, mediaType)),
           );
-          const failedMediaTypes = new Set<'tv' | 'movie'>();
           const fatalErrors: unknown[] = [];
           let anySucceeded = false;
           let anyPending = false;
@@ -367,11 +367,15 @@ export const upcoming = action({
 
         if (snapshot.mode === 'direct') {
           const checkCutoff = Date.now() - CALENDAR_TTL_MS;
-          const activeTvTitles = resolvedMedia === 'tv' ? [] : snapshot.tv.titles;
-          const activeMovieTitles = resolvedMedia === 'movie' ? [] : snapshot.movie.titles;
+          // Exclude both already-resolved media (from an earlier poll) and any still-pending
+          // catalog so stale events from a pending catalog are never committed as resolved.
+          const excludedMedia =
+            resolvedMedia ?? (carriedCatalogPending ? carriedPendingMedia : undefined);
+          const activeTvTitles = excludedMedia === 'tv' ? [] : snapshot.tv.titles;
+          const activeMovieTitles = excludedMedia === 'movie' ? [] : snapshot.movie.titles;
           const allTitles = [...activeTvTitles, ...activeMovieTitles];
-          const activeSnapshotEvents = resolvedMedia
-            ? snapshot.events.filter((event) => event.mediaType !== resolvedMedia)
+          const activeSnapshotEvents = excludedMedia
+            ? snapshot.events.filter((event) => event.mediaType !== excludedMedia)
             : snapshot.events;
           overflowTvVersion = snapshot.tv.direct
             ? `library:${JSON.stringify(snapshot.tv.titles.map(({ item }) => item.tmdbId))}`
@@ -391,10 +395,10 @@ export const upcoming = action({
 
           let needsRefresh =
             catalogNeedsRefresh ||
-            (resolvedMedia !== 'tv' &&
+            (excludedMedia !== 'tv' &&
               snapshot.tv.needsCatalog &&
               (!snapshot.tv.hasCatalog || (snapshot.tv.catalogRefreshedAt ?? 0) <= checkCutoff)) ||
-            (resolvedMedia !== 'movie' &&
+            (excludedMedia !== 'movie' &&
               snapshot.movie.needsCatalog &&
               (!snapshot.movie.hasCatalog ||
                 (snapshot.movie.catalogRefreshedAt ?? 0) <= checkCutoff));
@@ -461,7 +465,12 @@ export const upcoming = action({
           needsRefresh ||= prepared.needsRefresh;
 
           const allSaved = await saveMany(ctx, prepared.toSave);
-          fastPathCompletedMonthRefresh = true;
+          if (excludedMedia !== 'tv' && !failedMediaTypes.has('tv')) {
+            fastPathLoadedMedia.add('tv');
+          }
+          if (excludedMedia !== 'movie' && !failedMediaTypes.has('movie')) {
+            fastPathLoadedMedia.add('movie');
+          }
           if (!allSaved) {
             // A competing writer won at least one schedule fence; reread authoritative
             // published events and recompute freshness from the winning rows.
@@ -481,8 +490,8 @@ export const upcoming = action({
               const savedKeys = new Set(prepared.toSave.map((schedule) => schedule.key));
               const authoritativeCutoff = Date.now() - CALENDAR_TTL_MS;
               const authoritativeTitles = [
-                ...(resolvedMedia === 'tv' ? [] : authoritative.tv.titles),
-                ...(resolvedMedia === 'movie' ? [] : authoritative.movie.titles),
+                ...(excludedMedia === 'tv' ? [] : authoritative.tv.titles),
+                ...(excludedMedia === 'movie' ? [] : authoritative.movie.titles),
               ];
               const anySavedKeyStale = authoritativeTitles.some((entry) => {
                 const key = scheduleKey(month, region, entry.item);
@@ -490,8 +499,8 @@ export const upcoming = action({
                 return !entry.saved || entry.saved.refreshedAt <= authoritativeCutoff;
               });
               needsRefresh ||= anySavedKeyStale;
-              const authoritativeEvents = resolvedMedia
-                ? authoritative.events.filter((event) => event.mediaType !== resolvedMedia)
+              const authoritativeEvents = excludedMedia
+                ? authoritative.events.filter((event) => event.mediaType !== excludedMedia)
                 : authoritative.events;
               const failedNames = [...carriedFailedByKey.values()];
               return {
@@ -542,7 +551,7 @@ export const upcoming = action({
     const userId = await requireUser(ctx);
     let mediaType: 'tv' | 'movie' = cursor?.mediaType ?? (resolvedMedia === 'tv' ? 'movie' : 'tv');
     const initialOverflowVersion =
-      fastPathCompletedMonthRefresh && !cursor?.version
+      fastPathLoadedMedia.has(mediaType) && !cursor?.version
         ? mediaType === 'tv'
           ? overflowTvVersion
           : overflowMovieVersion
@@ -571,14 +580,15 @@ export const upcoming = action({
       mediaType = page.nextMediaType;
       pageArgs.mediaType = mediaType;
       pageArgs.offset = 0;
-      if (fastPathCompletedMonthRefresh && overflowMovieVersion) {
+      if (fastPathLoadedMedia.has('movie') && overflowMovieVersion) {
         pageArgs.version = overflowMovieVersion;
       } else {
         delete pageArgs.version;
       }
       page = await ctx.runQuery(internal.calendarCatalog.page, pageArgs);
     }
-    const skipRefresh = fastPathCompletedMonthRefresh || cursor?.skipRefresh === true;
+    const skipRefresh = fastPathLoadedMedia.has(mediaType) || cursor?.skipRefresh === true;
+    const carrySkipRefresh = fastPathLoadedMedia.has('movie') || cursor?.skipRefresh === true;
     const staleCutoff = Date.now() - CALENDAR_TTL_MS;
     const needsCurrentDiscovery =
       !skipRefresh &&
@@ -637,7 +647,7 @@ export const upcoming = action({
             offset: page.nextOffset,
             version: page.version,
             ...(resolvedMedia && { resolvedMedia }),
-            ...(skipRefresh && { skipRefresh: true }),
+            ...(carrySkipRefresh && { skipRefresh: true }),
           }
         : nextMediaAllowed
           ? {
@@ -645,8 +655,10 @@ export const upcoming = action({
               mediaType: page.nextMediaType!,
               offset: 0,
               version:
-                fastPathCompletedMonthRefresh && overflowMovieVersion ? overflowMovieVersion : '',
-              ...(skipRefresh && { skipRefresh: true }),
+                fastPathLoadedMedia.has('movie') && overflowMovieVersion
+                  ? overflowMovieVersion
+                  : '',
+              ...(carrySkipRefresh && { skipRefresh: true }),
             }
           : nextMonth <= endDate.slice(0, 7)
             ? { month: nextMonth, offset: 0, version: '' }
@@ -688,7 +700,8 @@ export const upcoming = action({
         carriedFailedByKey.set(scheduleKey(month, region, result.item), result.item.title);
       }
     }
-    const effectiveRetryAfterMs = loaded.retryAfterMs ?? carriedRetryAfterMs;
+    const effectiveRetryAfterMs =
+      loaded.retryAfterMs ?? (carriedCatalogPending ? undefined : carriedRetryAfterMs);
     const prepared = await prepareScheduleWrites(
       ctx,
       loaded.results,
@@ -726,7 +739,7 @@ export const upcoming = action({
         releaseOffset: releases.nextOffset,
         releaseVersion: releases.version,
         ...(resolvedMedia && { resolvedMedia }),
-        ...(skipRefresh && { skipRefresh: true }),
+        ...(carrySkipRefresh && { skipRefresh: true }),
       };
     const failedNames = [...carriedFailedByKey.values()];
     return {

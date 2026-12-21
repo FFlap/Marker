@@ -509,6 +509,18 @@ describe('shared calendar schedules', () => {
     await cache3.load('2026-09', 'CA', fetch, false, fetchCached);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0]?.[0].cachedOnly).toBe(true);
+
+    // Query rejection (e.g. during rollout/rollback) falls back cleanly to the action path.
+    const cache4 = new CalendarCache();
+    fetch.mockClear();
+    fetchCached.mockRejectedValueOnce(new Error('Could not find public function'));
+    await cache4.load('2026-09', 'CA', fetch, false, fetchCached);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(cache4.get('2026-09', 'CA')).toMatchObject({
+      loading: false,
+      error: false,
+      result: result('Refreshed'),
+    });
   });
 
   it('keeps the first library page visible if a later page fails and retries on demand', async () => {
