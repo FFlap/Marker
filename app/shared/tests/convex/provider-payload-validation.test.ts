@@ -165,7 +165,7 @@ it.each([-1, 1.5])('ignores an invalid optional calendar season hint: %s', async
   vi.stubGlobal('fetch', fetch);
   const ctx = {
     runQuery: async (_ref: unknown, { keys }: { keys: string[] }) => keys.map(() => null),
-    runMutation: async () => true,
+    runMutation: async () => ({ amount: 1, expiresAt: Date.now() + 60_000 }),
   } as unknown as ActionCtx;
   await expect(
     Effect.runPromise(

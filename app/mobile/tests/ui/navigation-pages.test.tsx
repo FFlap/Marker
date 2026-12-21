@@ -6,20 +6,26 @@ const mockUpcoming = jest.fn().mockResolvedValue({
   events: [],
   failedTitles: { count: 0, names: [] },
 });
+let mockCachedMonth: jest.Mock | undefined;
 let mockDate = '';
 let mockFocused = true;
 let mockLibraryRevision: number | undefined = 0;
+
+const mockConvex = {
+  query: (_ref: string, args: unknown) => mockCachedMonth!(args),
+};
 
 jest.mock('convex/react', () => ({
   useQuery: (query: string) => (query === 'calendarRevision' ? mockLibraryRevision : []),
   useMutation: () => jest.fn().mockResolvedValue(undefined),
   useAction: () => mockUpcoming,
+  useConvex: () => (mockCachedMonth ? mockConvex : undefined),
 }));
 jest.mock('@marker/shared/api', () => ({
   api: {
     profiles: { followRequests: 'followRequests', respondToFollow: 'respondToFollow' },
     notifications: { feed: 'notificationsFeed' },
-    calendar: { upcoming: 'calendarUpcoming' },
+    calendar: { upcoming: 'calendarUpcoming', cachedMonth: 'calendarCachedMonth' },
     calendarLibrary: { revision: 'calendarRevision' },
   },
 }));
@@ -46,6 +52,7 @@ describe('secondary mobile pages', () => {
     jest.spyOn(Date, 'now').mockReturnValue(Date.UTC(2026, 8, 1, 12));
     mockUpcoming.mockClear();
     mockUpcoming.mockResolvedValue({ events: [], failedTitles: { count: 0, names: [] } });
+    mockCachedMonth = undefined;
     mockDate = '';
     mockFocused = true;
     mockLibraryRevision = 0;
@@ -216,6 +223,20 @@ describe('secondary mobile pages', () => {
       cachedOnly: true,
       timeZoneOffsetMinutes: expect.any(Number),
     });
+  });
+
+  it('serves warm months from cachedMonth query without calling upcoming action', async () => {
+    mockDate = '2026-09-02';
+    mockCachedMonth = jest.fn().mockResolvedValue({
+      events: [{ id: 'warm', date: mockDate, kind: 'movie', title: 'Warm mobile release' }],
+      region: 'US',
+      complete: true,
+      oldestRefreshedAt: Date.now(),
+    });
+    const view = await render(<CalendarDayScreen />);
+    await waitFor(() => expect(view.getByText('Warm mobile release')).toBeTruthy());
+    expect(mockCachedMonth).toHaveBeenCalledTimes(1);
+    expect(mockUpcoming).not.toHaveBeenCalled();
   });
 
   it('never shows an empty schedule for a failed load and can retry', async () => {

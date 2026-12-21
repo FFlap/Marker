@@ -462,6 +462,55 @@ describe('shared calendar schedules', () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it('serves warm months from the fast cached query without invoking the action, and refreshes stale hits', async () => {
+    const cache = new CalendarCache();
+    const fetch = vi.fn(async () => result('Refreshed'));
+    const fetchCached = vi.fn(async () => ({
+      events: result('Warm').events,
+      region: 'CA',
+      complete: true,
+      oldestRefreshedAt: Date.now(),
+    }));
+    await cache.load('2026-09', 'CA', fetch, false, fetchCached);
+    expect(fetchCached).toHaveBeenCalledTimes(1);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(cache.get('2026-09', 'CA')).toMatchObject({
+      loading: false,
+      error: false,
+      result: result('Warm'),
+    });
+
+    // Stale query result shows saved events immediately, then refreshes via action.
+    const cache2 = new CalendarCache();
+    fetchCached.mockResolvedValueOnce({
+      events: result('Stale').events,
+      region: 'CA',
+      complete: true,
+      oldestRefreshedAt: Date.now() - 7 * 60 * 60 * 1000,
+    });
+    await cache2.load('2026-09', 'CA', fetch, false, fetchCached);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]?.[0].cachedOnly).toBeUndefined();
+    expect(cache2.get('2026-09', 'CA')).toMatchObject({
+      loading: false,
+      error: false,
+      result: result('Refreshed'),
+    });
+
+    // Incomplete query response falls back cleanly to paginated action pass.
+    const cache3 = new CalendarCache();
+    fetch.mockClear();
+    fetchCached.mockResolvedValueOnce({
+      events: [],
+      region: 'CA',
+      complete: false,
+      oldestRefreshedAt: 0,
+    });
+    await cache3.load('2026-09', 'CA', fetch, false, fetchCached);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]?.[0].cachedOnly).toBe(true);
+  });
+
   it('keeps the first library page visible if a later page fails and retries on demand', async () => {
     const cache = new CalendarCache();
     const fetch = vi

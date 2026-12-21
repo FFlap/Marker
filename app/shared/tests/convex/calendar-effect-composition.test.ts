@@ -7,7 +7,7 @@ import type { ActionCtx } from '../../convex/_generated/server';
 
 const ctx = {
   runQuery: vi.fn(async () => [null]),
-  runMutation: vi.fn(async () => true),
+  runMutation: vi.fn(async () => ({ amount: 1, expiresAt: Date.now() + 60_000 })),
 } as unknown as ActionCtx;
 const schedules = () =>
   loadTitleSchedulesEffect(
@@ -82,7 +82,7 @@ it.each(['budget', 'http'] as const)(
         entered();
         await budget;
       }
-      return true;
+      return { amount: 1, expiresAt: Date.now() + 60_000 };
     });
     const context = {
       runQuery: async (_ref: unknown, { keys }: { keys: string[] }) =>
@@ -155,15 +155,9 @@ it('does not perform TVDB title fallback after a remote-lookup defect or interru
   expect(request).toHaveBeenCalledTimes(2);
 });
 
-it('overlaps season work with bounded concurrency and shares a single batched request', async () => {
+it('batches season snapshot writes into one mutation and shares a single batched request', async () => {
   vi.stubEnv('TMDB_API_READ_ACCESS_TOKEN', 'test');
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  const writes: string[] = [];
-  let active = 0;
-  let peak = 0;
+  const writeBatches: string[][] = [];
   const context = {
     runQuery: async (_ref: unknown, { keys }: { keys: string[] }) =>
       keys.map((key) =>
@@ -174,15 +168,12 @@ it('overlaps season work with bounded concurrency and shares a single batched re
             }
           : null,
       ),
-    runMutation: async (_ref: unknown, args: { key?: string }) => {
-      if (args.key?.startsWith('calendar:season:')) {
-        writes.push(args.key);
-        active++;
-        peak = Math.max(peak, active);
-        await gate;
-        active--;
+    runMutation: async (_ref: unknown, args: { entries?: { key: string }[] }) => {
+      if (args.entries) {
+        writeBatches.push(args.entries.map((entry) => entry.key));
+        return null;
       }
-      return true;
+      return { amount: 1, expiresAt: Date.now() + 60_000 };
     },
   } as unknown as ActionCtx;
   const fetch = vi.fn(
@@ -201,7 +192,7 @@ it('overlaps season work with bounded concurrency and shares a single batched re
       ),
   );
   vi.stubGlobal('fetch', fetch);
-  const pending = Effect.runPromise(
+  const result = await Effect.runPromise(
     loadTitleSchedulesEffect(
       context,
       [
@@ -216,19 +207,10 @@ it('overlaps season work with bounded concurrency and shares a single batched re
       false,
     ),
   );
-  try {
-    // Both writes must start while the first is still blocked.
-    await vi.waitFor(() => expect(writes).toHaveLength(2));
-    expect(peak).toBe(2);
-    expect(fetch).toHaveBeenCalledTimes(1);
-  } finally {
-    release();
-    await pending;
-  }
-  const result = await pending;
   expect(result.results[0].events.map((event) => event.season)).toEqual([1, 2, 3]);
   expect(result.results[0].failed).toBe(false);
-  expect(writes).toHaveLength(3);
-  expect(peak).toBe(2);
+  expect(writeBatches).toEqual([
+    ['calendar:season:88:1', 'calendar:season:88:2', 'calendar:season:88:3'],
+  ]);
   expect(fetch).toHaveBeenCalledTimes(1);
 });

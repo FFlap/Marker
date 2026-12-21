@@ -15,6 +15,7 @@ import {
 import { useQuery } from "convex/react";
 import { api } from "@marker/shared/api";
 import { Brand } from "@/components/brand";
+import { CalendarProvider } from "@/pages/calendar";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -206,7 +207,9 @@ export function AppShell() {
         data-sidebar-collapsed={sidebarCollapsed}
         className={`transition-[margin] duration-300 ease-[cubic-bezier(.22,1,.36,1)] ${sidebarCollapsed ? "lg:ml-16" : "lg:ml-64"}`}
       >
-        <Outlet />
+        <CalendarProvider>
+          <Outlet />
+        </CalendarProvider>
       </main>
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] backdrop-blur-xl lg:hidden">
         <Navigation compact />

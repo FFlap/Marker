@@ -95,6 +95,12 @@ describe('public API authorization', () => {
       api.calendar.upcoming,
       { startDate: '2026-08-01', endDate: '2026-08-31' },
     ],
+    [
+      'calendar.cachedMonth',
+      'query',
+      api.calendar.cachedMonth,
+      { startDate: '2026-08-01', endDate: '2026-08-31' },
+    ],
   ] as const)('%s rejects unauthenticated calls', async (_name, kind, fn, args) => {
     const t = convexTest(schema, modules);
     const { itemId } = await t.run(async (ctx) => {

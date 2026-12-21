@@ -19,6 +19,8 @@ export type CalendarCursor = {
   mediaType?: 'movie' | 'tv';
   releaseOffset?: number;
   releaseVersion?: string;
+  resolvedMedia?: 'movie' | 'tv';
+  skipRefresh?: boolean;
 };
 
 export type CalendarResult = {
@@ -31,6 +33,8 @@ export type CalendarResult = {
   needsRefresh?: boolean;
 };
 
+export const CALENDAR_TTL_MS = 6 * 60 * 60 * 1000;
+
 export type CalendarWindow = {
   startDate: string;
   endDate: string;
@@ -38,6 +42,18 @@ export type CalendarWindow = {
   timeZoneOffsetMinutes?: number;
   cachedOnly?: boolean;
 };
+
+export type CachedMonthResult = {
+  events: CalendarEvent[];
+  region: string;
+  complete: boolean;
+  oldestRefreshedAt: number | null;
+};
+
+export type CalendarCachedFetch = (
+  args: Omit<CalendarWindow, 'cachedOnly'>,
+  options?: { signal?: AbortSignal },
+) => Promise<CachedMonthResult>;
 
 export type CalendarFetch = (
   args: CalendarWindow & { cursor?: CalendarCursor },
@@ -71,11 +87,18 @@ export const currentCalendarMonth = () => {
 };
 
 type CalendarTraversal =
-  | { state: 'fetching'; cursor?: CalendarCursor; retries: number; refreshWaitMs: number }
+  | {
+      state: 'fetching';
+      cursor?: CalendarCursor;
+      retries: number;
+      pendingPolls: number;
+      refreshWaitMs: number;
+    }
   | {
       state: 'waiting';
       cursor?: CalendarCursor;
       retries: number;
+      pendingPolls: number;
       refreshWaitMs: number;
       delayMs: number;
     }
@@ -90,7 +113,12 @@ export const loadCalendarPagesEffect = Effect.fn('calendar.loadPages')(function*
   const names = new Set<string>();
   let count = 0;
   let needsRefresh = false;
-  let traversal: CalendarTraversal = { state: 'fetching', retries: 0, refreshWaitMs: 0 };
+  let traversal: CalendarTraversal = {
+    state: 'fetching',
+    retries: 0,
+    pendingPolls: 0,
+    refreshWaitMs: 0,
+  };
   const readTraversal = (): CalendarTraversal => traversal;
   let result: CalendarResult = {
     events: [],
@@ -106,13 +134,39 @@ export const loadCalendarPagesEffect = Effect.fn('calendar.loadPages')(function*
       catch: (cause) => new CalendarRequestError({ cause }),
     });
     if (page.refreshPending) {
-      // Discovery can span several provider windows and has no replacement data
-      // to publish over a saved view while pending.
-      const delay = Math.min(Math.max(page.retryAfterMs ?? 1_000, 250), 60_000);
+      // Discovery can span several provider windows; preserve any already-resolved healthy-media
+      // progress via the continuation cursor while polling only the pending catalog.
+      let nextPendingCursor = cursor;
+      const pendingNext = page.nextCursor ?? undefined;
+      if (pendingNext && JSON.stringify(pendingNext) !== JSON.stringify(cursor)) {
+        for (const event of page.events) events.set(event.id, event);
+        count += page.failedTitles.count;
+        for (const name of page.failedTitles.names) if (names.size < 5) names.add(name);
+        nextPendingCursor = pendingNext;
+      }
+      if (events.size > 0 || page.events.length > 0) {
+        const merged = new Map(events);
+        for (const event of page.events) merged.set(event.id, event);
+        onProgress({
+          events: [...merged.values()].sort(
+            (a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title),
+          ),
+          failedTitles: { count, names: [...names].slice(0, 5) },
+          truncated: false,
+          needsRefresh: true,
+        });
+      }
+      const baseDelay = Math.min(Math.max(page.retryAfterMs ?? 1_000, 250), 60_000);
+      const delay =
+        baseDelay < 1_000
+          ? Math.min(2_000, baseDelay * 2 ** Math.min(current.pendingPolls, 3))
+          : baseDelay;
       if (current.refreshWaitMs + delay > 5 * 60_000) return yield* new CalendarRefreshTimeout();
       traversal = {
         ...current,
+        cursor: nextPendingCursor,
         state: 'waiting',
+        pendingPolls: current.pendingPolls + 1,
         refreshWaitMs: current.refreshWaitMs + delay,
         delayMs: delay,
       };
@@ -149,7 +203,13 @@ export const loadCalendarPagesEffect = Effect.fn('calendar.loadPages')(function*
     if (next && JSON.stringify(next) === JSON.stringify(cursor))
       return yield* new CalendarPaginationError({ message: 'Calendar pagination did not advance' });
     traversal = next
-      ? { state: 'fetching', cursor: next, retries: 0, refreshWaitMs: current.refreshWaitMs }
+      ? {
+          state: 'fetching',
+          cursor: next,
+          retries: 0,
+          pendingPolls: 0,
+          refreshWaitMs: current.refreshWaitMs,
+        }
       : { state: 'complete' };
   }
 });

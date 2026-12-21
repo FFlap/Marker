@@ -31,6 +31,8 @@ export const dateCursorValidator = v.object({
   offset: v.number(),
   releaseOffset: v.optional(v.number()),
   releaseVersion: v.optional(v.string()),
+  resolvedMedia: v.optional(v.union(v.literal('movie'), v.literal('tv'))),
+  skipRefresh: v.optional(v.boolean()),
   version: v.string(),
 });
 export type LibraryTitle = Infer<typeof libraryTitleValidator>;

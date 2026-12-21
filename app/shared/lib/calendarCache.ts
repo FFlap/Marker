@@ -3,8 +3,11 @@ import * as DateTime from 'effect/DateTime';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import {
+  CALENDAR_TTL_MS,
+  CalendarRequestError,
   currentCalendarMonth,
   loadCalendarPagesEffect,
+  type CalendarCachedFetch,
   type CalendarFetch,
   type CalendarResult,
 } from './calendar';
@@ -103,7 +106,13 @@ export class CalendarCache {
     entries.forEach((entry) => entry.controller.abort());
   }
 
-  async load(month: string, region: string, fetch: CalendarFetch, force = false): Promise<void> {
+  async load(
+    month: string,
+    region: string,
+    fetch: CalendarFetch,
+    force = false,
+    fetchCached?: CalendarCachedFetch,
+  ): Promise<void> {
     if (month < currentCalendarMonth()) return;
     const key = `${region}:${month}`;
     const previous = this.entries.get(key);
@@ -137,19 +146,44 @@ export class CalendarCache {
         timeZoneOffsetMinutes:
           -DateTime.zonedOffset(DateTime.setZone(now, DateTime.zoneMakeLocal())) / 60_000,
       };
-      let result = yield* loadCalendarPagesEffect(
-        fetch,
-        {
-          ...args,
-          ...(!force && { cachedOnly: true }),
-        },
-        (progress) => {
+      let result: CalendarResult | undefined;
+      if (!force && fetchCached) {
+        const cached = yield* Effect.tryPromise({
+          try: (signal) => fetchCached(args, { signal }),
+          catch: (cause) => new CalendarRequestError({ cause }),
+        });
+        if (cached.complete) {
+          const nowMs = DateTime.toEpochMillis(yield* DateTime.now);
+          const needsRefresh =
+            cached.oldestRefreshedAt !== null &&
+            cached.oldestRefreshedAt <= nowMs - CALENDAR_TTL_MS;
+          result = {
+            events: cached.events,
+            failedTitles: { count: 0, names: [] },
+            truncated: false,
+            ...(needsRefresh && { needsRefresh: true }),
+          };
           if (!previous?.snapshot.result) {
-            entry.snapshot = loadingSnapshot(progress);
+            entry.snapshot = loadingSnapshot(result);
             notify();
           }
-        },
-      );
+        }
+      }
+      if (!result) {
+        result = yield* loadCalendarPagesEffect(
+          fetch,
+          {
+            ...args,
+            ...(!force && { cachedOnly: true }),
+          },
+          (progress) => {
+            if (!previous?.snapshot.result) {
+              entry.snapshot = loadingSnapshot(progress);
+              notify();
+            }
+          },
+        );
+      }
       if (!force && result.needsRefresh) {
         const saved = previous?.snapshot.result ?? result;
         const hasSavedEvents = saved.events.length > 0;
