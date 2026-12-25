@@ -171,8 +171,8 @@ async function continueRefreshPage(
 
   let current: CoordinateCursor | undefined = cursor;
   let chunkPairsRead = 0;
-  let requestedMissingSeason = false;
-  while (current && chunkPairsRead < COORDINATE_CHUNK_PAIR_LIMIT) {
+  let requestedSeason: number | undefined;
+  scan: while (current && chunkPairsRead < COORDINATE_CHUNK_PAIR_LIMIT) {
     const seasonInfo = context.seasons.find((season) => season.season === current!.season);
     if (!seasonInfo) return finishRefresh(ctx, item, refresh, undefined, chunkPairsRead);
     const season = await ctx.db
@@ -189,9 +189,9 @@ async function continueRefreshPage(
       (context.mapping && season.orderEpoch !== context.mapping.orderEpoch) ||
       season.orderEpoch !== context.title.orderEpoch
     ) {
-      if (!requestedMissingSeason) {
+      if (requestedSeason === undefined) {
         await loadMissingMetadata(ctx, item, current.season);
-        requestedMissingSeason = true;
+        requestedSeason = current.season;
       }
       if (seasonInfo.episodeCountVerified !== false)
         return finishRefresh(ctx, item, refresh, undefined, chunkPairsRead);
@@ -204,12 +204,12 @@ async function continueRefreshPage(
       return finishRefresh(ctx, item, refresh, undefined, chunkPairsRead);
 
     if (
-      !requestedMissingSeason &&
+      requestedSeason === undefined &&
       seasonInfo.episodeCount > (season.episodeCount ?? 0) &&
       season.refreshedAt < context.title.refreshedAt
     ) {
       await loadMissingMetadata(ctx, item, current.season);
-      requestedMissingSeason = true;
+      requestedSeason = current.season;
     }
 
     if (current.chunkIndex >= season.chunkCount) {
@@ -296,11 +296,14 @@ async function continueRefreshPage(
         if (!watched) {
           // Providers often fill in release details without changing the season count.
           if (
-            !requestedMissingSeason &&
+            requestedSeason !== current.season &&
             season.refreshAfter <= Date.now() &&
             (!candidate.name.trim() || genericEpisodeName(candidate) || !candidate.overview?.trim())
-          )
+          ) {
+            // Resume at this chunk with a fresh request budget if an earlier season used it.
+            if (requestedSeason !== undefined) break scan;
             await loadMissingMetadata(ctx, item, current.season);
+          }
 
           const nextEpisode: NonNullable<Doc<'items'>['nextEpisode']> = {
             season: candidate.season,

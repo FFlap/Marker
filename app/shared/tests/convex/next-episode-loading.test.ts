@@ -120,6 +120,49 @@ describe('watching entries own their episode loading', () => {
     },
   );
 
+  it('retries an expired next episode even when an earlier season count stays mismatched', async () => {
+    vi.setSystemTime(new Date('2026-10-01T10:00:00Z'));
+    const { asUser, t, settle, overview, fetchMock } = await setup();
+    const itemId = await asUser.mutation(api.library.items.addItem, {
+      tmdbId: 88,
+      mediaType: 'tv',
+      title: 'Two seasons',
+      status: 'watching',
+    });
+    await settle();
+    expect(await t.run((ctx) => ctx.db.query('resolvedSeasons').collect())).toHaveLength(1);
+    await asUser.mutation(api.library.episodes.setEpisodeState, {
+      itemId,
+      season: 1,
+      episode: 1,
+      watched: true,
+    });
+    await settle();
+    expect((await overview()).watching).toMatchObject([{ itemId, season: 2, episode: 1 }]);
+
+    vi.advanceTimersByTime(60 * 60 * 1000);
+    await t.run(async (ctx) => {
+      const title = (await ctx.db.query('resolvedTitles').unique())!;
+      await ctx.db.patch(title._id, {
+        refreshedAt: Date.now(),
+        refreshAfter: Date.now() + 3600000,
+        seasons: title.seasons.map((entry) =>
+          entry.season === 1 ? { ...entry, episodeCount: 2 } : entry,
+        ),
+      });
+      for (const season of await ctx.db.query('resolvedSeasons').collect())
+        await ctx.db.patch(season._id, {
+          refreshAfter: Date.now() + (season.season === 1 ? 3600000 : -1),
+        });
+    });
+    fetchMock.mockClear();
+    await asUser.mutation(api.episodeHub.refreshWatching, {});
+    await settle();
+    expect(fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)).toContain(
+      '/3/tv/88/season/2',
+    );
+  });
+
   it('advances into an unloaded season and keeps detail watch state in sync both ways', async () => {
     const { asUser, t, settle, overview } = await setup();
     const itemId = await asUser.mutation(api.library.items.addItem, {
