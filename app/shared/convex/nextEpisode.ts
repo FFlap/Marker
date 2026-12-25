@@ -4,7 +4,8 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx } from './_generated/server';
 import { effectiveEpisodeWatched } from './library/seriesWatchState';
-import { genericEpisodeName, isEpisodeReleased } from './episodeAvailability';
+import { isAnimeShort, typicalSeriesRuntime } from './specialEpisodes';
+import { genericEpisodeName, isEpisodePlaceholder } from './episodeAvailability';
 import { episodeMatchesCanonicalIdentity, seasonSummaryIdentityKey } from './episodeSummaries';
 import { requestRefresh } from './resolvedMetadata/touch';
 import { EPISODES_PER_CHUNK } from './seasonStorage';
@@ -205,8 +206,10 @@ async function continueRefreshPage(
 
     if (
       requestedSeason === undefined &&
-      seasonInfo.episodeCount > (season.episodeCount ?? 0) &&
-      season.refreshedAt < context.title.refreshedAt
+      // A new classification can remove a cached special without increasing the count.
+      ((current.season === 0 && season.refreshAfter <= Date.now()) ||
+        (seasonInfo.episodeCount > (season.episodeCount ?? 0) &&
+          season.refreshedAt < context.title.refreshedAt))
     ) {
       await loadMissingMetadata(ctx, item, current.season);
       requestedSeason = current.season;
@@ -278,7 +281,12 @@ async function continueRefreshPage(
       if (saved.length > EPISODES_PER_CHUNK)
         throw new Error('A canonical episode chunk has too many saved coordinates in its range');
       const savedByEpisode = new Map(saved.map((entry) => [entry.episode, entry]));
+      const series =
+        item.isAnime && !item.runtime && seasonInfo.season > 0
+          ? { isAnime: true, runtime: typicalSeriesRuntime(canonical) }
+          : item;
       for (const candidate of canonical) {
+        if (isAnimeShort(series, candidate)) continue;
         const state = savedByEpisode.get(candidate.episode);
         const matches = episodeMatchesCanonicalIdentity(
           state,
@@ -305,6 +313,8 @@ async function continueRefreshPage(
             await loadMissingMetadata(ctx, item, current.season);
           }
 
+          // Keep the coordinate, but don't index an empty provider slot as aired.
+          const placeholder = isEpisodePlaceholder(candidate);
           const nextEpisode: NonNullable<Doc<'items'>['nextEpisode']> = {
             season: candidate.season,
             episode: candidate.episode,
@@ -312,10 +322,9 @@ async function continueRefreshPage(
             seasonName: seasonInfo.name,
             ...(candidate.name && { name: candidate.name }),
             ...(candidate.overview && { overview: candidate.overview }),
-            ...(candidate.airDate && { airDate: candidate.airDate }),
-            ...(candidate.airDate === undefined && {
-              undatedReleased: isEpisodeReleased(candidate),
-            }),
+            ...(candidate.airDate && !placeholder
+              ? { airDate: candidate.airDate }
+              : { undatedReleased: !placeholder }),
             ...(candidate.runtime !== undefined && { runtime: candidate.runtime }),
             ...(candidate.imageUrl && { imageUrl: candidate.imageUrl }),
             ...(candidate.providerEpisodeId !== undefined && {
@@ -355,6 +364,10 @@ export async function refreshNextEpisode(
   if (!context || context.title.refreshAfter <= Date.now()) await loadMissingMetadata(ctx, item);
   const cursor = context ? firstCursor(context, item, watchedEpisode) : undefined;
   if (!cursor) {
+    // Reclassification can replace a watched mini with a new OVA at the same count.
+    // The metadata request checks season freshness before contacting the provider.
+    if (context?.seasons.some((entry) => entry.season === 0))
+      await loadMissingMetadata(ctx, item, 0);
     if (existing) await ctx.db.delete(existing._id);
     if (item.nextEpisode !== undefined) await ctx.db.patch(item._id, { nextEpisode: undefined });
     return { state: 'completed', chunkPairsRead: 0 };

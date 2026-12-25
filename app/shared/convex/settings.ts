@@ -1,3 +1,5 @@
+import { isEpisodePlaceholder } from './episodeAvailability';
+import { isAnimeShort } from './specialEpisodes';
 import { requireUser } from './clerkAuth';
 import { internal } from './_generated/api';
 import { mutation, query, type QueryCtx } from './_generated/server';
@@ -37,9 +39,13 @@ export async function airingInWatchingFor(ctx: QueryCtx, userId: Id<'users'>) {
   return stored?.airingInWatching ?? defaults.airingInWatching;
 }
 /** Whether a show's next episode has aired by `today` (a local YYYY-MM-DD date). */
-export function newEpisodeOut(item: Pick<Doc<'items'>, 'nextEpisode'>, today: string) {
+export function newEpisodeOut(
+  item: Pick<Doc<'items'>, 'nextEpisode' | 'isAnime' | 'runtime'>,
+  today: string,
+) {
   const next = item.nextEpisode;
-  if (!next) return false;
+  if (!next || isAnimeShort(item, next)) return false;
+  if (isEpisodePlaceholder({ ...next, name: next.name ?? '' })) return false;
   return next.airDate !== undefined ? next.airDate <= today : next.undatedReleased === true;
 }
 
@@ -78,7 +84,7 @@ export async function showsWithNewEpisode(
       )
       .take(limit),
   ]);
-  return [...dated, ...undated];
+  return [...dated, ...undated].filter((item) => newEpisodeOut(item, today));
 }
 
 /** Shows set by hand to also appear under Watching. */

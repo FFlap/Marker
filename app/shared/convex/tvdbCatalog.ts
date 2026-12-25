@@ -11,8 +11,8 @@ import type { AnimeEpisode } from './tvdbParsing';
 type Ctx = Pick<ActionCtx, 'runQuery' | 'runMutation'>;
 const keyFor = (id: number, order: string, tmdbId?: number) =>
   tmdbId === undefined
-    ? `tvdb:catalog:v2:${id}:${order}:eng`
-    : `tvdb:catalog:v2:${id}:${order}:${tmdbId}:eng`;
+    ? `tvdb:catalog:v3:${id}:${order}:eng`
+    : `tvdb:catalog:v3:${id}:${order}:${tmdbId}:eng`;
 type Catalog = { episodes: AnimeEpisode[]; pendingSpecials: number };
 const CHUNK_SIZE = 120;
 const MAX_CHUNKS = 500;

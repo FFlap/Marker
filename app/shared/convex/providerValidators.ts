@@ -113,6 +113,7 @@ export const providerSnapshotEntryValidator = v.union(
         updated: v.string(),
         checkedAt: v.number(),
         categories: v.optional(v.array(v.string())),
+        runtime: v.optional(v.number()),
         movie: v.optional(v.boolean()),
         notFound: v.optional(v.boolean()),
       }),

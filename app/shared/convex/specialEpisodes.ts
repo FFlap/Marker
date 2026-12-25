@@ -50,6 +50,17 @@ export function runtimeThresholds(avgRuntime: number) {
   return { minRuntime, fullRuntime };
 }
 
+/** Cached seasons and alternate orders can include shorts outside the TVDB specials pass. */
+export function isAnimeShort(
+  item: { isAnime: boolean; runtime?: number },
+  episode: { season: number; runtime?: number },
+) {
+  if (!item.isAnime || !episode.runtime) return false;
+  // Without a series baseline, don't discard regular episodes of short-form shows.
+  if (!item.runtime && episode.season !== 0) return false;
+  return episode.runtime < runtimeThresholds(item.runtime || 24).minRuntime;
+}
+
 /** Skip empty slots, micro-shorts, and feature-length movie records before TVDB detail lookups. */
 export function shouldSkipSpecialLookup(
   ep: Pick<SpecialCandidate, 'airDate' | 'hasName' | 'runtime' | 'movie'>,
@@ -148,7 +159,7 @@ export function classifySpecial(
     if (tmdbUnavailable) return 'pending';
     if (runtime === undefined || runtime < ctx.fullRuntime) return 'exclude';
     // Rescue full-length OVAs filed alongside a short series of the same name.
-    return !hasTmdbSeason0 || tmdb.state === 'match' ? 'include' : 'exclude';
+    return tmdb.state === 'match' ? 'include' : 'exclude';
   }
 
   // Untagged on TVDB (common for older anime): require full episode length and exclude movies/shorts.

@@ -62,7 +62,9 @@ export const overview = query({
           ? showsWithNewEpisode(ctx, userId, 'watched', today, 200)
           : // Hand-set flags only exist on shows the person chose, so read them all (bounded)
             // and let the release check below pick the ones with a new episode.
-            handPickedAlsoWatching(ctx, userId, 1000),
+            handPickedAlsoWatching(ctx, userId, 1000).then((items) =>
+              items.filter((item) => newEpisodeOut(item, today)),
+            ),
       ),
       ctx.db
         .query('episodes')
@@ -77,8 +79,7 @@ export const overview = query({
     const byRank = (left: { rank: number }, right: { rank: number }) => left.rank - right.rank;
     const watching = [...watchedShows.sort(byRank), ...watchingItems.sort(byRank)];
     const released = watching.filter(
-      (item) =>
-        item.mediaType === 'tv' && item.deletingAt === undefined && newEpisodeOut(item, today),
+      (item) => item.mediaType === 'tv' && item.deletingAt === undefined,
     );
     const nextEpisodesPromise = Promise.all(
       released.map(async (item) => {

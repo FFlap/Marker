@@ -114,7 +114,13 @@ describe('entry refresh', () => {
     const later = await add(33, 'Next Week');
     await t.run(async (ctx) => {
       await ctx.db.patch(airing, {
-        nextEpisode: { season: 1, episode: 5, chunkIndex: 0, airDate: '2026-11-19' },
+        nextEpisode: {
+          season: 1,
+          episode: 5,
+          chunkIndex: 0,
+          name: 'Premiere',
+          airDate: '2026-11-19',
+        },
       });
       await ctx.db.patch(later, {
         nextEpisode: { season: 1, episode: 6, chunkIndex: 0, airDate: '2026-11-27' },

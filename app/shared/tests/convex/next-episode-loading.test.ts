@@ -83,6 +83,197 @@ describe('watching entries own their episode loading', () => {
     },
   );
 
+  it('rechecks a completed Specials season when a watched mini is replaced at the same count', async () => {
+    vi.setSystemTime(new Date('2026-10-01T10:00:00Z'));
+    const { asUser, settle, overview, fetchMock } = await setup();
+    let special = { id: 75, episode_number: 75, name: 'Mini', runtime: 3 };
+    fetchMock.mockImplementation(async (input) =>
+      new URL(String(input)).pathname.endsWith('/season/0')
+        ? Response.json({ season_number: 0, episodes: [{ ...special, air_date: today }] })
+        : Response.json({
+            id: 88,
+            name: 'Specials',
+            genres: [],
+            seasons: [{ season_number: 0, name: 'Specials', episode_count: 1 }],
+          }),
+    );
+    const itemId = await asUser.mutation(api.library.items.addItem, {
+      tmdbId: 88,
+      mediaType: 'tv',
+      title: 'Specials',
+      status: 'watching',
+    });
+    await settle();
+    await asUser.mutation(api.library.episodes.setEpisodeState, {
+      itemId,
+      season: 0,
+      episode: 75,
+      watched: true,
+    });
+    await settle();
+    expect((await overview()).watching).toEqual([]);
+    special = { id: 76, episode_number: 76, name: 'New OVA', runtime: 24 };
+    vi.advanceTimersByTime(7 * 60 * 60 * 1000);
+    await asUser.mutation(api.episodeHub.refreshWatching, {});
+    await settle();
+    expect((await overview()).watching).toMatchObject([{ season: 0, episode: 76 }]);
+  });
+
+  it('shows a new full-length special after the regular finale and skips minis', async () => {
+    const { asUser, t, settle, overview, fetchMock } = await setup();
+    const provider = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/tv/88'))
+        return Response.json({
+          id: 88,
+          name: 'With specials',
+          genres: [],
+          seasons: [
+            { season_number: 0, name: 'Specials', episode_count: 2 },
+            { season_number: 1, name: 'Season 1', episode_count: 1 },
+          ],
+        });
+      if (path.endsWith('/season/0'))
+        return Response.json({
+          season_number: 0,
+          episodes: [
+            { id: 75, episode_number: 75, name: 'Mini', runtime: 3, air_date: '2026-09-15' },
+            { id: 76, episode_number: 76, name: 'New OVA', runtime: 24, air_date: today },
+          ],
+        });
+      return provider(input);
+    });
+    const itemId = await asUser.mutation(api.library.items.addItem, {
+      tmdbId: 88,
+      mediaType: 'tv',
+      title: 'With specials',
+      status: 'watching',
+    });
+    await settle();
+    expect((await overview()).watching).toMatchObject([{ season: 1, episode: 1 }]);
+    await t.run((ctx) => ctx.db.patch(itemId, { isAnime: true, runtime: 24 }));
+    await asUser.mutation(api.library.episodes.setEpisodeState, {
+      itemId,
+      season: 1,
+      episode: 1,
+      watched: true,
+    });
+    await settle();
+    expect((await asUser.query(api.episodeHub.overview, { today: '2026-09-30' })).watching).toEqual(
+      [],
+    );
+    expect((await overview()).watching).toMatchObject([
+      { season: 0, episode: 76, name: 'New OVA' },
+    ]);
+    await asUser.mutation(api.library.episodes.setEpisodeState, {
+      itemId,
+      season: 0,
+      episode: 76,
+      watched: true,
+    });
+    await settle();
+    expect((await overview()).watching).toEqual([]);
+  });
+
+  it('checks cached dates and details while keeping real short-form anime', async () => {
+    const { asUser, t, overview } = await setup();
+    const itemId = await asUser.mutation(api.library.items.addItem, {
+      tmdbId: 88,
+      mediaType: 'tv',
+      title: 'Short series',
+      status: 'watching',
+    });
+    const next = {
+      season: 1,
+      episode: 2,
+      chunkIndex: 0,
+      name: 'Episode 2',
+      airDate: today,
+      runtime: 3,
+    };
+    await t.run((ctx) => ctx.db.patch(itemId, { isAnime: true, runtime: 4, nextEpisode: next }));
+    expect((await overview()).watching).toEqual([]);
+    await t.run((ctx) => ctx.db.patch(itemId, { nextEpisode: { ...next, name: undefined } }));
+    expect((await overview()).watching).toEqual([]);
+    const released = { ...next, overview: 'The race begins.' };
+    await t.run((ctx) => ctx.db.patch(itemId, { nextEpisode: released }));
+    expect((await overview()).watching).toMatchObject([{ episode: 2 }]);
+    await t.run((ctx) =>
+      ctx.db.patch(itemId, { nextEpisode: { ...released, airDate: '2026-10-02' } }),
+    );
+    expect((await overview()).watching).toEqual([]);
+  });
+
+  it('holds a past-dated empty slot until an expired season gains release details', async () => {
+    vi.setSystemTime(new Date('2026-10-01T10:00:00Z'));
+    const { asUser, settle, overview, fetchMock } = await setup();
+    const provider = fetchMock.getMockImplementation()!;
+    let name = 'Episode 02';
+    fetchMock.mockImplementation(async (input) =>
+      String(input).endsWith('/season/1')
+        ? Response.json({
+            season_number: 1,
+            episodes: [
+              { id: 102, episode_number: 2, name, air_date: '2026-09-15' },
+              { id: 103, episode_number: 3, name: 'Later', air_date: today },
+            ],
+          })
+        : provider(input),
+    );
+    await asUser.mutation(api.library.items.addItem, {
+      tmdbId: 88,
+      mediaType: 'tv',
+      title: 'Though I Am an Inept Villainess',
+      status: 'watching',
+    });
+    await settle();
+    expect((await overview()).watching).toEqual([]);
+    name = 'The second chapter';
+    vi.advanceTimersByTime(7 * 60 * 60 * 1000);
+    await asUser.mutation(api.episodeHub.refreshWatching, {});
+    await settle();
+    expect((await overview()).watching).toMatchObject([{ episode: 2, name }]);
+  });
+
+  it('filters a cached anime mini and advances to a full episode without marking the mini watched', async () => {
+    const { asUser, t, settle, overview, fetchMock } = await setup();
+    const provider = fetchMock.getMockImplementation()!;
+    const mini = { name: 'Starting Break Time from Zero #75', runtime: 3 };
+    fetchMock.mockImplementation(async (input) =>
+      String(input).endsWith('/season/1')
+        ? Response.json({
+            season_number: 1,
+            episodes: [
+              { id: 175, episode_number: 75, ...mini, air_date: today },
+              { id: 176, episode_number: 76, name: 'Return', runtime: 24, air_date: today },
+            ],
+          })
+        : provider(input),
+    );
+    const itemId = await asUser.mutation(api.library.items.addItem, {
+      tmdbId: 88,
+      mediaType: 'tv',
+      title: 'Re:ZERO',
+      status: 'watching',
+    });
+    await settle();
+    await t.run((ctx) =>
+      ctx.db.patch(itemId, {
+        isAnime: true,
+        runtime: 24,
+        nextEpisode: { season: 1, episode: 75, chunkIndex: 0, ...mini, airDate: today },
+      }),
+    );
+    expect((await overview()).watching).toEqual([]);
+    // The season itself still provides a baseline if the series average is missing.
+    await t.run((ctx) => ctx.db.patch(itemId, { runtime: undefined }));
+    await asUser.mutation(api.episodeHub.refreshWatching, {});
+    await settle();
+    expect((await overview()).watching).toMatchObject([{ episode: 76 }]);
+    expect(await t.run((ctx) => ctx.db.query('episodes').collect())).toEqual([]);
+  });
+
   it.each([
     ['Episode 13', undefined],
     ['', 'Early synopsis'],
@@ -108,7 +299,9 @@ describe('watching entries own their episode loading', () => {
         status: 'watching',
       });
       await settle();
-      expect((await overview()).watching).toMatchObject([{ episode: 13, name: 'Episode 13' }]);
+      if (synopsis)
+        expect((await overview()).watching).toMatchObject([{ episode: 13, name: 'Episode 13' }]);
+      else expect((await overview()).watching).toEqual([]);
 
       details = season('Finale', 'The journey ends.');
       vi.advanceTimersByTime(7 * 60 * 60 * 1000);
