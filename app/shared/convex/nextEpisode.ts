@@ -5,7 +5,7 @@ import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx } from './_generated/server';
 import { effectiveEpisodeWatched } from './library/seriesWatchState';
 import { isAnimeShort, typicalSeriesRuntime } from './specialEpisodes';
-import { isEpisodePlaceholder } from './episodeAvailability';
+import { genericEpisodeName, isEpisodePlaceholder } from './episodeAvailability';
 import { episodeMatchesCanonicalIdentity, seasonSummaryIdentityKey } from './episodeSummaries';
 import { requestRefresh } from './resolvedMetadata/touch';
 import { EPISODES_PER_CHUNK } from './seasonStorage';
@@ -172,8 +172,8 @@ async function continueRefreshPage(
 
   let current: CoordinateCursor | undefined = cursor;
   let chunkPairsRead = 0;
-  let requestedMissingSeason = false;
-  while (current && chunkPairsRead < COORDINATE_CHUNK_PAIR_LIMIT) {
+  let requestedSeason: number | undefined;
+  scan: while (current && chunkPairsRead < COORDINATE_CHUNK_PAIR_LIMIT) {
     const seasonInfo = context.seasons.find((season) => season.season === current!.season);
     if (!seasonInfo) return finishRefresh(ctx, item, refresh, undefined, chunkPairsRead);
     const season = await ctx.db
@@ -190,9 +190,9 @@ async function continueRefreshPage(
       (context.mapping && season.orderEpoch !== context.mapping.orderEpoch) ||
       season.orderEpoch !== context.title.orderEpoch
     ) {
-      if (!requestedMissingSeason) {
+      if (requestedSeason === undefined) {
         await loadMissingMetadata(ctx, item, current.season);
-        requestedMissingSeason = true;
+        requestedSeason = current.season;
       }
       if (seasonInfo.episodeCountVerified !== false)
         return finishRefresh(ctx, item, refresh, undefined, chunkPairsRead);
@@ -205,14 +205,14 @@ async function continueRefreshPage(
       return finishRefresh(ctx, item, refresh, undefined, chunkPairsRead);
 
     if (
-      !requestedMissingSeason &&
+      requestedSeason === undefined &&
       // A new classification can remove a cached special without increasing the count.
       ((current.season === 0 && season.refreshAfter <= Date.now()) ||
         (seasonInfo.episodeCount > (season.episodeCount ?? 0) &&
           season.refreshedAt < context.title.refreshedAt))
     ) {
       await loadMissingMetadata(ctx, item, current.season);
-      requestedMissingSeason = true;
+      requestedSeason = current.season;
     }
 
     if (current.chunkIndex >= season.chunkCount) {
@@ -302,10 +302,19 @@ async function continueRefreshPage(
             })
           : state?.watched && matches;
         if (!watched) {
+          // Providers often fill in release details without changing the season count.
+          if (
+            requestedSeason !== current.season &&
+            season.refreshAfter <= Date.now() &&
+            (!candidate.name.trim() || genericEpisodeName(candidate) || !candidate.overview?.trim())
+          ) {
+            // Resume at this chunk with a fresh request budget if an earlier season used it.
+            if (requestedSeason !== undefined) break scan;
+            await loadMissingMetadata(ctx, item, current.season);
+          }
+
           // Keep the coordinate, but don't index an empty provider slot as aired.
           const placeholder = isEpisodePlaceholder(candidate);
-          if (placeholder && !requestedMissingSeason && season.refreshAfter <= Date.now())
-            await loadMissingMetadata(ctx, item, current.season);
           const nextEpisode: NonNullable<Doc<'items'>['nextEpisode']> = {
             season: candidate.season,
             episode: candidate.episode,

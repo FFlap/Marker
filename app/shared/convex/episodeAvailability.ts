@@ -7,7 +7,7 @@ type EpisodeAvailability = {
 };
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const genericEpisodeName = (episode: EpisodeAvailability) =>
+export const genericEpisodeName = (episode: EpisodeAvailability) =>
   new RegExp(`^episode\\s+0*${episode.episode}$`, 'i').test(episode.name.trim());
 
 export const isEpisodePlaceholder = (episode: EpisodeAvailability) =>
