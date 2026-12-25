@@ -4,7 +4,7 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx } from './_generated/server';
 import { effectiveEpisodeWatched } from './library/seriesWatchState';
-import { isEpisodeReleased } from './episodeAvailability';
+import { genericEpisodeName, isEpisodeReleased } from './episodeAvailability';
 import { episodeMatchesCanonicalIdentity, seasonSummaryIdentityKey } from './episodeSummaries';
 import { requestRefresh } from './resolvedMetadata/touch';
 import { EPISODES_PER_CHUNK } from './seasonStorage';
@@ -294,6 +294,14 @@ async function continueRefreshPage(
             })
           : state?.watched && matches;
         if (!watched) {
+          // Providers often fill in release details without changing the season count.
+          if (
+            !requestedMissingSeason &&
+            season.refreshAfter <= Date.now() &&
+            (genericEpisodeName(candidate) || !candidate.overview?.trim())
+          )
+            await loadMissingMetadata(ctx, item, current.season);
+
           const nextEpisode: NonNullable<Doc<'items'>['nextEpisode']> = {
             season: candidate.season,
             episode: candidate.episode,

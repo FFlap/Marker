@@ -83,6 +83,37 @@ describe('watching entries own their episode loading', () => {
     },
   );
 
+  it('replaces an expired placeholder on tab refresh without an episode count change', async () => {
+    vi.setSystemTime(new Date('2026-10-01T10:00:00Z'));
+    const { asUser, settle, overview, fetchMock } = await setup();
+    const season = (name: string, overview?: string) =>
+      Response.json({
+        season_number: 1,
+        episodes: [{ id: 113, episode_number: 13, name, overview, air_date: today }],
+      });
+    let details = season('Episode 13');
+    const fetchProvider = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input) =>
+      String(input).endsWith('/season/1') ? details : fetchProvider(input),
+    );
+    await asUser.mutation(api.library.items.addItem, {
+      tmdbId: 88,
+      mediaType: 'tv',
+      title: 'Two seasons',
+      status: 'watching',
+    });
+    await settle();
+    expect((await overview()).watching).toMatchObject([{ episode: 13, name: 'Episode 13' }]);
+
+    details = season('Finale', 'The journey ends.');
+    vi.advanceTimersByTime(7 * 60 * 60 * 1000);
+    await asUser.mutation(api.episodeHub.refreshWatching, {});
+    await settle();
+    expect((await overview()).watching).toMatchObject([
+      { episode: 13, name: 'Finale', overview: 'The journey ends.' },
+    ]);
+  });
+
   it('advances into an unloaded season and keeps detail watch state in sync both ways', async () => {
     const { asUser, t, settle, overview } = await setup();
     const itemId = await asUser.mutation(api.library.items.addItem, {
