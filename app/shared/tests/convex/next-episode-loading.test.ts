@@ -83,6 +83,50 @@ describe('watching entries own their episode loading', () => {
     },
   );
 
+  it('never recommends Season 0, even when cached or after the regular finale', async () => {
+    const { asUser, t, settle, overview, fetchMock } = await setup();
+    const provider = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input) =>
+      new URL(String(input)).pathname.endsWith('/tv/88')
+        ? Response.json({
+            id: 88,
+            name: 'With specials',
+            genres: [],
+            seasons: [
+              { season_number: 0, name: 'Specials', episode_count: 1 },
+              { season_number: 1, name: 'Season 1', episode_count: 1 },
+            ],
+          })
+        : provider(input),
+    );
+    const itemId = await asUser.mutation(api.library.items.addItem, {
+      tmdbId: 88,
+      mediaType: 'tv',
+      title: 'With specials',
+      status: 'watching',
+    });
+    await settle();
+    expect((await overview()).watching).toMatchObject([{ season: 1, episode: 1 }]);
+    await asUser.mutation(api.library.episodes.setEpisodeState, {
+      itemId,
+      season: 1,
+      episode: 1,
+      watched: true,
+    });
+    await settle();
+    expect((await overview()).watching).toEqual([]);
+    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/season/0'))).toBe(false);
+    await t.run((ctx) =>
+      ctx.db.patch(itemId, {
+        nextEpisode: { season: 0, episode: 75, chunkIndex: 0, name: 'Bonus', airDate: today },
+      }),
+    );
+    expect((await overview()).watching).toEqual([]);
+    await asUser.mutation(api.episodeHub.refreshWatching, {});
+    await settle();
+    expect((await t.run((ctx) => ctx.db.get(itemId)))?.nextEpisode).toBeUndefined();
+  });
+
   it('checks cached dates and details while keeping real short-form anime', async () => {
     const { asUser, t, overview } = await setup();
     const itemId = await asUser.mutation(api.library.items.addItem, {
