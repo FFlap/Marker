@@ -35,6 +35,7 @@ const mocks = vi.hoisted(() => {
   return {
     navigate: vi.fn<(...args: unknown[]) => Promise<void>>(),
     searchNext: undefined as string | undefined,
+    searchFlow: undefined as "signIn" | "signUp" | undefined,
     signIn,
     signUp,
   };
@@ -50,7 +51,7 @@ vi.mock("@clerk/react", () => {
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: ReactNode }) => <a href="/">{children}</a>,
   useNavigate: () => mocks.navigate,
-  useSearch: () => ({ next: mocks.searchNext }),
+  useSearch: () => ({ next: mocks.searchNext, flow: mocks.searchFlow }),
 }));
 
 import { LoginPage } from "@/pages/login";
@@ -64,6 +65,7 @@ describe("login page", () => {
     mocks.signUp.status = null;
     mocks.signUp.missingFields = [];
     mocks.searchNext = undefined;
+    mocks.searchFlow = undefined;
     for (const mock of [
       mocks.signIn.create,
       mocks.signIn.finalize,
@@ -95,6 +97,26 @@ describe("login page", () => {
     rerender(<LoginPage />);
     expect(screen.queryByRole("heading", { name: "Choose a username." })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Log in" })).toBeInTheDocument();
+  });
+  it.each([
+    ["signUp", "Make it yours."],
+    ["signIn", "Sign in."],
+  ] as const)("opens the %s form the landing page asked for", (flow, heading) => {
+    mocks.searchFlow = flow;
+    render(<LoginPage />);
+    expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument();
+  });
+  it("keeps the address in step with the chosen form", () => {
+    mocks.searchNext = "/tags";
+    render(<LoginPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Sign up" }));
+    expect(mocks.navigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: { next: "/tags", flow: "signUp" }, replace: true }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Account options" }));
+    expect(mocks.navigate).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: { next: "/tags", flow: undefined }, replace: true }),
+    );
   });
   it("blocks an external post-login redirect", async () => {
     mocks.searchNext = "https://attacker.example";

@@ -1,38 +1,41 @@
-import { usePendingTasks } from "@/hooks/use-pending-tasks";
 import { Effect } from "effect";
-import { saveProfile } from "@marker/shared/clientEffects";
-import { useOperation } from "@/hooks/use-operation";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { Link } from "@tanstack/react-router";
-import { Check, X } from "lucide-react";
 import { useMutation, useQuery } from "convex/react";
 import { api } from "@marker/shared/api";
-import { SectionHeader } from "@/components/page";
+import { saveProfile } from "@marker/shared/clientEffects";
 import { Button } from "@/components/ui/button";
+import { Avatar, SectionHeading } from "@/components/ui/content";
+import { useToast } from "@/components/ui/toast";
+import { useOperation } from "@/hooks/use-operation";
+import { usePendingTasks } from "@/hooks/use-pending-tasks";
+import { cn } from "@/lib/utils";
 
-export function FollowRequestList({ compact = false }: { compact?: boolean }) {
+/** People asking to follow a private profile, each with Decline and Accept. */
+export function FollowRequestList({ className }: { className?: string }) {
   const runOperation = useOperation();
+  const toast = useToast();
   const requests = useQuery(api.profiles.followRequests, {});
   const respond = useMutation(api.profiles.respondToFollow);
-  const activeRequests = useRef(new Set<string>());
+  const active = useRef(new Set<string>());
   const [pending, setPending] = usePendingTasks();
-  const [error, setError] = useState("");
 
-  const handleRequest = async (username: string, accept: boolean) => {
-    if (activeRequests.current.has(username)) return;
-    activeRequests.current.add(username);
+  const handle = async (username: string, accept: boolean) => {
+    if (active.current.has(username)) return;
+    active.current.add(username);
     setPending((current) => new Set(current).add(username));
-    setError("");
     await runOperation.write(
       Effect.gen(function* () {
         yield* saveProfile(() => respond({ username, accept }));
       }),
       {
-        failure: () => {
-          setError("Couldn’t update that follow request.");
-        },
+        success: () =>
+          toast.show(
+            accept ? `@${username} can now follow you` : "Request declined",
+          ),
+        failure: () => toast.show("Couldn’t update this request"),
         settled: () => {
-          activeRequests.current.delete(username);
+          active.current.delete(username);
           setPending((current) => {
             const next = new Set(current);
             next.delete(username);
@@ -43,94 +46,61 @@ export function FollowRequestList({ compact = false }: { compact?: boolean }) {
     );
   };
 
-  if (requests === undefined)
-    return <div className="mt-6 h-20 animate-pulse rounded-xl bg-card" />;
-  if (!requests.length) return null;
-
+  // Nothing is shown while loading as well: requests are rare, so reserving room for them
+  // would leave a gap on almost every visit.
+  if (!requests?.length) return null;
   return (
-    <section
-      className={`${compact ? "mt-6" : "mt-9"} border-b border-border pb-8`}
-    >
-      <SectionHeader title="Follow requests" />
-      <div className="mt-2 divide-y divide-border">
-        {requests.map((request) => (
-          <div
-            key={request.username}
-            className="flex min-h-16 items-center gap-3 py-3"
-          >
-            <Link
-              to="/u/$username"
-              params={{ username: request.username }}
-              className="flex min-w-0 flex-1 items-center gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    <section className={cn("grid gap-2", className)}>
+      <SectionHeading title="Follow requests" count={requests.length} />
+      <ul className="-mx-3 grid">
+        {requests.map((request) => {
+          const busy = pending.has(request.username);
+          return (
+            <li
+              key={request.username}
+              className="flex min-h-[68px] items-center gap-3 rounded-md px-3"
             >
-              <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-card text-xs font-bold">
-                {request.avatarUrl ? (
-                  <img
-                    src={request.avatarUrl}
-                    alt=""
-                    className="size-full object-cover"
-                  />
-                ) : (
-                  request.username[0]?.toUpperCase()
-                )}
-              </div>
-              <span className="min-w-0">
-                <strong className="block truncate text-sm">
-                  @{request.username}
-                </strong>
-                <span className="text-xs text-muted-foreground">
-                  {request.followerCount.toLocaleString()} follower
-                  {request.followerCount === 1 ? "" : "s"}
+              <Link
+                to="/u/$username"
+                params={{ username: request.username }}
+                className="flex min-w-0 flex-1 items-center gap-3 rounded-md"
+              >
+                <Avatar
+                  username={request.username}
+                  url={request.avatarUrl}
+                  size={42}
+                />
+                <span className="grid min-w-0">
+                  <span className="truncate text-row-title text-fg">
+                    @{request.username}
+                  </span>
+                  <span className="text-meta text-fg-muted">
+                    {request.followerCount.toLocaleString()} follower
+                    {request.followerCount === 1 ? "" : "s"}
+                  </span>
                 </span>
-              </span>
-            </Link>
-            {compact ? (
-              <>
-                <Button
-                  aria-label={`Decline @${request.username}`}
-                  variant="ghost"
-                  size="icon"
-                  disabled={pending.has(request.username)}
-                  onClick={() => void handleRequest(request.username, false)}
-                >
-                  <X className="size-4" />
-                </Button>
-                <Button
-                  aria-label={`Accept @${request.username}`}
-                  size="icon"
-                  disabled={pending.has(request.username)}
-                  onClick={() => void handleRequest(request.username, true)}
-                >
-                  <Check className="size-4" />
-                </Button>
-              </>
-            ) : (
-              <>
-                <Button
-                  variant="ghost"
-                  aria-label={`Decline @${request.username}`}
-                  disabled={pending.has(request.username)}
-                  onClick={() => void handleRequest(request.username, false)}
-                >
-                  Decline
-                </Button>
-                <Button
-                  aria-label={`Accept @${request.username}`}
-                  disabled={pending.has(request.username)}
-                  onClick={() => void handleRequest(request.username, true)}
-                >
-                  Accept
-                </Button>
-              </>
-            )}
-          </div>
-        ))}
-      </div>
-      {error ? (
-        <p role="alert" className="mt-3 text-xs text-destructive">
-          {error}
-        </p>
-      ) : null}
+              </Link>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label={`Decline @${request.username}`}
+                disabled={busy}
+                onClick={() => void handle(request.username, false)}
+              >
+                Decline
+              </Button>
+              <Button
+                size="sm"
+                aria-label={`Accept @${request.username}`}
+                disabled={busy}
+                onClick={() => void handle(request.username, true)}
+              >
+                Accept
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

@@ -19,14 +19,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@clerk/react", () => ({
   useAuth: () => ({ sessionId: mocks.sessionId }),
 }));
-vi.mock("@tanstack/react-router", () => ({
-  useParams: () => ({ username: mocks.username }),
-  useNavigate: () => vi.fn<() => Promise<void>>(),
-  useRouter: () => ({ history: { canGoBack: () => false } }),
-  Link: ({ children }: { children: React.ReactNode }) => (
-    <a href="/">{children}</a>
-  ),
-}));
+vi.mock("@tanstack/react-router", async () => {
+  const mock = await import("./router-mock");
+  return { ...mock, useParams: () => ({ username: mocks.username }) };
+});
 vi.mock("convex/react", () => ({
   useMutation: () => mocks.follow,
   useQuery: () => ({

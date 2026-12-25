@@ -1,27 +1,55 @@
+import { Brand } from "@/components/brand";
+import { Button } from "@/components/ui/button";
+
 export function AccountLinkError({ onRetry }: { onRetry: () => void }) {
   return (
     <div
       role="alert"
-      className="grid min-h-screen place-items-center px-6 text-center text-sm text-destructive"
+      className="grid min-h-dvh place-items-center px-6 text-center"
     >
-      <div>
-        <p>We couldn’t link this account to Marker.</p>
-        <button
-          type="button"
-          className="mt-3 block w-full underline"
-          onClick={onRetry}
-        >
+      <div className="grid animate-rise-in justify-items-center gap-2">
+        <Brand compact />
+        <p className="mt-5 text-row-title text-fg">
+          We couldn’t link this account to Marker
+        </p>
+        <p className="text-body text-fg-muted">
+          Check your connection, then try again.
+        </p>
+        <Button className="mt-5" onClick={onRetry}>
           Try again
-        </button>
+        </Button>
       </div>
     </div>
   );
 }
 
+/** The brief wait while sign-in is checked: an empty screen, so the page simply appears. */
 export function AccountLoading() {
   return (
-    <div className="grid min-h-screen place-items-center text-sm text-muted-foreground">
-      Opening Marker…
+    <div className="min-h-dvh" aria-busy="true">
+      <span className="sr-only">Opening Marker…</span>
     </div>
+  );
+}
+
+/** A whole-screen message (page not found, a page that failed) with a way home. */
+export function StatusScreen({
+  title,
+  detail,
+}: {
+  title: string;
+  detail?: string;
+}) {
+  return (
+    <main className="grid min-h-dvh place-items-center p-6 text-center">
+      <div className="grid animate-rise-in justify-items-center gap-2">
+        <Brand compact />
+        <h1 className="mt-5 text-screen-title text-fg">{title}</h1>
+        {detail ? <p className="text-body text-fg-muted">{detail}</p> : null}
+        <Button asChild className="mt-5">
+          <a href="/">Back to Marker</a>
+        </Button>
+      </div>
+    </main>
   );
 }
