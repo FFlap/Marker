@@ -355,6 +355,10 @@ export async function refreshNextEpisode(
   if (!context || context.title.refreshAfter <= Date.now()) await loadMissingMetadata(ctx, item);
   const cursor = context ? firstCursor(context, item, watchedEpisode) : undefined;
   if (!cursor) {
+    // Reclassification can replace a watched mini with a new OVA at the same count.
+    // The metadata request checks season freshness before contacting the provider.
+    if (context?.seasons.some((entry) => entry.season === 0))
+      await loadMissingMetadata(ctx, item, 0);
     if (existing) await ctx.db.delete(existing._id);
     if (item.nextEpisode !== undefined) await ctx.db.patch(item._id, { nextEpisode: undefined });
     return { state: 'completed', chunkPairsRead: 0 };

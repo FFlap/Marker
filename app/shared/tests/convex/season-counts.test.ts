@@ -710,7 +710,7 @@ it('keeps real OVAs but rejects minis with copied runtimes even on cached TVDB l
       return Response.json({
         data: {
           id,
-          runtime: id === 75 ? 3 : 24,
+          runtime: id === 75 ? 3 : id === 76 ? 50 : 24,
           tagOptions: [
             { tagName: 'Special Category', name: id === 77 ? 'Webisodes and Shorts' : 'OVAs' },
           ],
@@ -725,7 +725,7 @@ it('keeps real OVAs but rejects minis with copied runtimes even on cached TVDB l
       order,
       season: 0,
     });
-    expect(specials.map((episode) => episode.id)).toEqual([76]);
+    expect(specials).toMatchObject([{ id: 76, runtime: 50 }]);
   }
   expect(lookups).toBe(3);
 });

@@ -584,7 +584,12 @@ const classifySpecialsEffect = Effect.fnUntraced(function* (
   }
 
   return {
-    episodes: episodes.filter((episode) => episode.season !== 0 || includedIds.has(episode.id)),
+    episodes: episodes.flatMap((episode) => {
+      if (episode.season !== 0) return [episode];
+      if (!includedIds.has(episode.id)) return [];
+      const runtime = candidates.get(episode.id)?.runtime;
+      return [runtime === undefined ? episode : { ...episode, runtime }];
+    }),
     pendingSpecials:
       checks.filter(({ result }) => !isResolvedSpecial(result)).length + pendingFromTmdb,
   };

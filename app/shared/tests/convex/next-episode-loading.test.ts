@@ -83,6 +83,42 @@ describe('watching entries own their episode loading', () => {
     },
   );
 
+  it('rechecks a completed Specials season when a watched mini is replaced at the same count', async () => {
+    vi.setSystemTime(new Date('2026-10-01T10:00:00Z'));
+    const { asUser, settle, overview, fetchMock } = await setup();
+    let special = { id: 75, episode_number: 75, name: 'Mini', runtime: 3 };
+    fetchMock.mockImplementation(async (input) =>
+      new URL(String(input)).pathname.endsWith('/season/0')
+        ? Response.json({ season_number: 0, episodes: [{ ...special, air_date: today }] })
+        : Response.json({
+            id: 88,
+            name: 'Specials',
+            genres: [],
+            seasons: [{ season_number: 0, name: 'Specials', episode_count: 1 }],
+          }),
+    );
+    const itemId = await asUser.mutation(api.library.items.addItem, {
+      tmdbId: 88,
+      mediaType: 'tv',
+      title: 'Specials',
+      status: 'watching',
+    });
+    await settle();
+    await asUser.mutation(api.library.episodes.setEpisodeState, {
+      itemId,
+      season: 0,
+      episode: 75,
+      watched: true,
+    });
+    await settle();
+    expect((await overview()).watching).toEqual([]);
+    special = { id: 76, episode_number: 76, name: 'New OVA', runtime: 24 };
+    vi.advanceTimersByTime(7 * 60 * 60 * 1000);
+    await asUser.mutation(api.episodeHub.refreshWatching, {});
+    await settle();
+    expect((await overview()).watching).toMatchObject([{ season: 0, episode: 76 }]);
+  });
+
   it('shows a new full-length special after the regular finale and skips minis', async () => {
     const { asUser, t, settle, overview, fetchMock } = await setup();
     const provider = fetchMock.getMockImplementation()!;
