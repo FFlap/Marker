@@ -23,13 +23,42 @@ export const checkpoint = internalMutation({
   args: {
     ...args,
     feed: v.number(),
+    endFeed: v.optional(v.number()),
     page: v.number(),
+    endPage: v.optional(v.number()),
     totalPages: v.number(),
     candidates: v.array(candidateValidator),
+    scheduleNext: v.optional(v.boolean()),
   },
   returns: v.boolean(),
-  handler: async (ctx, { month, region, token, feed, page, totalPages, candidates }) => {
+  handler: async (
+    ctx,
+    {
+      month,
+      region,
+      token,
+      feed,
+      endFeed,
+      page,
+      endPage,
+      totalPages,
+      candidates,
+      scheduleNext = true,
+    },
+  ) => {
     if (candidates.length > 1000) throw new Error('Discovery page exceeds the storage limit');
+    const feeds = region === 'tv' ? 1 : 2;
+    const lastFeed = endFeed ?? feed;
+    const lastPage = endPage ?? page;
+    if (
+      !Number.isInteger(lastFeed) ||
+      lastFeed < feed ||
+      lastFeed >= feeds ||
+      !Number.isInteger(lastPage) ||
+      (lastFeed === feed && lastPage < page) ||
+      (lastFeed === feed && lastPage > page && lastPage > totalPages)
+    )
+      throw new Error('Invalid discovery page range');
     const row = await ctx.db
       .query('calendarMonths')
       .withIndex('by_region_month', (q) => q.eq('region', region).eq('month', month))
@@ -42,29 +71,48 @@ export const checkpoint = internalMutation({
       (row.discoveryPage ?? 1) !== page
     )
       return false;
-    let count = row.stagingCount ?? 0;
+    const uniqueCandidates: typeof candidates = [];
+    const seen = new Set<string>();
     for (const candidate of candidates) {
-      const existing = await ctx.db
-        .query('calendarCandidates')
-        .withIndex('by_catalog_title', (q) =>
-          q
-            .eq('region', region)
-            .eq('month', month)
-            .eq('version', row.stagingVersion!)
-            .eq('mediaType', candidate.mediaType)
-            .eq('tmdbId', candidate.tmdbId),
-        )
-        .unique();
-      if (!existing)
-        await ctx.db.insert('calendarCandidates', {
+      const key = `${candidate.mediaType}:${candidate.tmdbId}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      uniqueCandidates.push(candidate);
+    }
+    let count = row.stagingCount ?? 0;
+    const toInsert =
+      count === 0
+        ? uniqueCandidates
+        : (
+            await Promise.all(
+              uniqueCandidates.map(async (candidate) => {
+                const existing = await ctx.db
+                  .query('calendarCandidates')
+                  .withIndex('by_catalog_title', (q) =>
+                    q
+                      .eq('region', region)
+                      .eq('month', month)
+                      .eq('version', row.stagingVersion!)
+                      .eq('mediaType', candidate.mediaType)
+                      .eq('tmdbId', candidate.tmdbId),
+                  )
+                  .unique();
+                return existing ? null : candidate;
+              }),
+            )
+          ).filter((entry): entry is NonNullable<typeof entry> => entry !== null);
+    await Promise.all(
+      toInsert.map((candidate) =>
+        ctx.db.insert('calendarCandidates', {
           month,
           region,
-          version: row.stagingVersion,
+          version: row.stagingVersion!,
           ordinal: count++,
           ...candidate,
-        });
-    }
-    const next = advanceDiscovery(feed, page, totalPages, region === 'tv' ? 1 : 2);
+        }),
+      ),
+    );
+    const next = advanceDiscovery(lastFeed, lastPage, totalPages, feeds);
     const done = next.state === 'publish';
     await ctx.db.patch(
       row._id,
@@ -86,12 +134,12 @@ export const checkpoint = internalMutation({
         : {
             stagingCount: count,
             discoveryFailures: 0,
-            discoveryFeed: next.state === 'next' ? next.feed : feed,
-            discoveryPage: next.state === 'next' ? next.page : page,
+            discoveryFeed: next.state === 'next' ? next.feed : lastFeed,
+            discoveryPage: next.state === 'next' ? next.page : lastPage,
             leaseExpiresAt: Date.now() + 120_000,
           },
     );
-    if (!done)
+    if (!done && scheduleNext)
       await ctx.scheduler.runAfter(0, internal.calendarDiscovery.continueDiscovery, {
         month,
         region,

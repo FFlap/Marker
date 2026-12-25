@@ -84,19 +84,43 @@ async function write(
 }
 
 describe('resumable calendar discovery', () => {
-  it('does no provider work on the cold request and durably enqueues discovery', async () => {
-    const { t, asUser } = await fixture(21);
-    const fetch = vi.fn();
-    vi.stubGlobal('fetch', fetch);
-    expect(await asUser.action(api.calendar.upcoming, window)).toMatchObject({
-      refreshPending: true,
-      retryAfterMs: 1000,
+  it('completes cold large-library discovery inline in one request and defers when a lease is already active', async () => {
+    const { t, asUser } = await fixture(61);
+    const fetch = vi.fn(async (input: string) => {
+      const url = new URL(input);
+      if (url.pathname.endsWith('/discover/tv')) {
+        const page = Number(url.searchParams.get('page'));
+        return new Response(JSON.stringify({ total_pages: 3, results: [{ id: page }] }));
+      }
+      if (url.pathname.endsWith('/season/1')) {
+        return new Response(
+          JSON.stringify({
+            episodes: [{ air_date: '2026-10-12', season_number: 1, episode_number: 1 }],
+          }),
+        );
+      }
+      return new Response(
+        JSON.stringify({ seasons: [{ season_number: 1, air_date: '2026-10-01' }] }),
+      );
     });
-    expect(fetch).not.toHaveBeenCalled();
+    vi.stubGlobal('fetch', fetch);
+    const loaded = await asUser.action(api.calendar.upcoming, window);
+    expect(loaded.refreshPending).toBeUndefined();
+    expect(loaded.events).toHaveLength(3);
+    expect(loaded.nextCursor).toBeNull();
     const scheduled = await t.run((ctx) => ctx.db.system.query('_scheduled_functions').collect());
-    expect(scheduled.map((fn) => fn.name)).toEqual(
-      expect.arrayContaining(['calendarDiscovery:continueDiscovery', 'calendarRefresh:recover']),
-    );
+    expect(scheduled.map((fn) => fn.name)).toContain('calendarRefresh:recover');
+
+    // When another worker already owns an active lease on an unpublished month, defer quickly.
+    const { t: t2, asUser: asUser2 } = await fixture(61);
+    await t2.mutation(internal.calendarCatalog.claim, job);
+    const fetch2 = vi.fn();
+    vi.stubGlobal('fetch', fetch2);
+    expect(await asUser2.action(api.calendar.upcoming, window)).toMatchObject({
+      refreshPending: true,
+      retryAfterMs: 250,
+    });
+    expect(fetch2).not.toHaveBeenCalled();
   });
   it('resumes page 301 after the shared budget resets without skipping or replaying pages', async () => {
     const { t, userId } = await fixture(21);
@@ -115,8 +139,7 @@ describe('resumable calendar discovery', () => {
       }),
     );
     await t.mutation(internal.calendarCatalog.claim, job);
-    for (let page = 1; page <= 301; page++)
-      await t.action(internal.calendarDiscovery.continueDiscovery, job);
+    await t.action(internal.calendarDiscovery.continueDiscovery, job);
     expect(requested).toHaveLength(300);
     expect(await t.query(internal.calendarRefresh.progress, job)).toEqual({ feed: 0, page: 301 });
     expect(
@@ -124,7 +147,9 @@ describe('resumable calendar discovery', () => {
     ).toMatchObject({ version: '' });
     vi.setSystemTime(now + 60_001);
     await t.action(internal.calendarDiscovery.continueDiscovery, job);
-    expect(requested).toEqual(Array.from({ length: 301 }, (_, i) => i + 1));
+    expect([...requested].sort((a, b) => a - b)).toEqual(
+      Array.from({ length: 301 }, (_, i) => i + 1),
+    );
     expect(await t.run((ctx) => ctx.db.query('calendarMonths').first())).toMatchObject({
       candidateCount: 301,
       version: 'worker',

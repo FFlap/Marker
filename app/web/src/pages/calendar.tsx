@@ -1,20 +1,34 @@
 import {
+  createContext,
   useCallback,
+  useContext,
   useEffect,
   useMemo,
   useState,
   useSyncExternalStore,
+  type ReactNode,
 } from "react";
 import { ChevronLeft, ChevronRight, Film, Tv2 } from "lucide-react";
-import { useAction, useQuery } from "convex/react";
+import { useAction, useConvex, useQuery } from "convex/react";
 import { api } from "@marker/shared/api";
 import { Page, PageHeader } from "@/components/page";
 import {
   currentCalendarMonth,
+  type CalendarCachedFetch,
   type CalendarEvent,
 } from "@marker/shared/calendar";
 import { CalendarCache } from "@marker/shared/calendarCache";
 import { localDateKey as dateKey } from "@/hooks/use-local-today";
+
+const CalendarContext = createContext<CalendarCache | null>(null);
+
+export function CalendarProvider({ children }: { children: ReactNode }) {
+  const [cache] = useState(() => new CalendarCache());
+  useEffect(() => () => cache.dispose(), [cache]);
+  return (
+    <CalendarContext.Provider value={cache}>{children}</CalendarContext.Provider>
+  );
+}
 
 function CalendarDay({
   day,
@@ -105,14 +119,24 @@ function regionFromLocale() {
 }
 
 export function CalendarPage() {
+  const convex = useConvex();
   const upcoming = useAction(api.calendar.upcoming);
   const fetchUpcoming = useCallback(
     (args: Parameters<typeof upcoming>[0]) => upcoming(args),
     [upcoming],
   );
+  const fetchCached = useMemo<CalendarCachedFetch | undefined>(
+    () =>
+      convex && api.calendar.cachedMonth
+        ? (args) => convex.query(api.calendar.cachedMonth, args)
+        : undefined,
+    [convex],
+  );
   const libraryRevision = useQuery(api.calendarLibrary.revision);
-  const [cache] = useState(() => new CalendarCache());
-  useEffect(() => () => cache.dispose(), [cache]);
+  const sharedCache = useContext(CalendarContext);
+  const [localCache] = useState(() => (sharedCache ? null : new CalendarCache()));
+  useEffect(() => () => localCache?.dispose(), [localCache]);
+  const cache = sharedCache ?? localCache!;
   const [month, setMonth] = useState(() => monthStart(new Date(Date.now())));
   const [today, setToday] = useState(() => dateKey(new Date(Date.now())));
   const [selectedDate, setSelectedDate] = useState(() =>
@@ -154,12 +178,25 @@ export function CalendarPage() {
     cache.setLibraryRevision(libraryRevision);
     const load = () => {
       setToday(dateKey(new Date(Date.now())));
-      void cache.load(monthKey, region, fetchUpcoming);
+      void cache.load(monthKey, region, fetchUpcoming, false, fetchCached);
     };
     load();
     window.addEventListener("focus", load);
     return () => window.removeEventListener("focus", load);
-  }, [cache, monthKey, region, fetchUpcoming, libraryRevision]);
+  }, [cache, monthKey, region, fetchUpcoming, fetchCached, libraryRevision]);
+
+  const prefetchNextMonth = useCallback(() => {
+    if (libraryRevision === undefined) return;
+    const [year, monthNumber] = monthKey.split("-").map(Number);
+    const next = new Date(year, monthNumber, 1);
+    void cache.load(
+      dateKey(next).slice(0, 7),
+      region,
+      fetchUpcoming,
+      false,
+      fetchCached,
+    );
+  }, [cache, monthKey, region, fetchUpcoming, fetchCached, libraryRevision]);
 
   const changeMonth = (next: Date) => {
     const nextMonth = monthStart(next);
@@ -223,6 +260,8 @@ export function CalendarPage() {
             <button
               type="button"
               aria-label="Next month"
+              onMouseEnter={prefetchNextMonth}
+              onFocus={prefetchNextMonth}
               onClick={() =>
                 changeMonth(
                   new Date(

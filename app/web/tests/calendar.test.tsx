@@ -6,21 +6,31 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CalendarFetch } from "@marker/shared/calendar";
+import type {
+  CalendarCachedFetch,
+  CalendarFetch,
+} from "@marker/shared/calendar";
 import { StrictMode } from "react";
 
 const upcoming = vi.fn<CalendarFetch>();
+let cachedMonthQuery: CalendarCachedFetch | undefined;
 let libraryRevision: number | undefined = 0;
+
+const mockConvex = {
+  query: (_ref: unknown, args: Parameters<CalendarCachedFetch>[0]) =>
+    cachedMonthQuery!(args),
+};
 
 vi.mock("convex/react", () => ({
   useAction: () => upcoming,
+  useConvex: () => (cachedMonthQuery ? mockConvex : undefined),
   useQuery: () => libraryRevision,
 }));
 vi.mock("@/lib/utils", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/utils")>()),
 }));
 
-import { CalendarPage } from "@/pages/calendar";
+import { CalendarPage, CalendarProvider } from "@/pages/calendar";
 
 describe("calendar partial failures", () => {
   afterEach(() => {
@@ -30,6 +40,7 @@ describe("calendar partial failures", () => {
   });
   beforeEach(() => {
     libraryRevision = 0;
+    cachedMonthQuery = undefined;
     upcoming.mockReset();
     upcoming.mockResolvedValue({
       events: [],
@@ -202,5 +213,38 @@ describe("calendar partial failures", () => {
       ),
     );
     expect(upcoming).toHaveBeenCalledTimes(3);
+  });
+
+  it("uses cachedMonth query for warm loads without calling upcoming action and persists across remounts", async () => {
+    const now = new Date();
+    const date = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const queryMock = vi.fn<CalendarCachedFetch>(async () => ({
+      events: [{ id: "warm", date, kind: "movie", title: "Warm movie" }],
+      region: "US",
+      complete: true,
+      oldestRefreshedAt: Date.now(),
+    }));
+    cachedMonthQuery = queryMock;
+    const view = render(
+      <CalendarProvider>
+        <CalendarPage />
+      </CalendarProvider>,
+    );
+    await waitFor(() =>
+      expect(screen.getAllByText("Warm movie")).toHaveLength(2),
+    );
+    expect(queryMock).toHaveBeenCalledTimes(1);
+    expect(upcoming).not.toHaveBeenCalled();
+
+    // Navigating away and returning inside CalendarProvider reuses the in-memory cache with 0 RPCs.
+    view.rerender(<CalendarProvider><div /></CalendarProvider>);
+    view.rerender(
+      <CalendarProvider>
+        <CalendarPage />
+      </CalendarProvider>,
+    );
+    expect(screen.getAllByText("Warm movie")).toHaveLength(2);
+    expect(queryMock).toHaveBeenCalledTimes(1);
+    expect(upcoming).not.toHaveBeenCalled();
   });
 });

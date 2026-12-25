@@ -69,6 +69,84 @@ export async function putNonFatal(
   }
 }
 
+export const CALENDAR_SNAPSHOT_WRITE_BATCH_SIZE = 8;
+
+export async function putBatchNonFatal(
+  ctx: SnapshotActionCtx,
+  items: { key: string; value: unknown; refreshedAt?: number }[],
+  metricKey: string,
+) {
+  if (!items.length) return;
+  const deduped = new Map<string, { value: unknown; refreshedAt?: number }>();
+  for (const item of items) {
+    const previous = deduped.get(item.key);
+    if (
+      !previous ||
+      (item.refreshedAt ?? Number.POSITIVE_INFINITY) >=
+        (previous.refreshedAt ?? Number.NEGATIVE_INFINITY)
+    ) {
+      deduped.set(item.key, { value: item.value, refreshedAt: item.refreshedAt });
+    }
+  }
+  const prepared: {
+    key: string;
+    entry: { kind: SnapshotKind; value: unknown };
+    refreshedAt?: number;
+    bytes: number;
+  }[] = [];
+  for (const [key, { value: rawValue, refreshedAt }] of deduped) {
+    try {
+      const kind = kindForKey(key);
+      const value = boundedSnapshotValue(rawValue);
+      const bytes = isTruncatedSnapshot(value) ? 128 : serializedBytes(value);
+      prepared.push({
+        key,
+        entry: { kind: isTruncatedSnapshot(value) ? 'truncated' : kind, value },
+        ...(refreshedAt !== undefined && { refreshedAt }),
+        bytes,
+      });
+    } catch (error) {
+      console.warn('[provider-snapshot-write-skipped]', metricKey, error);
+    }
+  }
+  type BatchEntry = {
+    key: string;
+    entry: { kind: SnapshotKind; value: unknown };
+    refreshedAt?: number;
+  };
+  const batches: BatchEntry[][] = [];
+  let current: BatchEntry[] = [];
+  let currentBytes = 0;
+  for (const item of prepared) {
+    if (
+      current.length >= CALENDAR_SNAPSHOT_WRITE_BATCH_SIZE ||
+      (current.length > 0 && currentBytes + item.bytes > 2 * 1024 * 1024)
+    ) {
+      batches.push(current);
+      current = [];
+      currentBytes = 0;
+    }
+    current.push({
+      key: item.key,
+      entry: item.entry,
+      ...(item.refreshedAt !== undefined && { refreshedAt: item.refreshedAt }),
+    });
+    currentBytes += item.bytes;
+  }
+  if (current.length) batches.push(current);
+  for (let offset = 0; offset < batches.length; offset += 4) {
+    await Promise.all(
+      batches.slice(offset, offset + 4).map(async (entries) => {
+        try {
+          await ctx.runMutation(internal.providerSnapshots.putBatch, { entries });
+        } catch (error) {
+          console.warn('[provider-snapshot-write-skipped]', metricKey, error);
+        }
+      }),
+    );
+  }
+}
+
 export const get = internalQuery({
   args: { key: v.string() },
   returns: v.union(
@@ -155,6 +233,55 @@ export const put = internalMutation({
     const next = { entry, refreshedAt: Date.now() };
     if (existing) await ctx.db.patch(existing._id, next);
     else await ctx.db.insert('providerSnapshots', { key, ...next });
+    return null;
+  },
+});
+
+export const putBatch = internalMutation({
+  args: {
+    entries: v.array(
+      v.object({
+        key: v.string(),
+        entry: providerSnapshotEntryValidator,
+        refreshedAt: v.optional(v.number()),
+      }),
+    ),
+  },
+  returns: v.null(),
+  handler: async (ctx, { entries }) => {
+    if (entries.length > CALENDAR_SNAPSHOT_WRITE_BATCH_SIZE)
+      throw new Error('Snapshot batch exceeds storage limit');
+    const now = Date.now();
+    const deduped = new Map<
+      string,
+      { entry: Infer<typeof providerSnapshotEntryValidator>; refreshedAt: number }
+    >();
+    for (const { key, entry, refreshedAt } of entries) {
+      if (!key || key.length > 500) throw new Error('Invalid provider snapshot key');
+      const timestamp = refreshedAt ?? now;
+      const previous = deduped.get(key);
+      if (!previous || timestamp >= previous.refreshedAt) {
+        deduped.set(key, { entry, refreshedAt: timestamp });
+      }
+    }
+    const items = [...deduped.entries()];
+    const existing = await Promise.all(
+      items.map(([key]) =>
+        ctx.db
+          .query('providerSnapshots')
+          .withIndex('by_key', (query) => query.eq('key', key))
+          .unique(),
+      ),
+    );
+    await Promise.all(
+      items.map(([key, { entry, refreshedAt }], index) => {
+        const row = existing[index];
+        if (row && row.refreshedAt > refreshedAt) return Promise.resolve();
+        return row
+          ? ctx.db.patch(row._id, { entry, refreshedAt })
+          : ctx.db.insert('providerSnapshots', { key, entry, refreshedAt });
+      }),
+    );
     return null;
   },
 });

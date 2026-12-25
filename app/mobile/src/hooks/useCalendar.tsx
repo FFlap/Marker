@@ -3,16 +3,17 @@ import {
   useCallback,
   useEffect,
   useContext,
+  useMemo,
   useState,
   useSyncExternalStore,
   type ReactNode,
 } from 'react';
 import { AppState } from 'react-native';
 import { useFocusEffect } from 'expo-router';
-import { useAction, useQuery } from 'convex/react';
+import { useAction, useConvex, useQuery } from 'convex/react';
 import { api } from '@marker/shared/api';
 import { CalendarCache } from '@marker/shared/calendarCache';
-import { currentCalendarMonth } from '@marker/shared/calendar';
+import { currentCalendarMonth, type CalendarCachedFetch } from '@marker/shared/calendar';
 import { deviceRegion } from '@/lib/calendar';
 
 const CalendarContext = createContext<CalendarCache | null>(null);
@@ -26,10 +27,18 @@ export function CalendarProvider({ children }: { children: ReactNode }) {
 export function useCalendar(date: string, prefetch = false) {
   const cache = useContext(CalendarContext);
   if (!cache) throw new Error('CalendarProvider is required');
+  const convex = useConvex();
   const upcomingAction = useAction(api.calendar.upcoming);
   const upcoming = useCallback(
     (args: Parameters<typeof upcomingAction>[0]) => upcomingAction(args),
     [upcomingAction],
+  );
+  const fetchCached = useMemo<CalendarCachedFetch | undefined>(
+    () =>
+      convex && api.calendar.cachedMonth
+        ? (args) => convex.query(api.calendar.cachedMonth, args)
+        : undefined,
+    [convex],
   );
   const libraryRevision = useQuery(api.calendarLibrary.revision);
   const [currentMonth, setCurrentMonth] = useState(currentCalendarMonth);
@@ -62,7 +71,7 @@ export function useCalendar(date: string, prefetch = false) {
         setCurrentMonth(nowMonth);
         if (!valid || month < nowMonth || libraryRevision === undefined) return;
         cache.setLibraryRevision(libraryRevision);
-        await cache.load(month, region, upcoming);
+        await cache.load(month, region, upcoming, false, fetchCached);
         if (
           !prefetch ||
           !active ||
@@ -74,7 +83,7 @@ export function useCalendar(date: string, prefetch = false) {
         if (!active || AppState.currentState === 'background') return;
         const neighbor = new Date(year, number, 1);
         const key = `${neighbor.getFullYear()}-${String(neighbor.getMonth() + 1).padStart(2, '0')}`;
-        await cache.load(key, region, upcoming);
+        await cache.load(key, region, upcoming, false, fetchCached);
       };
       void load();
       const subscription = AppState.addEventListener('change', (state) => {
@@ -84,7 +93,7 @@ export function useCalendar(date: string, prefetch = false) {
         active = false;
         subscription.remove();
       };
-    }, [cache, month, region, upcoming, valid, prefetch, libraryRevision]),
+    }, [cache, month, region, upcoming, fetchCached, valid, prefetch, libraryRevision]),
   );
 
   return { ...snapshot, valid, past, retry };

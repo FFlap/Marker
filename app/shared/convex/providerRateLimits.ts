@@ -47,11 +47,16 @@ export const consumeGlobalProviderLimiter = internalMutation({
 
 /** Small prepaid batches for a single action's parallel provider work. */
 export const reserveProviderBudget = internalMutation({
-  args: { provider: v.union(v.literal('tmdb'), v.literal('tvdb')) },
+  args: {
+    provider: v.union(v.literal('tmdb'), v.literal('tvdb')),
+    amount: v.optional(v.number()),
+  },
   returns: v.object({ amount: v.number(), expiresAt: v.number() }),
-  handler: async (ctx, { provider }) => {
+  handler: async (ctx, { provider, amount: requested = 8 }) => {
+    if (!Number.isInteger(requested) || requested < 1 || requested > 30)
+      throw new Error('Invalid provider budget reservation');
     const key = provider + '-global';
-    let amount = 8;
+    let amount = requested;
     if (!(await consumeWindowBudget(ctx, key, 300, 60_000, amount))) {
       amount = 1;
       if (!(await consumeWindowBudget(ctx, key, 300, 60_000, amount))) amount = 0;

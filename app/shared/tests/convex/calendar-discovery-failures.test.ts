@@ -34,7 +34,10 @@ async function fixture(budget: () => Promise<boolean>) {
   const t = convexTest(schema, modules);
   await t.mutation(internal.calendarCatalog.claim, job);
   const runMutation = vi.fn<ActionCtx['runMutation']>(async (ref, args) => {
-    if (getFunctionName(ref) === 'providerRateLimits:consumeGlobalProviderLimiter') return budget();
+    if (getFunctionName(ref) === 'providerRateLimits:reserveProviderBudget') {
+      const granted = await budget();
+      return { amount: granted ? 1 : 0, expiresAt: Date.now() + 60_000 };
+    }
     return t.mutation(ref, args);
   });
   const ctx = { runQuery: t.query, runMutation } as unknown as ActionCtx;

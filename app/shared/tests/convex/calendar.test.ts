@@ -416,6 +416,56 @@ describe('calendar episode dates', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
+  it('skips all prior seasons for ended shows without fetching season endpoints', async () => {
+    const { t, fetch } = await setup({
+      status: 'Ended',
+      last_air_date: '2026-08-15',
+      last_episode_to_air: { season_number: 2, episode_number: 10, air_date: '2026-08-15' },
+      next_episode_to_air: null,
+      seasons: [
+        { season_number: 0, air_date: '2024-01-01', episode_count: 3 },
+        { season_number: 1, air_date: '2024-05-01', episode_count: 10 },
+        { season_number: 2, air_date: '2025-05-01', episode_count: 10 },
+      ],
+    });
+    const upcoming = await scheduleFor(t, { startDate: '2026-09-01', endDate: '2026-09-30' });
+    expect(upcoming.events).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch.mock.calls[0]?.[0]).toContain('/tv/42');
+  });
+
+  it('serves warm months directly from cachedMonth query without provider calls', async () => {
+    const { t, base, fetch } = await setup({
+      seasons: [{ season_number: 1, air_date: '2026-09-02' }],
+    });
+    const args = { startDate: '2026-09-01', endDate: '2026-09-30', region: 'US' };
+    const cold = await t.query(api.calendar.cachedMonth, args);
+    expect(cold).toEqual({
+      events: [],
+      region: 'US',
+      complete: true,
+      oldestRefreshedAt: 0,
+    });
+    const loaded = await scheduleFor(t, args);
+    fetch.mockClear();
+    const warm = await t.query(api.calendar.cachedMonth, args);
+    expect(warm.complete).toBe(true);
+    expect(warm.events).toEqual(loaded.events);
+    expect(warm.oldestRefreshedAt).toBe(Date.now());
+    expect(fetch).not.toHaveBeenCalled();
+
+    await base.run((ctx) => ctx.db.insert('users', { clerkId: 'other-cached-user' }));
+    const other = await base
+      .withIdentity({ subject: 'other-cached-user' })
+      .query(api.calendar.cachedMonth, args);
+    expect(other).toEqual({
+      events: [],
+      region: 'US',
+      complete: true,
+      oldestRefreshedAt: null,
+    });
+  });
+
   it('returns a retry delay without repeatedly contending for an exhausted provider budget', async () => {
     const { t, base, fetch } = await setup({ seasons: [] });
     await base.run(async (ctx) => {
@@ -428,14 +478,14 @@ describe('calendar episode dates', () => {
         count: 300,
       });
     });
-    const budget = vi.spyOn(providerRateLimits.consumeGlobalProviderLimiter, '_handler');
+    const budget = vi.spyOn(providerRateLimits.reserveProviderBudget, '_handler');
     const limited = await t.action(api.calendar.upcoming, {
       startDate: '2026-09-01',
       endDate: '2026-09-30',
     });
     expect(limited.retryAfterMs).toBe(60_000);
     expect(limited.failedTitles.count).toBe(20);
-    expect(budget).toHaveBeenCalledTimes(2);
+    expect(budget).toHaveBeenCalledTimes(1);
     expect(fetch).not.toHaveBeenCalled();
   });
 });
@@ -497,7 +547,11 @@ describe('calendar repeat loading', () => {
       expect(schedule.events.every((event) => event.date === `2026-${month}-02`)).toBe(true);
       expect(schedule.failedTitles.count).toBe(0);
       expect(batchedRead).toHaveBeenCalledTimes(14);
-      expect(batchedRead.mock.calls.every(([, args]) => args.keys.length <= 20)).toBe(true);
+      expect(
+        batchedRead.mock.calls.every(
+          ([, args]) => args.keys.length <= snapshots.CALENDAR_SNAPSHOT_BATCH_SIZE,
+        ),
+      ).toBe(true);
     }
     expect(fetch).not.toHaveBeenCalled();
     expect(individualRead).not.toHaveBeenCalled();

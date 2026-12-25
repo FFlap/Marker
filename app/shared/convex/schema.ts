@@ -321,8 +321,10 @@ export default defineSchema({
     stagingVersion: v.optional(v.string()),
     stagingNextChunk: v.optional(v.number()),
     stagingRefreshedAt: v.optional(v.number()),
+    stagingPublishedAt: v.optional(v.number()),
     stagingExpiresAt: v.optional(v.number()),
     refreshedAt: v.number(),
+    publishedAt: v.optional(v.number()),
   })
     .index('by_key', ['key'])
     .index('by_month', ['month']),

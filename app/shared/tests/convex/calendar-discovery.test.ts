@@ -155,7 +155,7 @@ describe('date-first release discovery', () => {
     expect(request.mock.calls.filter(([path]) => path.includes('region=CA'))).toHaveLength(2);
   });
 
-  it('continues past 1500 unrelated candidates even when the first page is empty', async () => {
+  it('resolves a medium library across 1500+ candidates in one call and paginates huge libraries', async () => {
     const { t, asUser, userId } = await fixture(21, 0);
     await t.run(async (ctx) => {
       const catalog = await ctx.db
@@ -183,6 +183,15 @@ describe('date-first release discovery', () => {
     const fetch = vi.fn((args) => asUser.action(api.calendar.upcoming, args));
     const result = await loadCalendarPages(fetch, { ...window, cachedOnly: true }, () => {});
     expect(result.events.map((release) => release.tmdbId)).toEqual([1600]);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    // Libraries above the fast single-query threshold continue across 1500-candidate pages.
+    await t.run(async (ctx) => {
+      for (let id = 2000; id < 2380; id++) await ctx.db.insert('items', item(userId, id));
+    });
+    fetch.mockClear();
+    const paginated = await loadCalendarPages(fetch, { ...window, cachedOnly: true }, () => {});
+    expect(paginated.events.map((release) => release.tmdbId)).toEqual([1600]);
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(await fetch.mock.results[0].value).toMatchObject({ events: [] });
     expect(fetch.mock.calls[1][0].cursor).toEqual({
