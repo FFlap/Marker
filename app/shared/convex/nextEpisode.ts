@@ -4,7 +4,8 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx } from './_generated/server';
 import { effectiveEpisodeWatched } from './library/seriesWatchState';
-import { isEpisodeReleased } from './episodeAvailability';
+import { isAnimeShort } from './specialEpisodes';
+import { isEpisodePlaceholder } from './episodeAvailability';
 import { episodeMatchesCanonicalIdentity, seasonSummaryIdentityKey } from './episodeSummaries';
 import { requestRefresh } from './resolvedMetadata/touch';
 import { EPISODES_PER_CHUNK } from './seasonStorage';
@@ -279,6 +280,7 @@ async function continueRefreshPage(
         throw new Error('A canonical episode chunk has too many saved coordinates in its range');
       const savedByEpisode = new Map(saved.map((entry) => [entry.episode, entry]));
       for (const candidate of canonical) {
+        if (isAnimeShort(item, candidate)) continue;
         const state = savedByEpisode.get(candidate.episode);
         const matches = episodeMatchesCanonicalIdentity(
           state,
@@ -294,6 +296,10 @@ async function continueRefreshPage(
             })
           : state?.watched && matches;
         if (!watched) {
+          // Keep the coordinate, but don't index an empty provider slot as aired.
+          const placeholder = isEpisodePlaceholder(candidate);
+          if (placeholder && !requestedMissingSeason && season.refreshAfter <= Date.now())
+            await loadMissingMetadata(ctx, item, current.season);
           const nextEpisode: NonNullable<Doc<'items'>['nextEpisode']> = {
             season: candidate.season,
             episode: candidate.episode,
@@ -301,10 +307,9 @@ async function continueRefreshPage(
             seasonName: seasonInfo.name,
             ...(candidate.name && { name: candidate.name }),
             ...(candidate.overview && { overview: candidate.overview }),
-            ...(candidate.airDate && { airDate: candidate.airDate }),
-            ...(candidate.airDate === undefined && {
-              undatedReleased: isEpisodeReleased(candidate),
-            }),
+            ...(candidate.airDate && !placeholder
+              ? { airDate: candidate.airDate }
+              : { undatedReleased: !placeholder }),
             ...(candidate.runtime !== undefined && { runtime: candidate.runtime }),
             ...(candidate.imageUrl && { imageUrl: candidate.imageUrl }),
             ...(candidate.providerEpisodeId !== undefined && {

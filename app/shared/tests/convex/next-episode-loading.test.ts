@@ -83,6 +83,100 @@ describe('watching entries own their episode loading', () => {
     },
   );
 
+  it('checks cached dates and details while keeping real short-form anime', async () => {
+    const { asUser, t, overview } = await setup();
+    const itemId = await asUser.mutation(api.library.items.addItem, {
+      tmdbId: 88,
+      mediaType: 'tv',
+      title: 'Short series',
+      status: 'watching',
+    });
+    const next = {
+      season: 1,
+      episode: 2,
+      chunkIndex: 0,
+      name: 'Episode 2',
+      airDate: today,
+      runtime: 3,
+    };
+    await t.run((ctx) => ctx.db.patch(itemId, { isAnime: true, runtime: 4, nextEpisode: next }));
+    expect((await overview()).watching).toEqual([]);
+    const released = { ...next, overview: 'The race begins.' };
+    await t.run((ctx) => ctx.db.patch(itemId, { nextEpisode: released }));
+    expect((await overview()).watching).toMatchObject([{ episode: 2 }]);
+    await t.run((ctx) =>
+      ctx.db.patch(itemId, { nextEpisode: { ...released, airDate: '2026-10-02' } }),
+    );
+    expect((await overview()).watching).toEqual([]);
+  });
+
+  it('holds a past-dated empty slot until an expired season gains release details', async () => {
+    vi.setSystemTime(new Date('2026-10-01T10:00:00Z'));
+    const { asUser, settle, overview, fetchMock } = await setup();
+    const provider = fetchMock.getMockImplementation()!;
+    let name = 'Episode 02';
+    fetchMock.mockImplementation(async (input) =>
+      String(input).endsWith('/season/1')
+        ? Response.json({
+            season_number: 1,
+            episodes: [
+              { id: 102, episode_number: 2, name, air_date: '2026-09-15' },
+              { id: 103, episode_number: 3, name: 'Later', air_date: today },
+            ],
+          })
+        : provider(input),
+    );
+    await asUser.mutation(api.library.items.addItem, {
+      tmdbId: 88,
+      mediaType: 'tv',
+      title: 'Though I Am an Inept Villainess',
+      status: 'watching',
+    });
+    await settle();
+    expect((await overview()).watching).toEqual([]);
+    name = 'The second chapter';
+    vi.advanceTimersByTime(7 * 60 * 60 * 1000);
+    await asUser.mutation(api.episodeHub.refreshWatching, {});
+    await settle();
+    expect((await overview()).watching).toMatchObject([{ episode: 2, name }]);
+  });
+
+  it('filters a cached anime mini and advances to a full episode without marking the mini watched', async () => {
+    const { asUser, t, settle, overview, fetchMock } = await setup();
+    const provider = fetchMock.getMockImplementation()!;
+    const mini = { name: 'Starting Break Time from Zero #75', runtime: 3 };
+    fetchMock.mockImplementation(async (input) =>
+      String(input).endsWith('/season/1')
+        ? Response.json({
+            season_number: 1,
+            episodes: [
+              { id: 175, episode_number: 75, ...mini, air_date: today },
+              { id: 176, episode_number: 76, name: 'Return', runtime: 24, air_date: today },
+            ],
+          })
+        : provider(input),
+    );
+    const itemId = await asUser.mutation(api.library.items.addItem, {
+      tmdbId: 88,
+      mediaType: 'tv',
+      title: 'Re:ZERO',
+      status: 'watching',
+    });
+    await settle();
+    await t.run((ctx) =>
+      ctx.db.patch(itemId, {
+        isAnime: true,
+        runtime: 24,
+        nextEpisode: { season: 1, episode: 75, chunkIndex: 0, ...mini, airDate: today },
+      }),
+    );
+    expect((await overview()).watching).toEqual([]);
+    await asUser.mutation(api.episodeHub.refreshWatching, {});
+    await settle();
+    expect((await overview()).watching).toMatchObject([{ episode: 76 }]);
+    expect(await t.run((ctx) => ctx.db.query('episodes').collect())).toEqual([]);
+  });
+
   it('advances into an unloaded season and keeps detail watch state in sync both ways', async () => {
     const { asUser, t, settle, overview } = await setup();
     const itemId = await asUser.mutation(api.library.items.addItem, {
