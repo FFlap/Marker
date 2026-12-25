@@ -298,7 +298,7 @@ async function continueRefreshPage(
           if (
             !requestedMissingSeason &&
             season.refreshAfter <= Date.now() &&
-            (genericEpisodeName(candidate) || !candidate.overview?.trim())
+            (!candidate.name.trim() || genericEpisodeName(candidate) || !candidate.overview?.trim())
           )
             await loadMissingMetadata(ctx, item, current.season);
 
