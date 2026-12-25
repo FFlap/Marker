@@ -206,8 +206,10 @@ async function continueRefreshPage(
 
     if (
       !requestedMissingSeason &&
-      seasonInfo.episodeCount > (season.episodeCount ?? 0) &&
-      season.refreshedAt < context.title.refreshedAt
+      // A new classification can remove a cached special without increasing the count.
+      ((current.season === 0 && season.refreshAfter <= Date.now()) ||
+        (seasonInfo.episodeCount > (season.episodeCount ?? 0) &&
+          season.refreshedAt < context.title.refreshedAt))
     ) {
       await loadMissingMetadata(ctx, item, current.season);
       requestedMissingSeason = true;

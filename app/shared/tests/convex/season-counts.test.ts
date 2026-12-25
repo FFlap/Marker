@@ -686,6 +686,50 @@ it('fetches each series page once per request while completing multiple detail b
   expect(next.some((e) => e.id === 26)).toBe(false);
 });
 
+it('keeps real OVAs but rejects minis with copied runtimes even on cached TVDB lookups', async () => {
+  const t = convexTest({ schema, modules });
+  vi.stubEnv('TVDB_API_KEY', 'test-key');
+  vi.stubEnv('TMDB_API_READ_ACCESS_TOKEN', 'tmdb-token');
+  const episodes = [
+    { id: 1, seasonNumber: 1, number: 1, name: 'Premiere', runtime: 24 },
+    { id: 75, seasonNumber: 0, number: 75, name: 'Break Time #75', runtime: 24 },
+    { id: 76, seasonNumber: 0, number: 76, name: 'Holiday OVA', runtime: 24 },
+    { id: 77, seasonNumber: 0, number: 77, name: 'Bonus short', runtime: 24 },
+  ];
+  let lookups = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/login')) return Response.json({ data: { token: 'test' } });
+      if (url.includes('/series/')) return Response.json({ data: { episodes } });
+      if (url.includes('/tv/777/season/0'))
+        return Response.json({ season_number: 0, episodes: [] });
+      const id = Number(url.match(/\/episodes\/(\d+)\/extended$/)?.[1]);
+      lookups++;
+      return Response.json({
+        data: {
+          id,
+          runtime: id === 75 ? 3 : 24,
+          tagOptions: [
+            { tagName: 'Special Category', name: id === 77 ? 'Webisodes and Shorts' : 'OVAs' },
+          ],
+        },
+      });
+    }),
+  );
+  for (const order of ['official', 'absolute'] as const) {
+    const specials = await t.action(internal.tvdb.refreshSeason, {
+      tvdbId: 777,
+      tmdbId: 777,
+      order,
+      season: 0,
+    });
+    expect(specials.map((episode) => episode.id)).toEqual([76]);
+  }
+  expect(lookups).toBe(3);
+});
+
 it('skips micro-shorts before extended lookups and cross-checks untagged and movie-cut specials with TMDB', async () => {
   const t = convexTest({ schema, modules });
   vi.stubEnv('TVDB_API_KEY', 'test-key');

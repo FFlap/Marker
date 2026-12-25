@@ -159,7 +159,7 @@ export function classifySpecial(
     if (tmdbUnavailable) return 'pending';
     if (runtime === undefined || runtime < ctx.fullRuntime) return 'exclude';
     // Rescue full-length OVAs filed alongside a short series of the same name.
-    return !hasTmdbSeason0 || tmdb.state === 'match' ? 'include' : 'exclude';
+    return tmdb.state === 'match' ? 'include' : 'exclude';
   }
 
   // Untagged on TVDB (common for older anime): require full episode length and exclude movies/shorts.

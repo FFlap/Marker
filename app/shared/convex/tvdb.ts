@@ -450,6 +450,7 @@ type CachedSpecialRecord = {
   updated: string;
   checkedAt: number;
   categories?: string[];
+  runtime?: number;
   movie?: boolean;
   notFound?: boolean;
 };
@@ -470,7 +471,7 @@ const classifySpecialsEffect = Effect.fnUntraced(function* (
   if (!eligible.length)
     return { episodes: episodes.filter((episode) => episode.season !== 0), pendingSpecials: 0 };
 
-  const key = `tvdb:specials:v1:${tvdbId}`;
+  const key = `tvdb:specials:v2:${tvdbId}`;
   const stored = yield* attempt(() => ctx.runQuery(internal.providerSnapshots.get, { key }));
   const prior = new Map(
     (stored?.kind === 'tvdbSpecials' ? stored.value : []).map((row) => [row.id, row]),
@@ -486,6 +487,7 @@ const classifySpecialsEffect = Effect.fnUntraced(function* (
       updated: ep.updated,
       checkedAt: reusable ? last.checkedAt : 0,
       ...(reusable && last.categories !== undefined && { categories: last.categories }),
+      ...(reusable && last.runtime !== undefined && { runtime: last.runtime }),
       ...(reusable && last.movie !== undefined && { movie: last.movie }),
       ...(reusable && last.notFound && { notFound: true }),
     };
@@ -519,6 +521,8 @@ const classifySpecialsEffect = Effect.fnUntraced(function* (
         result.categories = records(detail.tagOptions)
           .filter((tag) => text(tag.tagName) === 'Special Category')
           .map((tag) => text(tag.name));
+        const runtime = integer(detail.runtime);
+        if (runtime !== undefined && runtime > 0) result.runtime = runtime;
         result.movie = ep.movie || isMovieRecord(detail);
         delete result.notFound;
       });
@@ -539,6 +543,7 @@ const classifySpecialsEffect = Effect.fnUntraced(function* (
     if (result.categories === undefined || result.notFound) continue;
     candidates.set(ep.id, {
       ...ep,
+      runtime: result.runtime ?? ep.runtime,
       movie: result.movie ?? ep.movie,
       categories: result.categories,
     });
