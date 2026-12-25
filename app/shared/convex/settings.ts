@@ -45,7 +45,7 @@ export function newEpisodeOut(
 ) {
   const next = item.nextEpisode;
   if (!next || isAnimeShort(item, next)) return false;
-  if (next.name !== undefined && isEpisodePlaceholder({ ...next, name: next.name })) return false;
+  if (isEpisodePlaceholder({ ...next, name: next.name ?? '' })) return false;
   return next.airDate !== undefined ? next.airDate <= today : next.undatedReleased === true;
 }
 

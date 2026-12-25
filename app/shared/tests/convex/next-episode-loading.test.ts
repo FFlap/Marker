@@ -101,6 +101,8 @@ describe('watching entries own their episode loading', () => {
     };
     await t.run((ctx) => ctx.db.patch(itemId, { isAnime: true, runtime: 4, nextEpisode: next }));
     expect((await overview()).watching).toEqual([]);
+    await t.run((ctx) => ctx.db.patch(itemId, { nextEpisode: { ...next, name: undefined } }));
+    expect((await overview()).watching).toEqual([]);
     const released = { ...next, overview: 'The race begins.' };
     await t.run((ctx) => ctx.db.patch(itemId, { nextEpisode: released }));
     expect((await overview()).watching).toMatchObject([{ episode: 2 }]);
@@ -171,6 +173,8 @@ describe('watching entries own their episode loading', () => {
       }),
     );
     expect((await overview()).watching).toEqual([]);
+    // The season itself still provides a baseline if the series average is missing.
+    await t.run((ctx) => ctx.db.patch(itemId, { runtime: undefined }));
     await asUser.mutation(api.episodeHub.refreshWatching, {});
     await settle();
     expect((await overview()).watching).toMatchObject([{ episode: 76 }]);

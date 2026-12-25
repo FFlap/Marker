@@ -4,7 +4,7 @@ import { internal } from './_generated/api';
 import type { Doc, Id } from './_generated/dataModel';
 import { internalMutation, type MutationCtx } from './_generated/server';
 import { effectiveEpisodeWatched } from './library/seriesWatchState';
-import { isAnimeShort } from './specialEpisodes';
+import { isAnimeShort, typicalSeriesRuntime } from './specialEpisodes';
 import { isEpisodePlaceholder } from './episodeAvailability';
 import { episodeMatchesCanonicalIdentity, seasonSummaryIdentityKey } from './episodeSummaries';
 import { requestRefresh } from './resolvedMetadata/touch';
@@ -279,8 +279,12 @@ async function continueRefreshPage(
       if (saved.length > EPISODES_PER_CHUNK)
         throw new Error('A canonical episode chunk has too many saved coordinates in its range');
       const savedByEpisode = new Map(saved.map((entry) => [entry.episode, entry]));
+      const series =
+        item.isAnime && !item.runtime && seasonInfo.season > 0
+          ? { isAnime: true, runtime: typicalSeriesRuntime(canonical) }
+          : item;
       for (const candidate of canonical) {
-        if (isAnimeShort(item, candidate)) continue;
+        if (isAnimeShort(series, candidate)) continue;
         const state = savedByEpisode.get(candidate.episode);
         const matches = episodeMatchesCanonicalIdentity(
           state,
