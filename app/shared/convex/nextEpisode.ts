@@ -32,6 +32,8 @@ const refreshResultValidator = v.object({
   chunkPairsRead: v.number(),
 });
 
+const seasonOrderValue = (season: number) => (season === 0 ? Number.MAX_SAFE_INTEGER : season);
+
 /** Shows whose new episodes matter: being watched, or watched and able to join Watching. */
 async function followsNewEpisodes(ctx: MutationCtx, item: Doc<'items'>) {
   if (item.status === 'watching') return true;
@@ -93,8 +95,9 @@ async function loadRefreshContext(ctx: MutationCtx, item: Doc<'items'>) {
     title,
     mapping,
     summaryBySeason: new Map(summaries.map((summary) => [summary.season, summary])),
-    // Specials remain on the show page and never follow the last regular episode.
-    seasons: title.seasons.filter(({ season }) => season > 0).sort((a, b) => a.season - b.season),
+    seasons: [...title.seasons].sort(
+      (left, right) => seasonOrderValue(left.season) - seasonOrderValue(right.season),
+    ),
   };
 }
 
@@ -119,7 +122,7 @@ function currentCoordinateCursor(item: Doc<'items'>, hint: WatchedEpisodeHint) {
 }
 
 function firstCursor(context: RefreshContext, item: Doc<'items'>, hint?: WatchedEpisodeHint) {
-  if (hint && hint.season > 0) {
+  if (hint) {
     const fastCursor = currentCoordinateCursor(item, hint);
     if (fastCursor) return fastCursor;
   }
@@ -277,7 +280,7 @@ async function continueRefreshPage(
         throw new Error('A canonical episode chunk has too many saved coordinates in its range');
       const savedByEpisode = new Map(saved.map((entry) => [entry.episode, entry]));
       const series =
-        item.isAnime && !item.runtime
+        item.isAnime && !item.runtime && seasonInfo.season > 0
           ? { isAnime: true, runtime: typicalSeriesRuntime(canonical) }
           : item;
       for (const candidate of canonical) {

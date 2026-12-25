@@ -53,10 +53,12 @@ export function runtimeThresholds(avgRuntime: number) {
 /** Cached seasons and alternate orders can include shorts outside the TVDB specials pass. */
 export function isAnimeShort(
   item: { isAnime: boolean; runtime?: number },
-  episode: { runtime?: number },
+  episode: { season: number; runtime?: number },
 ) {
-  if (!item.isAnime || !episode.runtime || !item.runtime) return false;
-  return episode.runtime < runtimeThresholds(item.runtime).minRuntime;
+  if (!item.isAnime || !episode.runtime) return false;
+  // Without a series baseline, don't discard regular episodes of short-form shows.
+  if (!item.runtime && episode.season !== 0) return false;
+  return episode.runtime < runtimeThresholds(item.runtime || 24).minRuntime;
 }
 
 /** Skip empty slots, micro-shorts, and feature-length movie records before TVDB detail lookups. */

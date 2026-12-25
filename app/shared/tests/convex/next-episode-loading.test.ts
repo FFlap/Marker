@@ -83,22 +83,31 @@ describe('watching entries own their episode loading', () => {
     },
   );
 
-  it('never recommends Season 0, even when cached or after the regular finale', async () => {
+  it('shows a new full-length special after the regular finale and skips minis', async () => {
     const { asUser, t, settle, overview, fetchMock } = await setup();
     const provider = fetchMock.getMockImplementation()!;
-    fetchMock.mockImplementation(async (input) =>
-      new URL(String(input)).pathname.endsWith('/tv/88')
-        ? Response.json({
-            id: 88,
-            name: 'With specials',
-            genres: [],
-            seasons: [
-              { season_number: 0, name: 'Specials', episode_count: 1 },
-              { season_number: 1, name: 'Season 1', episode_count: 1 },
-            ],
-          })
-        : provider(input),
-    );
+    fetchMock.mockImplementation(async (input) => {
+      const path = new URL(String(input)).pathname;
+      if (path.endsWith('/tv/88'))
+        return Response.json({
+          id: 88,
+          name: 'With specials',
+          genres: [],
+          seasons: [
+            { season_number: 0, name: 'Specials', episode_count: 2 },
+            { season_number: 1, name: 'Season 1', episode_count: 1 },
+          ],
+        });
+      if (path.endsWith('/season/0'))
+        return Response.json({
+          season_number: 0,
+          episodes: [
+            { id: 75, episode_number: 75, name: 'Mini', runtime: 3, air_date: '2026-09-15' },
+            { id: 76, episode_number: 76, name: 'New OVA', runtime: 24, air_date: today },
+          ],
+        });
+      return provider(input);
+    });
     const itemId = await asUser.mutation(api.library.items.addItem, {
       tmdbId: 88,
       mediaType: 'tv',
@@ -107,6 +116,7 @@ describe('watching entries own their episode loading', () => {
     });
     await settle();
     expect((await overview()).watching).toMatchObject([{ season: 1, episode: 1 }]);
+    await t.run((ctx) => ctx.db.patch(itemId, { isAnime: true, runtime: 24 }));
     await asUser.mutation(api.library.episodes.setEpisodeState, {
       itemId,
       season: 1,
@@ -114,17 +124,20 @@ describe('watching entries own their episode loading', () => {
       watched: true,
     });
     await settle();
-    expect((await overview()).watching).toEqual([]);
-    expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/season/0'))).toBe(false);
-    await t.run((ctx) =>
-      ctx.db.patch(itemId, {
-        nextEpisode: { season: 0, episode: 75, chunkIndex: 0, name: 'Bonus', airDate: today },
-      }),
+    expect((await asUser.query(api.episodeHub.overview, { today: '2026-09-30' })).watching).toEqual(
+      [],
     );
-    expect((await overview()).watching).toEqual([]);
-    await asUser.mutation(api.episodeHub.refreshWatching, {});
+    expect((await overview()).watching).toMatchObject([
+      { season: 0, episode: 76, name: 'New OVA' },
+    ]);
+    await asUser.mutation(api.library.episodes.setEpisodeState, {
+      itemId,
+      season: 0,
+      episode: 76,
+      watched: true,
+    });
     await settle();
-    expect((await t.run((ctx) => ctx.db.get(itemId)))?.nextEpisode).toBeUndefined();
+    expect((await overview()).watching).toEqual([]);
   });
 
   it('checks cached dates and details while keeping real short-form anime', async () => {
